@@ -455,7 +455,7 @@ out="$(printf 'list\nrun\nrun\nquit\n' | MYOS_IMAGE="$ROOT/research/proto/build/
 rc=$?
 set -e
 echo "$out" | tail -20
-for pat in 'meta-image-ok' 'host stays alive with gen 1 (myos/mod79.Run) loaded' 'run gen 1: myos/mod79.Run() = 1'; do
+for pat in 'meta-image-darwin-ok' 'host stays alive with gen 1 (myos/mod79.Run) loaded' 'run gen 1: myos/mod79.Run() = 1'; do
   if ! echo "$out" | grep -qF "$pat"; then echo "FAIL host-stays-alive missing: $pat" >&2; exit 1; fi
 done
 if [ "$(echo "$out" | grep -cF 'run gen 1: myos/mod79.Run() = 1')" -ne 2 ]; then
@@ -468,7 +468,7 @@ out="$(printf 'list\nquit\n' | MYOS_IMAGE="$ROOT/research/proto/build/mod96-meta
 rc=$?
 set -e
 echo "$out" | tail -8
-for pat in 'module-exit-intercepted-ok' 'meta-image-ok' 'host stays alive with gen 1 (myos/mod96.Run) loaded'; do
+for pat in 'module-exit-intercepted-ok' 'meta-image-darwin-ok' 'host stays alive with gen 1 (myos/mod96.Run) loaded'; do
   if ! echo "$out" | grep -qF "$pat"; then echo "FAIL host-stays-alive-after-exit missing: $pat" >&2; exit 1; fi
 done
 if [ $rc -ne 0 ]; then echo "FAIL host-stays-alive-after-exit rc=$rc" >&2; exit 1; fi
