@@ -142,9 +142,9 @@ func (t *unixTerminal) fill() error {
 				t.buf = append(t.buf, tmp[:n]...)
 				continue
 			}
-			ev := Event{Kind: EvKey, Key: []byte{t.buf[0]}}
+			escEv := Event{Kind: EvKey, Key: []byte{t.buf[0]}}
 			t.buf = t.buf[1:]
-			t.pending = append(t.pending, ev)
+			t.pending = append(t.pending, escEv)
 			return nil
 		}
 		if len(t.pending) > 0 {
