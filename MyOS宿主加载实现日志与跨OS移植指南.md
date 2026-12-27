@@ -2061,6 +2061,13 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 3. **CI 编排与稳定性**：`EXIT` trap 清理改 best-effort（FIPS 模块缓存只读文件）；`TestEntropySamples` 仅在唯一失败时重试 ≤3 次；G7 基准与 `mod77` 各重试 1 次；`typed-unload` ≤3 次。
 4. **CI 结果**：go1.26.0 commit `307a09b2094c28b14a14c4f5f58aadc3db27b625`：Linux [51967723548](https://github.com/GodGavin/myos/actions/runs/51967723548)、Windows [51967723540](https://github.com/GodGavin/myos/actions/runs/51967723540)、macOS [51967723528](https://github.com/GodGavin/myos/actions/runs/51967723528) 全绿。
 
+
+### 2.111 上游 Go 问题 #81238 回移（Windows 异常栈保留区，CL 828724）
+
+1. **背景**：CI `windows-latest` 池含 AMX 主机（Xeon 8573C/6973P-C），Go 自带测试随机崩溃；上游 golang/go#81238 确认 Windows 异常派发 `CONTEXT`（AMX ~11.3KB）超过 `stackSystem` 4KB，越过 `stack.lo` 写坏相邻栈/堆；CL 828724 未合入 release 分支（backport 目标 Go 1.26.13 / 1.27.6）。
+2. **修复**：回移 CL 828724 PS4（`osinit` 用 `InitializeContext(CONTEXT_ALL|CONTEXT_XSTATE)` 实测 `CONTEXT` 大小 + 2KB / Server 2016 及更早 2688B 设置 `stackSystem`；`stackSystem`/`stackGuard`/`fixedStack` 改变量、`stackGuardStatic` 供汇编；`shrinkstack` 保留 `stackNosplit+stackSystem`；`apply-fork.sh` 复制 25 个补丁文件；新增 3 个 runtime 测试）。
+3. **验证**：1.26.0 补丁工具链本地构建成功，3 个新 runtime 测试、`go/build` 依赖/版权、`os` 关键测试、`runtime/debug.TestSetCrashOutput` 通过；Windows 宿主本地构建成功（1.26 镜像与模块运行由分支 CI 重建并验证）。CI go1.26.0 commit `d8f63c1ef296c26b9b6e845ee5a85642e5752058`：Linux [52038216245](https://github.com/GodGavin/myos/actions/runs/52038216245)、Windows [52038216221](https://github.com/GodGavin/myos/actions/runs/52038216221)、macOS [52038216189](https://github.com/GodGavin/myos/actions/runs/52038216189) 全绿。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。

@@ -677,6 +677,9 @@ UnloadModule(handle) -> status
 
 176. **Go 自带测试套件接入 CI（go1.26.0 分支）**：`run-go-tests.sh` 运行 `go tool dist test`（std + runtime + cmd + 特殊测试），三端 CI 在 `.myx` 测试后执行，默认仅排除 `cmd/api:check`、`cmd/relnote:check`。修复：版权头；`go/build` 依赖；Windows `debug.SetCrashOutput`；**`MyOSAsyncFiles` 开关**（io_uring/`FILE_FLAG_OVERLAPPED` 仅宿主 loader 启用）；`encoding/json` 按 `goexperiment.jsonv2` 拆分缓存清理；刷新 `net/smtp` 过期测试证书（2020–2042）。窄范围重试：`TestEntropySamples` ≤3 次、G7 基准与 `mod77` 各 1 次、`typed-unload` ≤3 次。CI go1.26.0 commit `307a09b2094c28b14a14c4f5f58aadc3db27b625`：Linux [51967723548](https://github.com/GodGavin/myos/actions/runs/51967723548)、Windows [51967723540](https://github.com/GodGavin/myos/actions/runs/51967723540)、macOS [51967723528](https://github.com/GodGavin/myos/actions/runs/51967723528) 全绿。
 
+
+177. **上游 Go 问题 #81238 回移（Windows 异常栈保留区）**：AMX 主机（Xeon 8573C/6973P-C）上 Windows 异常派发的 `CONTEXT`（~11.3KB）超过 `stackSystem` 4KB，越过 `stack.lo` 写坏相邻栈/堆；Go 1.26/1.27 上游均受影响，CL 828724 尚未合入 release。本分支回移 CL 828724 PS4（`osinit` 实测 `CONTEXT` 大小 + 2KB / Server 2016 及更早 2688B 设置 `stackSystem`；`stackSystem`/`stackGuard`/`fixedStack` 改变量、`stackGuardStatic` 供汇编；`shrinkstack` 保留 `stackNosplit+stackSystem`；`apply-fork.sh` 复制 25 个文件；新增 3 个 runtime 测试）。CI go1.26.0 commit `d8f63c1ef296c26b9b6e845ee5a85642e5752058`：Linux [52038216245](https://github.com/GodGavin/myos/actions/runs/52038216245)、Windows [52038216221](https://github.com/GodGavin/myos/actions/runs/52038216221)、macOS [52038216189](https://github.com/GodGavin/myos/actions/runs/52038216189) 全绿。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。

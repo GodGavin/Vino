@@ -2708,6 +2708,14 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 - **CI 结果**：go1.26.0 commit `307a09b2094c28b14a14c4f5f58aadc3db27b625`：Linux [51967723548](https://github.com/GodGavin/myos/actions/runs/51967723548)、Windows [51967723540](https://github.com/GodGavin/myos/actions/runs/51967723540)、macOS [51967723528](https://github.com/GodGavin/myos/actions/runs/51967723528) 全绿（含 Go 自带测试）。
 - **边界**：模块代码把宿主进程中自身打开的 `*os.File` 作为 `os/exec` 子进程 stdio 或对 `Fd()` 做裸 `syscall.Write` 时看到重叠句柄（宿主与 Go 自带测试不受影响）。
 
+
+### 1.167 上游 Go 问题 #81238 修复：Windows 异常栈保留区（回移 CL 828724）
+
+- **现象**：CI `windows-latest` 池含 AMX 主机（Xeon 8573C / 6973P-C），Go 自带测试随机崩溃（`exception dispatched below goroutine stack bottom`、`found pointer to free object`、`unexpected signal during runtime execution`、`0xc0000005` 等）；同一提交在 AMD EPYC / Xeon 8370C runner 上通过。上游 golang/go#81238：Windows 异常派发的 `CONTEXT`（AMX ~11.3KB）超过 `stackSystem` 4KB 保留区，越过 `stack.lo` 写坏相邻栈/堆；Go 1.26/1.27 均受影响，CL 828724 尚未合入 release（backport 目标 Go 1.26.13 / 1.27.6）。
+- **修复**：本分支与 `main` 均回移 CL 828724 PS4：`osinit` 用 `InitializeContext(CONTEXT_ALL|CONTEXT_XSTATE)` 实测 `CONTEXT` 大小 + 2KB（Server 2016 及更早 2688B）设置 `stackSystem`；`stackSystem`/`stackGuard`/`fixedStack` 改变量、`stackGuardStatic` 供汇编；`shrinkstack` 保留 `stackNosplit+stackSystem`；`apply-fork.sh` 复制 25 个补丁文件；新增 `runtime` 测试 `TestExceptionStackReserve`/`TestExceptionAfterStackGrowShrink`/`TestExceptionReserveSurvivesShrink`。
+- **验证**：1.26.0 补丁工具链本地构建成功，3 个新 runtime 测试、`go/build` 依赖/版权测试、`os` 关键测试、`runtime/debug.TestSetCrashOutput` 通过；Windows 宿主 `cmd/myosmeta` 本地构建成功（仓库内 `.myx` 镜像为 1.27 构建，1.26 镜像与模块运行由分支 CI 用 1.26 工具链重建并验证）。
+- **CI 结果**：go1.26.0 commit `d8f63c1ef296c26b9b6e845ee5a85642e5752058`：Linux [52038216245](https://github.com/GodGavin/myos/actions/runs/52038216245)、Windows [52038216221](https://github.com/GodGavin/myos/actions/runs/52038216221)、macOS [52038216189](https://github.com/GodGavin/myos/actions/runs/52038216189) 全绿且均一次通过（Windows job 落在 AMD EPYC 7763）；`main` 分支同补丁的 Windows job 落在 Intel Xeon 6973P-C（AMX 主机）上同样一次通过。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
