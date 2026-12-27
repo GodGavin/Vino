@@ -618,10 +618,43 @@ func (ctlHost) Drop(addr uintptr) {
 }
 func (ctlHost) Out(format string, args ...any) { fmt.Printf(format, args...) }
 
+// myosHostTestMode reports whether the host is running one of the scripted
+// self-test modes used by CI. Those modes run a fixed sequence and exit when it
+// is done; every other mode keeps the host alive until it decides to exit.
+func myosHostTestMode() bool {
+	for _, k := range []string{
+		"MYOS_TEST", "MYOS_BENCH", "MYOS_IMAGES", "MYOS_DYNAMIC_LOAD",
+		"MYOS_UNLOAD_TYPED_TEST", "MYOS_UNLOAD_REFUSE_TEST", "MYOS_ROUTE_TEST",
+		"MYOS_UNLOAD_TEST", "MYOS_BAD_SIG", "MYOS_WINDOWS_CANCEL_TEST",
+		"MYOS_URING_CANCEL_TEST", "MYOS_URING_READ_CANCEL_TEST",
+		"MYOS_URING_FILE_CANCEL_TEST",
+	} {
+		if os.Getenv(k) != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// hostExit exits the host process by its own decision (never on behalf of a
+// module): the module exit hook is cleared first so the host's own os.Exit is
+// not intercepted.
+func hostExit(code int) {
+	os.MyOSExitHook = nil
+	os.Exit(code)
+}
+
 func main() {
 	// Module file I/O calls the host standard library; enable the
 	// asynchronous regular-file backend (io_uring / IOCP) for this process.
 	poll.MyOSAsyncFiles = true
+
+	// A module must never be able to terminate the host: while module code
+	// runs, os.Exit (including log.Fatal) is intercepted by this hook and
+	// turned into a panic that the module-call wrapper recovers and reports.
+	// The host exits only when it decides to (quit/exit command, /admin/quit,
+	// EOF, Ctrl+C, or the end of a scripted self-test).
+	os.MyOSExitHook = func(code int) { panic(myoscore.ModuleExitPanic{Code: code}) }
 	if os.Getenv("MYOS_WINDOWS_CANCEL_TEST") != "" {
 		if err := windowsIOCPCancelSelfTest(); err != nil {
 			panic(err)
@@ -643,7 +676,7 @@ func main() {
 	forceRecover()
 	if os.Getenv("MYOS_IMAGES") == "" && len(os.Args) < 2 {
 		fmt.Fprintln(os.Stderr, "usage: myosmeta <image.myx>")
-		os.Exit(2)
+		hostExit(2)
 	}
 	syms, hostBase := hostSymbols()
 	manifest, err := myoscore.LoadManifestChecked(hostManifestPath())
@@ -679,6 +712,39 @@ func main() {
 		// Long-running service demo: myosmeta live [interval-ms] [cycles] [pathA] [pathB]
 		// cycles=0 (default) runs until Ctrl+C.
 		if err := myoscore.RunCtlString(ctlHost{exports: exports}, "live "+strings.Join(os.Args[2:], " ")); err != nil {
+			panic(err)
+		}
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "serve" {
+		// Long-running HTTP service demo: myosmeta serve [addr] [image.myx ...]
+		// The host stays alive with zero or more modules loaded; modules are
+		// loaded/updated/rolled back/unloaded through the /admin endpoints and
+		// called through /api/run. POST /admin/quit makes the host exit itself.
+		addr := "127.0.0.1:8088"
+		if v := os.Getenv("MYOS_SERVE_ADDR"); v != "" {
+			addr = v
+		}
+		args := os.Args[2:]
+		if len(args) > 0 && !strings.HasSuffix(args[0], ".myx") {
+			addr = args[0]
+			args = args[1:]
+		}
+		if err := myoscore.RunHTTPServe(ctlHost{exports: exports}, addr, args); err != nil {
+			panic(err)
+		}
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "serve-selftest" {
+		// Scripted HTTP self-test: starts the service on a loopback ephemeral
+		// port, drives load/update/rollback/retire/unload/run, checks module
+		// output capture and that module os.Exit/panic cannot kill the host,
+		// then lets the host exit itself via /admin/quit.
+		args := append([]string(nil), os.Args[2:]...)
+		for len(args) < 5 {
+			args = append(args, "")
+		}
+		if err := myoscore.RunHTTPServeSelfTest(ctlHost{exports: exports}, args[0], args[1], args[2], args[3], args[4]); err != nil {
 			panic(err)
 		}
 		return
@@ -859,13 +925,20 @@ func main() {
 	lm := loaded[0]
 	entryName := lm.entryName
 	entryAddr := lm.entryAddr
-	myoscore.RunTests(&harnessEnv{
+	env := &harnessEnv{
 		entryName: entryName,
 		entryAddr: entryAddr,
 		syms:      lm.syms,
 		offsets:   lm.offsets,
 		gcData:    lm.md.Gcdatamask.ByteData,
-	})
+	}
+	if myosHostTestMode() {
+		myoscore.RunTests(env)
+	} else if err := myoscore.RunTestsSafe(env); err != nil {
+		// A faulty module must not take the host down: report it and keep
+		// running so other modules can be loaded and run.
+		fmt.Printf("module harness error: %v (host keeps running)\n", err)
+	}
 	fmt.Println("meta-image-ok")
 	if os.Getenv("MYOS_UNLOAD_TYPED_TEST") != "" {
 		if err := unloadModule(lm); err != nil {
@@ -890,6 +963,20 @@ func main() {
 	}
 	if os.Getenv("MYOS_BENCH") != "" {
 		myoscore.RunBench(entryName, entryAddr, callAdd)
+	}
+	if myosHostTestMode() {
+		return
+	}
+	// The host does not exit just because the module finished: in normal
+	// (non-test) runs it stays alive and enters the management session, so the
+	// loaded module can be run again and other modules can be loaded at any
+	// time. The host exits when the session ends (quit/exit, EOF, Ctrl+C).
+	path := ""
+	if len(paths) > 0 {
+		path = paths[0]
+	}
+	if err := myoscore.RunCtlWithImage(ctlHost{exports: exports}, path, lm.entryName, lm.entryAddr, lm, ""); err != nil {
+		panic(err)
 	}
 }
 

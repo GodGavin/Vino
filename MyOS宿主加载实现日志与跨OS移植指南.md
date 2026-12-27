@@ -2068,6 +2068,12 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 2. **修复**：回移 CL 828724 PS4（`osinit` 用 `InitializeContext(CONTEXT_ALL|CONTEXT_XSTATE)` 实测 `CONTEXT` 大小 + 2KB / Server 2016 及更早 2688B 设置 `stackSystem`；`stackSystem`/`stackGuard`/`fixedStack` 改变量、`stackGuardStatic` 供汇编；`shrinkstack` 保留 `stackNosplit+stackSystem`；`apply-fork.sh` 复制 25 个补丁文件；新增 3 个 runtime 测试）。
 3. **验证**：1.26.0 补丁工具链本地构建成功，3 个新 runtime 测试、`go/build` 依赖/版权、`os` 关键测试、`runtime/debug.TestSetCrashOutput` 通过；Windows 宿主本地构建成功（1.26 镜像与模块运行由分支 CI 重建并验证）。CI go1.26.0 commit `d8f63c1ef296c26b9b6e845ee5a85642e5752058`：Linux [52038216245](https://github.com/GodGavin/myos/actions/runs/52038216245)、Windows [52038216221](https://github.com/GodGavin/myos/actions/runs/52038216221)、macOS [52038216189](https://github.com/GodGavin/myos/actions/runs/52038216189) 全绿。
 
+### 2.112 常驻 HTTP 服务 demo、模块输出捕获与宿主生命周期（go1.26.0 分支）
+
+1. **与 main 同步的改动**：`cmd/myoscore/serve.go`、`cmd/myoscore/output.go`、`ctl.go`、`harness.go`、`os.MyOSExitHook`（`os/myos_alias.go` + `os/proc.go`）、三端 loader 的 `serve`/`serve-selftest` 模式、默认模式驻留与 `hostExit`；删除 Linux 默认路径 `reboot(POWER_OFF)`；`apply-fork.sh` 增加 `os/proc.go`。
+2. **新模块与脚本**：`mod95`/`mod96`/`mod97`、`module-ctl-output-demo.txt`；三端脚本新增四项检查（`module-output-and-faults-ok`、`host-stays-alive-ok`、`http-serve-selftest-ok`、`http-serve-ok`）；`portable-image-hashes.txt` 65 条；`rebuild-portable-images.py` 支持新模块。
+3. **入口差异说明**：本分支的 `myosmeta/main.go`、`myosmetalinux/main.go`、`myosmetadarwin/main.go` 保持 1.26 版本（无 1.27 的 `typedesclen`/record 11、`jsonv2` 清理），只在其中加入相同的 `serve`/`serve-selftest`/管理会话/退出钩子/测试模式判断代码。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。

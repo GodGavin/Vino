@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Build the four module-management demo images from source:
-#   mod79a (Run=1), mod79b (Run=2), mod85a/mod85b (cross-generation Type/Itab).
+# Build the module-management demo images from source:
+#   mod79a (Run=1), mod79b (Run=2), mod85a/mod85b (cross-generation Type/Itab),
+#   mod95 (module output), mod96 (module os.Exit), mod97 (module panic).
 # Portable images: module objects and the metadata exe are built for
 # linux/amd64, then the fork linker emits the .myx in the same link
 # (-myosout). Rebuilding module images does NOT require rebuilding the host.
@@ -39,5 +40,13 @@ build mod79b prog79b myos/mod79 myos/mod79.Run
 build mod85a prog85a myos/mod85 myos/mod85.Run
 build mod85b prog85b myos/mod85 myos/mod85.Run
 
-echo "done: research/proto/build/{mod79a,mod79b,mod85a,mod85b}-meta.myx"
+# Module-management demo modules:
+#   mod95 prints to stdout/stderr/log (module output capture)
+#   mod96 calls os.Exit(7) (the host must intercept it and stay alive)
+#   mod97 panics (the host must contain it and stay alive)
+build mod95 prog95 myos/mod95 myos/mod95.Run
+build mod96 prog96 myos/mod96 myos/mod96.Run
+build mod97 prog97 myos/mod97 myos/mod97.Run
+
+echo "done: research/proto/build/{mod79a,mod79b,mod85a,mod85b,mod95,mod96,mod97}-meta.myx"
 echo "verify with: MYOS_TEST=1 research/verify/bin/myosmeta.exe research/proto/build/mod79a-meta.myx"

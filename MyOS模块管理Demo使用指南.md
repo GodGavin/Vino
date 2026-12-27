@@ -495,9 +495,62 @@ live-demo-started interval=1000ms cycles=0 (Ctrl+C to stop)
 ...
 ```
 
-- 交互模式下命令**不回显**（终端自身回显），脚本/管道模式仍回显 `myos> <命令>` 便于阅读；
+- 交互模式下命令**不回显**（终端自身回显），脚本/管道模式仍回显 `myos> <命令>` 便于阅读；模块自身输出会以 `[gen N output] ...` 显示（见 4.4）；
 - 可先用交互命令 `load`/`activate`/`run`/`list`/`route ...` 手工探索，再输入 `live` 进入持续演示，Ctrl+C 结束；
 - `quit` / `exit` 结束交互会话；管道输入（`printf 'list\nquit\n' | loader ctl -`）在 `quit` 或 EOF 时结束。
+
+### 4.3 常驻 HTTP 服务（`serve`，不随模块退出）
+
+`live` 是“按固定 tick 自动演示”的脚本；如果希望像普通服务那样**一直运行、随时加载/运行/热更新模块**，用 `serve`：
+
+```bat
+rem Windows：默认监听 127.0.0.1:8088；可以带 0..N 个初始镜像
+research\verify\bin\myosmeta.exe serve
+research\verify\bin\myosmeta.exe serve 127.0.0.1:9090 research\proto\build\mod79a-meta.myx
+```
+
+```bash
+# Linux / macOS
+research/verify/bin/myosmetalinux serve
+research/verify/bin/myosmetadarwin serve 127.0.0.1:9090 research/proto/build/mod79a-meta.myx
+```
+
+- 监听地址：第一个不是 `.myx` 的参数，或环境变量 `MYOS_SERVE_ADDR`，默认 `127.0.0.1:8088`；其后的参数都是启动时加载的镜像（第一个设为 current）。
+- **没有任何模块加载时宿主也保持运行**：`GET /api/status` 返回 `{"current":0,...}`，`GET /api/run` 返回 503 且 `{"error":"no module loaded: use POST /admin/update?path=<image.myx> ...","host_alive":true}`。
+- 接口（全部返回 JSON，失败也是 JSON 且带 `"host_alive":true`）：
+
+| 方法与路径 | 作用 | 关键返回字段 |
+|---|---|---|
+| `GET /` | 纯文本接口说明 | — |
+| `GET /api/status` | 当前代、上一代、命名路由、各代状态/引用/flags | `current`、`previous`、`routes`、`gens[]` |
+| `GET /api/run` | 调用 current 代入口；`?gen=N` 调指定代（含 Draining）；`?route=name` 调命名路由 | `gen`、`entry`、`result`、`output`、`host_alive`、`elapsed_ms` |
+| `POST /admin/load?path=<image.myx>` | 加载一代（Ready，不切换） | `gen`、`entry` |
+| `POST /admin/update?path=<image.myx>` | 加载并切换为 current（热更新） | `gen`、`current` |
+| `POST /admin/activate?gen=N` | 切换 current 到指定代 | `current` |
+| `POST /admin/rollback` | 默认路由回滚上一代 | `current` |
+| `POST /admin/retire?gen=N` | 退役（要求 Draining、refs=0、非 current、未被路由使用） | `retired` |
+| `POST /admin/unload?gen=N` | 物理卸载（要求已 Retired 且无引用） | `unloaded`、`mapping_released` |
+| `POST /admin/route/set?name=X&gen=N` | 绑定/切换命名路由 | `route`、`gen` |
+| `POST /admin/route/rollback?name=X` | 命名路由回滚 | `route`、`gen` |
+| `POST /admin/quit` | **让宿主自己退出**（响应 `{"ok":true,"bye":true,...}` 后关闭监听） | `bye` |
+
+- 典型流程：`curl -X POST 'http://127.0.0.1:8088/admin/update?path=research/proto/build/mod79a-meta.myx'` → `curl http://127.0.0.1:8088/api/run`（`result:1`）→ `POST /admin/load?path=...mod95-meta.myx` → `POST /admin/activate?gen=2` → `GET /api/run`（`result:42`，`output` 内含模块自己打印的行）→ `POST /admin/quit`。
+- 每次请求都会在宿主控制台留一行 `[http] <METHOD> <URI> -> <status>`，模块输出打印为 `[gen N output] ...`。
+- 自测：`<loader> serve-selftest` 在 loopback 随机端口跑完整流程（空宿主 → 热更新 → 回滚 → 退役+卸载 → 模块输出捕获 → 模块 `os.Exit` 被忽略 → 模块 panic 被隔离 → `/admin/quit` 宿主自己退出），输出 `module-http-serve-ok`。
+
+### 4.4 模块运行时的输出与宿主生命周期
+
+- **模块自己的 stdout/stderr/log 在哪看**：`run`、`route run`、`call`、`live` 与 HTTP `/api/run` 都用 `myoscore.InvokeModule` 捕获模块运行期间写到 `os.Stdout`/`os.Stderr`/`log` 的内容，然后：
+  - 交互/脚本/`serve` 模式下宿主按 `[gen N output] <行>` 打印（归属到产生它的代），HTTP 响应里同时在 `output` 字段返回；
+  - `output` 命令回看最近一次捕获的内容（例如先 `run` 再 `output`）；
+  - 例：`myosmeta.exe ctl research\verify\module-ctl-output-demo.txt` 会看到 `[gen 1 output] module-output-line stdout` / `stderr` / `log`。
+- **模块不能退出宿主**：
+  - 模块调用 `os.Exit(code)`（或 `log.Fatal`）→ 被 `os.MyOSExitHook` 拦截，宿主报 `error: module requested exit (code 7): ignored, host keeps running`（HTTP 为 500 + `host_alive:true`），继续运行；`os.Exit` 之后的语句不会执行。
+  - 模块 panic → 被模块调用包装器隔离，宿主报 `error: module panic: <值>`（HTTP 为 500），继续运行。
+  - 模块正常返回 → 宿主不退出：默认模式（`loader <image.myx>`）在 `meta-image-ok` 后进入管理会话（终端下 `myos> ` 提示符，管道/脚本输入读到 `quit` 或 EOF 结束），可以反复 `run` 或继续 `load`/`update` 别的模块。
+  - **只有宿主自己决定才退出**：交互 `quit`/`exit`、`/admin/quit`、stdin 结束（EOF）、Ctrl+C，或测试模式（`MYOS_TEST=` 等，见 3.4）下脚本跑完自动结束。
+- 注意：捕获是进程级串行化的（同一时刻只运行一个被捕获调用的模块），因此 `run`/HTTP 请求不会交叉输出；测试模式（如 `MYOS_TEST=1 loader image`）不进入管理会话，跑完即退出，保持既有 CI 行为不变。
+
 
 ---
 
@@ -510,6 +563,9 @@ live-demo-started interval=1000ms cycles=0 (Ctrl+C to stop)
 <loader> ctl -            # 从 stdin 读取命令；终端交互时显示 myos> 提示符
 <loader> ctl              # 同上，交互模式
 <loader> live [ms] [n] [pathA] [pathB]   # 持续运行服务 demo（n=0 无限循环，Ctrl+C 退出）
+<loader> serve [addr] [image.myx ...]      # 常驻 HTTP 服务 demo（不随模块退出；POST /admin/quit 让宿主退出）
+<loader> serve-selftest                    # HTTP 服务自测（loopback 随机端口；输出 module-http-serve-ok）
+<loader> <image.myx>                       # 运行模块并驻留进入管理会话（quit/EOF/Ctrl+C 结束）
 ```
 
 - 脚本模式下每条命令执行前回显 `myos> <命令>`；终端交互模式下显示 `myos> ` 提示符（命令由终端回显）；
@@ -546,8 +602,11 @@ live-demo-started interval=1000ms cycles=0 (Ctrl+C to stop)
 | `live` | `[interval-ms] [cycles] [pathA] [pathB]` | **持续运行服务 demo**：持续服务 `api`/`admin` 路由并周期性热更新/回滚/排空/退役/卸载；`cycles=0` 无限循环直到 Ctrl+C；`cycles=N` 跑 N 个 tick 后输出 `live-demo-ok ticks=N` 退出 | 每 tick `[live HH:MM:SS.mmm tick N] default=.. api=.. admin=..`；每 4 tick `hot-update: ...` 与 `unload gen N: ok`；每 7 tick `retire gen 1 while refs=1 -> generation busy` |
 | `echo` | `<text>` | 原样输出文本 | `<text>` |
 | `sleep` | `<ms>` | 休眠毫秒 | — |
+| `output` | — | 回看最近一次被捕获的模块输出 | 模块输出原文（无则 `(no module output captured yet)`） |
 | `quit` / `exit` | — | 结束命令会话 | — |
-| `help` | — | 列出命令名 | 一行 |
+| `help` | — | 列出命令名与输出说明 | 两行 |
+| `serve` | `[addr] [image...]`（宿主参数，非 ctl 命令） | 常驻 HTTP 服务；接口见 4.3 | 启动时打印 `myos http serve listening on http://...`，每次请求 `[http] ...`，`/admin/quit` 后 `http serve stopped: host exited by itself (quit)` |
+| `serve-selftest` | —（宿主参数） | HTTP 服务自测 | `module-http-serve-ok` |
 
 ### 5.3 代际状态机
 

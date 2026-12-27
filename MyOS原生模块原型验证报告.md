@@ -2716,6 +2716,13 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 - **验证**：1.26.0 补丁工具链本地构建成功，3 个新 runtime 测试、`go/build` 依赖/版权测试、`os` 关键测试、`runtime/debug.TestSetCrashOutput` 通过；Windows 宿主 `cmd/myosmeta` 本地构建成功（仓库内 `.myx` 镜像为 1.27 构建，1.26 镜像与模块运行由分支 CI 用 1.26 工具链重建并验证）。
 - **CI 结果**：go1.26.0 commit `d8f63c1ef296c26b9b6e845ee5a85642e5752058`：Linux [52038216245](https://github.com/GodGavin/myos/actions/runs/52038216245)、Windows [52038216221](https://github.com/GodGavin/myos/actions/runs/52038216221)、macOS [52038216189](https://github.com/GodGavin/myos/actions/runs/52038216189) 全绿且均一次通过（Windows job 落在 AMD EPYC 7763）；`main` 分支同补丁的 Windows job 落在 Intel Xeon 6973P-C（AMX 主机）上同样一次通过。
 
+### 1.168 常驻 HTTP 服务 demo、模块输出捕获与宿主生命周期修正（go1.26.0 分支）
+
+- **与 main 同步的功能**：`cmd/myoscore/serve.go`（`serve`/`serve-selftest` 常驻 HTTP 服务与自测）、`cmd/myoscore/output.go`（`InvokeModule` 模块输出捕获）、`ctl.go`（`run`/`call`/`route run`/`live` 走捕获、新增 `output` 命令、`RunCtlWithImage` 默认模式驻留）、`harness.go`（`RunTests` 忽略退出请求；`RunTestsSafe` 默认模式隔离 panic；mod95/mod96 分支）、`os.MyOSExitHook`（`os/myos_alias.go` + `os/proc.go`）；三端 loader `serve`/`serve-selftest` 模式、默认模式驻留、`hostExit`；移除 Linux 默认路径 `reboot(POWER_OFF)`。
+- **新模块/脚本**：`mod95`（模块输出）、`mod96`（模块 `os.Exit` 被拦截）、`mod97`（模块 panic 被隔离）、`module-ctl-output-demo.txt`；三端脚本新增 `module-output-and-faults`、`host-stays-alive`、`http-serve-selftest`、`http-serve` 四项检查；`portable-image-hashes.txt` 62→65 条；`rebuild-portable-images.py` 支持新增模块；`build-demo-modules.sh` 增加 mod95/96/97；`apply-fork.sh` 增加 `os/proc.go`。
+- **本地验证（Windows/amd64，1.27.5 工具链交叉验证共用代码）**：`serve-selftest`、真实 `serve` 进程 HTTP 流程、`ctl module-ctl-output-demo.txt`、默认模式驻留、`MYOS_TEST=1` 回归全部通过；1.26.0 分支由 CI 用 1.26.0 工具链重建并运行全部检查。
+- **CI**：go1.26.0 分支三端 CI 运行上述检查，结果见 README。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码

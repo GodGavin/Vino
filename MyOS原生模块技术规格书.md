@@ -680,6 +680,9 @@ UnloadModule(handle) -> status
 
 177. **上游 Go 问题 #81238 回移（Windows 异常栈保留区）**：AMX 主机（Xeon 8573C/6973P-C）上 Windows 异常派发的 `CONTEXT`（~11.3KB）超过 `stackSystem` 4KB，越过 `stack.lo` 写坏相邻栈/堆；Go 1.26/1.27 上游均受影响，CL 828724 尚未合入 release。本分支回移 CL 828724 PS4（`osinit` 实测 `CONTEXT` 大小 + 2KB / Server 2016 及更早 2688B 设置 `stackSystem`；`stackSystem`/`stackGuard`/`fixedStack` 改变量、`stackGuardStatic` 供汇编；`shrinkstack` 保留 `stackNosplit+stackSystem`；`apply-fork.sh` 复制 25 个文件；新增 3 个 runtime 测试）。CI go1.26.0 commit `d8f63c1ef296c26b9b6e845ee5a85642e5752058`：Linux [52038216245](https://github.com/GodGavin/myos/actions/runs/52038216245)、Windows [52038216221](https://github.com/GodGavin/myos/actions/runs/52038216221)、macOS [52038216189](https://github.com/GodGavin/myos/actions/runs/52038216189) 全绿。
 
+178. **常驻 HTTP 服务 demo、模块输出捕获与宿主生命周期（go1.26.0 分支）**：与 main 同步实现 `serve`/`serve-selftest`（`cmd/myoscore/serve.go`）、`InvokeModule` 输出捕获（`output.go`）、ctl `output` 命令与默认模式管理会话（`RunCtlWithImage`）、`os.MyOSExitHook` 拦截模块 `os.Exit`、panic 隔离（`RunTestsSafe`）；删除 Linux 默认路径 `reboot(POWER_OFF)`；新模块 `mod95`/`mod96`/`mod97`、`module-ctl-output-demo.txt`、三端新检查与 65 条镜像哈希；`apply-fork.sh` 增加 `os/proc.go`。本分支 loader 保持 1.26 版本（无 1.27 record 11/`jsonv2`），仅加入相同的服务/会话/钩子代码。
+
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
