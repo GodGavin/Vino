@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"syscall"
 	"time"
+	"unsafe"
 )
 
 // Close closes the [File], rendering it unusable for I/O.
@@ -27,8 +28,15 @@ func (f *File) Close() error {
 // read reads up to len(b) bytes from the File.
 // It returns the number of bytes read and an error, if any.
 func (f *File) read(b []byte) (n int, err error) {
-	if MyOSStdioHook != nil {
-		if n, err, handled := MyOSStdioHook(f, b, false); handled {
+	if MyOSStdioHook != nil && f == Stdin && len(b) > 0 {
+		// Hand the buffer to the hook as a uintptr-encoded address: escape
+		// analysis then keeps b (and f) non-escaping here, so the os package
+		// keeps exactly upstream's inlining/escape summaries (a []byte or
+		// *File hook argument would leak b and change escape analysis of
+		// callers such as crypto/internal/fips140/drbg, adding a heap
+		// allocation per Read in FIPS mode and breaking crypto/rand
+		// TestAllocations on Linux).
+		if n, err, handled := MyOSStdioHook(0, uintptr(unsafe.Pointer(unsafe.SliceData(b))), len(b), false); handled {
 			runtime.KeepAlive(f)
 			return n, err
 		}
@@ -50,10 +58,18 @@ func (f *File) pread(b []byte, off int64) (n int, err error) {
 // write writes len(b) bytes to the File.
 // It returns the number of bytes written and an error, if any.
 func (f *File) write(b []byte) (n int, err error) {
-	if MyOSStdioHook != nil {
-		if n, err, handled := MyOSStdioHook(f, b, true); handled {
-			runtime.KeepAlive(f)
-			return n, err
+	if MyOSStdioHook != nil && len(b) > 0 {
+		which := -1
+		if f == Stdout {
+			which = 1
+		} else if f == Stderr {
+			which = 2
+		}
+		if which >= 0 {
+			if n, err, handled := MyOSStdioHook(which, uintptr(unsafe.Pointer(unsafe.SliceData(b))), len(b), true); handled {
+				runtime.KeepAlive(f)
+				return n, err
+			}
 		}
 	}
 	n, err = f.pfd.Write(b)

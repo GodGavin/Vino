@@ -685,6 +685,10 @@ UnloadModule(handle) -> status
 
 
 179. **模块运行与宿主管理重设计（go1.26.0 分支）**：与 main 同步移除 `live`/`serve`/`serve-selftest`；新增 runtime `g.myosModule` 模块标记 + `newproc1` 继承 + `MyOSSetModule`/`MyOSCurrentModule`、`os.MyOSStdioHook`（`os/file_posix.go`）、每代 `moduleVT` 虚拟终端、管理控制台（`start`/`run`/`wait`/`input`/`eof`/`focus`…）、全屏多路复用控制台（`ui.go` + `term_{linux,darwin,windows}.go`）与行模式 `[gen N] ` 前缀；`cmd/myoscore` 假终端单测；新模块 `mod98`（1.26.0 工具链构建，哈希 66 条）；三端脚本 `module-output-and-faults`、`default-mode-console`；`apply-fork.sh` 增加 `runtime/runtime2.go`、`os/file_posix.go`。
+> 注：初版全屏控制台随后按评审意见重做为 witr 风格彩色多面板 TUI（可点击标签页、圆角面板、鼠标点击切焦点、滚轮滚动、256 色），并修复 Linux crypto 分配测试与 macOS 卸载竞态，见 180。
+
+
+180. **全屏管理控制台 TUI 重做与 os 钩子逃逸修复（go1.26.0 分支）**：与 main 同步的 witr 风格 256 色 TUI（顶栏统计、可点击标签页、圆角彩色面板、状态徽标、提示栏、欢迎卡；鼠标点击面板/标签切焦点、滚轮滚动（Windows `ReadConsoleInputW`/unix SGR）、`Tab`/`Shift+Tab`/`Ctrl+]`、行编辑/历史、`PageUp/PageDown`、缩放重排、宽度感知与窄字形集合）；`os.MyOSStdioHook(which int, buf uintptr, size int, write bool)` 不泄漏指针使 1.26 Linux 的 `drbg.Read` `new([48]byte)` 恢复不逃逸（修复 `crypto/rand`、`crypto/internal/fips140test TestMLDSAAllocations`）；`MyOSModuleInUse` 跳过死/空闲 goroutine、`startModule` 先 finished 后 close(done)；`cmd/myoscore` 事件式假终端单测；`research/verify/img/fullscreen-console*.png`。
 
 
 ### 7.2 尚未验证/下一步门禁

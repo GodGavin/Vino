@@ -2079,8 +2079,17 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 
 ### 2.113 模块运行与宿主管理重设计（go1.26.0 分支）
 
+> 注：初版全屏控制台随后按评审意见重做为 witr 风格彩色多面板 TUI（可点击标签页、圆角面板、鼠标点击切焦点、滚轮滚动、256 色），并修复 Linux crypto 分配测试与 macOS 卸载竞态，见 2.114。
+
 1. **与 main 同步**：移除 `live`/`serve`/`serve-selftest`/旧 `ctl.go`/`output.go`；新增 runtime 模块标记与 `newproc1` 继承、`os/file_posix.go` stdio 钩子、`cmd/myoscore` 的 `vt.go`/`console.go`/`ui.go`/`term_*.go`/`console_test.go`（版本无关，与 main 相同）；三端 loader 采用相同的正常模式/`ctl` 分派与测试模式分支（loader 主体保持 1.26 版本）；`apply-fork.sh` 增加 `runtime/runtime2.go`、`os/file_posix.go`；`mod98` 用 1.26.0 工具链构建；脚本替换为 `module-output-and-faults` 与 `default-mode-console`。
 2. **本地验证**：1.26.0 工作树重建后 `go test cmd/myoscore` 通过、真实宿主跑两个 demo 脚本与默认模式通过、镜像哈希 66 条通过。
+
+### 2.114 彩色 TUI 重做与 os 钩子逃逸修复（go1.26.0 分支）
+
+1. 与 main 同步：`theme.go`/`term.go`/`term_unix.go`/`ui.go`/`term_{linux,darwin,windows}.go`/`console_test.go`（witr 风格 256 色 TUI：顶栏统计、可点击标签页、圆角面板、状态徽标、提示栏、欢迎卡；鼠标点击/滚轮（Windows `ReadConsoleInputW`/unix SGR 鼠标）、`Tab`/`Shift+Tab`、行编辑与历史、`PageUp/PageDown`、缩放重排；宽度感知与窄字形集合）。
+2. `os.MyOSStdioHook(which int, buf uintptr, size int, write bool)` 不泄漏指针；`GOOS=linux -gcflags=-m crypto/internal/fips140/drbg` 恢复 `new([48]byte) does not escape`（1.26 的 `crypto/internal/fips140test TestMLDSAAllocations` 与 `crypto/rand TestAllocations` 不再多分配）。
+3. `MyOSModuleInUse` 跳过 `_Gdead`/`_Gidle`；`startModule` 先 finished 后 `close(done)`；`run-go-tests.sh` 清理临时 crypto 重试/诊断。
+4. 文档同 main（指南 4.1 新界面+预览图、README、报告 1.170/日志 2.114/规格书 180）。
 
 ## 3. 关键设计判断（给未来 OS 移植）
 

@@ -2727,10 +2727,18 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 
 ### 1.169 模块运行与宿主管理重设计（go1.26.0 分支）
 
+> 注：初版全屏控制台随后按评审意见重做为 witr 风格彩色多面板 TUI（可点击标签页、圆角面板、鼠标点击切焦点、滚轮滚动、256 色），并修复 Linux crypto 分配测试与 macOS 卸载竞态，见 1.170。
+
 - **与 main 同步的设计调整**：移除 `live`、`serve`/`serve-selftest` 与 `output`/pipeline 捕获；模块没有宿主“模式”，按自身语义运行；宿主管理控制台与每个模块自己的终端 I/O 分离并在同一终端并行显示（全屏多路复用控制台 + 行模式 `[gen N] ` 前缀）；`os.Exit`/panic 隔离；宿主只在自身决定时退出。
 - **实现**：`runtime/runtime2.go`（上游 1.26 + `g.myosModule` 字段）、`runtime/proc.go`（`newproc1` 继承）、`runtime/myos_register.go`（`MyOSSetModule`/`MyOSCurrentModule`）；`os/file_posix.go`（上游 1.26 + `MyOSStdioHook` 调用）、`os/myos_alias.go`（钩子声明）；`cmd/myoscore/{vt.go,console.go,ui.go,term_linux.go,term_darwin.go,term_windows.go,console_test.go}`（与 main 同一份，版本无关），删除 `ctl.go`/`serve.go`/`output.go`；三端 loader 采用同一改造（保留 1.26 版本的 loader 主体）；`mod98` 镜像用 1.26.0 工具链构建，`portable-image-hashes.txt` 65→66 条；`apply-fork.sh` 增加 `runtime/runtime2.go`、`os/file_posix.go`。
 - **本地验证（Windows/amd64，1.26.0 工作树重建）**：`go test cmd/myoscore` 4 项通过；真实 1.26 宿主跑 `ctl module-ctl-output-demo.txt` 与 `ctl module-ctl-demo.txt` 行为符合预期；默认模式与行模式 I/O 前缀隔离通过；`check-image-hashes.sh` 66 条通过。
 - **CI**：（待本轮 CI 全绿后填入）
+
+### 1.170 全屏管理控制台重做（witr 风格彩色 TUI）与 Linux crypto 分配测试修复（go1.26.0 分支）
+
+- **与 main 同步**：`cmd/myoscore` 新 TUI（`theme.go`、`term.go`、`term_unix.go`、重写的 `ui.go` 与 `term_{linux,darwin,windows}.go`、`console_test.go` 事件式假终端与 4 项全屏测试）；`os/file_posix.go` 钩子改为不泄漏指针的 `(which int, buf uintptr, size int, write bool)` 签名、`os/myos_alias.go` 同步声明、`vt.go` 用 `unsafe.Slice` 同步拷贝——1.26 Linux 目标 `drbg.Read` 的 `new([48]byte)` 恢复 `does not escape`（修复 `crypto/rand`、`crypto/internal/fips140test TestMLDSAAllocations` 在 Linux 的 +1/+2 分配）；`MyOSModuleInUse` 跳过 `_Gdead`/`_Gidle` goroutine、`startModule` 先输出 finished 再 close(done)（修复 macOS `unload gen 2` 竞态）；`run-go-tests.sh` 移除临时 crypto 重试/诊断；指南 4.1、README、预览图与 main 一致。
+- **本地验证**：1.26.0 工作树 `go test cmd/myoscore`（行模式 2 项 + 全屏 4 项）通过；`GOOS=linux`/`darwin` 交叉编译通过；Windows 控制台真实路径与 main 相同验证方式。
+- **CI**：见 README“最近一次三端全绿（含 Go 自带测试）”。
 
 ## 2. 跨 OS 与宿主机制验证
 
