@@ -2093,6 +2093,13 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 5. **验证**：本地 Windows：`go test go/build`（依赖/导入测试）、`internal/copyright`、`runtime/debug`、`os` 的 `TestOpenFileFlags`/`TestNonpollableDeadline`/`TestReaddirOfFile` 通过；其余本地失败均为沙箱环境限制（无 symlink/注册表权限、缺 `powershell`、`hostname` 子进程受限）。新宿主（开关打开）下 `mod8/75/78/80/84/88` 通过。CI main commit `76e55c3e3fc5345e60a05d4887a0d55cbc3c5d2e`：Linux [51967706779](https://github.com/GodGavin/myos/actions/runs/51967706779)、Windows [51967706795](https://github.com/GodGavin/myos/actions/runs/51967706795)、macOS [51967706775](https://github.com/GodGavin/myos/actions/runs/51967706775) 全绿；`go1.26.0` 分支同套测试见该分支日志。
 6. **边界**：模块代码把宿主进程中自身打开的 `*os.File` 作为 `os/exec` 子进程 stdio 或对 `Fd()` 做裸 `syscall.Write` 时，子进程/裸调用看到重叠句柄（宿主与 Go 自带测试不受影响）。
 
+
+### 2.118 上游 Go 问题 #81238 回移（Windows 异常栈保留区，CL 828724）
+
+1. **背景**：CI `windows-latest` 池含 AMX 主机（Xeon 8573C / 6973P-C），Go 自带测试随机出现 `exception dispatched below goroutine stack bottom`、`found pointer to free object`、`unexpected signal during runtime execution`、`0xc0000005` 等崩溃；非 AMX runner 全部通过。查上游为 golang/go#81238（Windows 异常在 goroutine 栈上派发，`CONTEXT` 的扩展 CPU 状态在 AMX 上约 11.3KB，超过 `stackSystem` 4KB 保留区，越过 `stack.lo` 写坏相邻栈/堆）；修复 CL 828724 未合入 release 分支（backport 目标 Go 1.26.13 / 1.27.6）。
+2. **修复**：两分支回移 CL 828724 PS4：`runtime/os_windows.go` 用 `InitializeContext(CONTEXT_ALL|CONTEXT_XSTATE)` 实测 `CONTEXT` 大小 + 2KB（Server 2016 及更早 2688B）派发开销设置 `stackSystem`；`stackSystem`/`stackGuard`/`fixedStack` 改变量、`stackGuardStatic` 供汇编；`shrinkstack` 保留 `stackNosplit+stackSystem`；`apply-fork.sh` 复制 25 个补丁文件；新增 `runtime` 测试 3 个。
+3. **验证**：本地 1.27.5 补丁工具链：新 runtime 测试通过、`go test -short runtime`（除 GOROOT 路径导致的 `TestAtomicAlignment` 外）通过、`go/build`/`internal/copyright`/`os`/`runtime/debug` 关键测试通过；重建宿主后 `mod8/75/78/80/84/88/90` 与 `typed-unload` 通过。CI main commit `f508d38da1cbf0b2f865d59258770987d1f2c901`：Linux [52038150957](https://github.com/GodGavin/myos/actions/runs/52038150957)、Windows [52038150879](https://github.com/GodGavin/myos/actions/runs/52038150879)、macOS [52038150946](https://github.com/GodGavin/myos/actions/runs/52038150946) 全绿且均一次通过；Windows job 的 `# CPU` 为 Intel Xeon 6973P-C（AMX 主机，上游 issue 点名的型号）。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
