@@ -160,6 +160,12 @@ if [ "$rc" -ne 0 ]; then
      && grep -qE '^--- FAIL: TestAllocations' "$log" \
      && [ "$(grep -cE '^--- FAIL: ' "$log" || true)" -eq "$(grep -cE '^--- FAIL: TestAllocations' "$log" || true)" ]; then
     echo "=== retrying flaky crypto TestAllocations (GC drained the drbg sync.Pool), the only failures ==="
+    # Diagnostic: if the retry below still fails, print which allocation is
+    # counted inside crypto/rand.Read (allocfreetrace + filter).
+    echo "--- crypto TestAllocations allocation trace (GODEBUG=allocfreetrace=1) ---"
+    GODEBUG=allocfreetrace=1 "$GOBIN" test -count=1 -short -run '^TestAllocations$' crypto/rand 2>&1 \
+      | awk 'BEGIN{RS=""; ORS="\n\n"} /allocfreetrace/ && (/crypto\/rand\./ || /sysrand/ || /vgetrandom/ || /AllocsPerRun/) {print}' \
+      | head -100 || true
     # crypto/mldsa only exists in Go 1.27+; Go 1.26 has crypto/rand only.
     crypto_pkgs="crypto/rand"
     if [ -d crypto/mldsa ]; then

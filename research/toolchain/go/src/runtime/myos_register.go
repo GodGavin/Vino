@@ -283,6 +283,15 @@ func MyOSModuleInUse(p unsafe.Pointer, base, size uintptr, skips []uintptr) bool
 		if gp == nil || gp == self || gp.stack.lo == 0 {
 			continue
 		}
+		// A dead or idle goroutine cannot be executing module code. Goroutines
+		// are cached in gFree after they exit and keep their old stack (with
+		// stale return addresses from the module run they performed), so
+		// unwinding them would report phantom references and wrongly refuse a
+		// physical unload (observed on macOS: `unload gen 2` refused right
+		// after a run whose module goroutine had already exited).
+		if st := readgstatus(gp); st == _Gdead || st == _Gidle {
+			continue
+		}
 		if pc := gp.syscallpc; pc >= md.text && pc < md.etext {
 			if MyOSUnloadDebug {
 				println("myosUnload: goroutine syscallpc", pc, "text", md.text, "etext", md.etext)

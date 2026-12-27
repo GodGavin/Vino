@@ -223,12 +223,16 @@ func (m *Manager) startModule(cg *ctlGen) (*moduleRun, error) {
 		}
 		cg.last = run
 		m.mu.Unlock()
-		close(run.done)
+		// Emit the finish line before signalling done, so a `run`/`wait`
+		// command (or the next scripted command, e.g. retire/unload) only
+		// proceeds once this goroutine has finished all its work: the
+		// generation really is quiet by the time done closes.
 		if err != nil {
 			m.out("gen %d (%s) finished with error: %v\n", id, name, err)
 		} else {
 			m.out("gen %d (%s) finished: result=%d\n", id, name, r)
 		}
+		close(run.done)
 	}()
 	return run, nil
 }
