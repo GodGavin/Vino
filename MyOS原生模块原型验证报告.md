@@ -2663,7 +2663,7 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 ### 1.162 物理卸载稳定性修复（GC 根 + 精确堆扫描）与 OS-targeted 镜像去路径
 
 - **崩溃修复**：`moduledata` 在 unlink/relink 窗口不是可靠 GC 根；`unloadModule` 扫描期间保留 `lm` 在 `loadedModules`、运行时 `myosPinnedModules` pin 住 `md`；拒绝卸载后恢复 `lm` 字段并重建 `syms`/`offsets`，被拒模块可继续调用和重试卸载；修复 Windows 成功卸载后未 `UnmapViewOfFile` 的问题。
-- **误拒修复**：堆扫描对指针对象改用 GC 指针位图（只扫真实指针槽），noscan 对象保守扫描但跳过末字 padding；`hold`/`unloadTestSlice` 改用 `[]unsafe.Pointer`；`loadModule` 末尾清零残留模块地址。`module-ctl-demo` 连续 40 次 40/40 通过。
+- **误拒修复**：堆扫描对指针对象改用 GC 指针位图（只扫真实指针槽），noscan 对象保守扫描但跳过末字 padding；`hold`/`unloadTestSlice` 改用 `[]unsafe.Pointer`；`loadModule` 末尾清零残留模块地址。`module-ctl-demo` 连续 40 次 40/40 通过。（**1.174 更正**：noscan 堆对象是纯数据，现整体跳过扫描——对 noscan 保守扫描会与 macOS 低地址映射中的文本字节字误撞；指针对象仍按 GC 位图精确扫描，`hold` 用 `[]unsafe.Pointer` 指针槽。）
 - **OS-targeted 镜像**：修复 targeted 命名（`mod14-win`/`mod82-win-target`/`mod82-linux-target`），重建后 3 个镜像均无本地路径/用户名；62 个可移植镜像此前已清理。
 - **macOS 暂缓**：远程 macOS 二进制/workflow/脚本/宿主源码已删除，`apply-fork.sh` 回退 `linux|windows`；文档改为“暂缓”，不宣称已验证。
 - **验证**：Windows 本机完整套件（bash 复现 PowerShell 脚本全部步骤）通过；62 镜像 `meta-image-ok`；`live 100 8` 通过。
@@ -2673,7 +2673,7 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 - **根因**：Windows `internal/poll.(*FD).readWriteLock` 在 `rwlock(true)` 成功后、`rwlock(false)` 因并发 `Close` 失败时，未释放读锁/引用；`Close` 等 `csema` 永不返回，Pread goroutine 已退出，运行时判死锁。
 - **修复**：失败路径 `rwunlock(true)`，若返回 true（最后引用）则 `destroy()`；`apply-fork.sh` 复制 `internal/poll/fd_mutex.go`。
 - **验证**：`mod84` typed-unload 修复前 1/100 失败 → 修复后 **150/150** 通过；原生对照 100/100；`module-ctl-demo` 修复后 40/40，CI 脚本对 demo 重复 5 次；Windows 完整套件（bash 复现）通过。
-- **边界**：物理卸载引用扫描为受限能力（指针对象按 GC 位图精确扫描、noscan 对象保守扫描去尾字、`hold` 用指针槽）；隐藏原始 `uintptr` 不在可证明范围。
+- **边界**：物理卸载引用扫描为受限能力（指针对象按 GC 位图精确扫描、noscan 堆对象不扫描、`hold` 用指针槽）；隐藏原始 `uintptr` 不在可证明范围。（1.174 更正：noscan 堆对象整体跳过，见 1.174。）
 
 ### 1.164 macOS 宿主（G8）真实 macOS CI 验证通过
 
@@ -2817,6 +2817,8 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
   - `myosPinnedModules`/moduledata 自身与 skips/`hold`：`hold` 演示用 `[]unsafe.Pointer`（指针型堆对象，位于指针槽位）→ 仍能被检出。
 - **验证**：本地 Windows 5/5 次 `module-ctl-demo`（含 `hold 1` → `error: unload refused: module still has references`、`drop 1` 后 `unload gen 2: ok (mapping released)`、`call gen 5/6` 类型/itab 一致）全部通过；`MYOS_UNLOAD_DEBUG=1` 下不再出现误报（重试行 0 次，而 `hold` 的拒绝不再触发重试/诊断行）。
 - **重试收窄**：`unload` 命令对 `references` 拒绝只在"非 held"时最多重试 4 次（每次 `runtime.GC()`+10ms），`hold` 的显式引用立即判定为最终拒绝；诊断行只在真正重试时输出。脚本保留 `MYOS_UNLOAD_DEBUG=1` 与失败诊断转储，便于未来定位。
+
+- **CI 结果**：`main` commit `a5298c8326f3e68290771e5c6ff53010f80453b4`：Linux [52137203137](https://github.com/GodGavin/Vino/actions/runs/52137203137)、Windows [52137203076](https://github.com/GodGavin/Vino/actions/runs/52137203076)、macOS [52137203172](https://github.com/GodGavin/Vino/actions/runs/52137203172) 全绿（含 Go 自带测试；main-darwin 首次尝试的 Go 自测失败于上游计时敏感项 `cmd/internal/testdir Test/maplinear.go`（iterdelete: too slow，与本次改动无关），重跑失败 job 后通过；`.myx` 自测含 `module-ctl-demo` 5 次重复 + 定向卸载 ×5、`module-output-and-faults`、`default-mode-console`、`host-stays-alive` 等；`cmd/myoscore` 16 项测试随 Go 自测在 Linux/Windows/macOS 运行）；`go1.26.0` commit `5c9860657528cf8bc38eb1e1bd730386465c7375`：Linux [52137422874](https://github.com/GodGavin/Vino/actions/runs/52137422874)、Windows [52137422865](https://github.com/GodGavin/Vino/actions/runs/52137422865)、macOS [52137422858](https://github.com/GodGavin/Vino/actions/runs/52137422858) 全绿（含 Go 自带测试）。macOS 上 5 次 `module-ctl-demo` 重复（含 `unload gen 2: ok` 与 `hold` 拒绝）在本次 CI 全部通过，验证了 noscan 修复。
 
 ## 2. 跨 OS 与宿主机制验证
 
