@@ -56,6 +56,7 @@ done
 # faults cannot write below stack.lo and corrupt the Go heap.
 for f in \
   runtime/myos_register.go \
+  runtime/runtime2.go \
   runtime/debug/stack.go \
   runtime/debug/stack_windows.go \
   runtime/debug/stack_other.go \
@@ -85,6 +86,7 @@ for f in \
   runtime/sys_windows_amd64.s \
   runtime/traceallocfree.go \
   os/file_windows.go \
+  os/file_posix.go \
   os/proc.go \
   os/myos_alias.go \
   internal/poll/myos_async.go \

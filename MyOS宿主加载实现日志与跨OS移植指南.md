@@ -2070,10 +2070,17 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 
 ### 2.112 常驻 HTTP 服务 demo、模块输出捕获与宿主生命周期（go1.26.0 分支）
 
+> 注：后续设计调整移除了 `serve`/`live` 模式并重做模块管理界面（无“模块模式”、每模块独立虚拟终端、管理控制台与模块 I/O 分离并行显示），见 2.113。
+
 1. **与 main 同步的改动**：`cmd/myoscore/serve.go`、`cmd/myoscore/output.go`、`ctl.go`、`harness.go`、`os.MyOSExitHook`（`os/myos_alias.go` + `os/proc.go`）、三端 loader 的 `serve`/`serve-selftest` 模式、默认模式驻留与 `hostExit`；删除 Linux 默认路径 `reboot(POWER_OFF)`；`apply-fork.sh` 增加 `os/proc.go`。
 2. **新模块与脚本**：`mod95`/`mod96`/`mod97`、`module-ctl-output-demo.txt`；三端脚本新增四项检查（`module-output-and-faults-ok`、`host-stays-alive-ok`、`http-serve-selftest-ok`、`http-serve-ok`）；`portable-image-hashes.txt` 65 条；`rebuild-portable-images.py` 支持新模块。
 3. **入口差异说明**：本分支的 `myosmeta/main.go`、`myosmetalinux/main.go`、`myosmetadarwin/main.go` 保持 1.26 版本（无 1.27 的 `typedesclen`/record 11、`jsonv2` 清理），只在其中加入相同的 `serve`/`serve-selftest`/管理会话/退出钩子/测试模式判断代码。
 4. **CI 结果**：go1.26.0 `a4b9e469b92d11e09e73102a6655242af894cab2` 三端全绿（Linux [52081144187](https://github.com/GodGavin/Vino/actions/runs/52081144187)、Windows [52081144178](https://github.com/GodGavin/Vino/actions/runs/52081144178)、macOS [52081144172](https://github.com/GodGavin/Vino/actions/runs/52081144172)），6 个 job 均含新检查标记与 `go-self-tests-ok`；main `93caba345f36e2165cae43d2b92ad0c4184fb122` 三端全绿（Linux [52081124768](https://github.com/GodGavin/Vino/actions/runs/52081124768)、Windows [52081124703](https://github.com/GodGavin/Vino/actions/runs/52081124703)、macOS [52081124827](https://github.com/GodGavin/Vino/actions/runs/52081124827)）。
+
+### 2.113 模块运行与宿主管理重设计（go1.26.0 分支）
+
+1. **与 main 同步**：移除 `live`/`serve`/`serve-selftest`/旧 `ctl.go`/`output.go`；新增 runtime 模块标记与 `newproc1` 继承、`os/file_posix.go` stdio 钩子、`cmd/myoscore` 的 `vt.go`/`console.go`/`ui.go`/`term_*.go`/`console_test.go`（版本无关，与 main 相同）；三端 loader 采用相同的正常模式/`ctl` 分派与测试模式分支（loader 主体保持 1.26 版本）；`apply-fork.sh` 增加 `runtime/runtime2.go`、`os/file_posix.go`；`mod98` 用 1.26.0 工具链构建；脚本替换为 `module-output-and-faults` 与 `default-mode-console`。
+2. **本地验证**：1.26.0 工作树重建后 `go test cmd/myoscore` 通过、真实宿主跑两个 demo 脚本与默认模式通过、镜像哈希 66 条通过。
 
 ## 3. 关键设计判断（给未来 OS 移植）
 

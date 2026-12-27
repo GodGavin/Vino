@@ -2718,10 +2718,19 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 
 ### 1.168 常驻 HTTP 服务 demo、模块输出捕获与宿主生命周期修正（go1.26.0 分支）
 
+> 注：后续设计调整移除了 `serve`/`live` 模式并重做模块管理界面（无“模块模式”、每模块独立虚拟终端、管理控制台与模块 I/O 分离并行显示），见 1.169。
+
 - **与 main 同步的功能**：`cmd/myoscore/serve.go`（`serve`/`serve-selftest` 常驻 HTTP 服务与自测）、`cmd/myoscore/output.go`（`InvokeModule` 模块输出捕获）、`ctl.go`（`run`/`call`/`route run`/`live` 走捕获、新增 `output` 命令、`RunCtlWithImage` 默认模式驻留）、`harness.go`（`RunTests` 忽略退出请求；`RunTestsSafe` 默认模式隔离 panic；mod95/mod96 分支）、`os.MyOSExitHook`（`os/myos_alias.go` + `os/proc.go`）；三端 loader `serve`/`serve-selftest` 模式、默认模式驻留、`hostExit`；移除 Linux 默认路径 `reboot(POWER_OFF)`。
 - **新模块/脚本**：`mod95`（模块输出）、`mod96`（模块 `os.Exit` 被拦截）、`mod97`（模块 panic 被隔离）、`module-ctl-output-demo.txt`；三端脚本新增 `module-output-and-faults`、`host-stays-alive`、`http-serve-selftest`、`http-serve` 四项检查；`portable-image-hashes.txt` 62→65 条；`rebuild-portable-images.py` 支持新增模块；`build-demo-modules.sh` 增加 mod95/96/97；`apply-fork.sh` 增加 `os/proc.go`。
 - **本地验证（Windows/amd64，1.27.5 工具链交叉验证共用代码）**：`serve-selftest`、真实 `serve` 进程 HTTP 流程、`ctl module-ctl-output-demo.txt`、默认模式驻留、`MYOS_TEST=1` 回归全部通过；1.26.0 分支由 CI 用 1.26.0 工具链重建并运行全部检查。
 - **CI 结果**：go1.26.0 commit `a4b9e469b92d11e09e73102a6655242af894cab2`：Linux [52081144187](https://github.com/GodGavin/Vino/actions/runs/52081144187)、Windows [52081144178](https://github.com/GodGavin/Vino/actions/runs/52081144178)、macOS [52081144172](https://github.com/GodGavin/Vino/actions/runs/52081144172) 全绿（均一次通过），6 个 job 日志均含 `module-output-and-faults-ok`、`host-stays-alive-ok`、`http-serve-selftest-ok`、`http-serve-ok`、`module-http-serve-ok` 与 `go-self-tests-ok`；`main` commit `93caba345f36e2165cae43d2b92ad0c4184fb122`：Linux [52081124768](https://github.com/GodGavin/Vino/actions/runs/52081124768)、Windows [52081124703](https://github.com/GodGavin/Vino/actions/runs/52081124703)、macOS [52081124827](https://github.com/GodGavin/Vino/actions/runs/52081124827) 同样全绿。
+
+### 1.169 模块运行与宿主管理重设计（go1.26.0 分支）
+
+- **与 main 同步的设计调整**：移除 `live`、`serve`/`serve-selftest` 与 `output`/pipeline 捕获；模块没有宿主“模式”，按自身语义运行；宿主管理控制台与每个模块自己的终端 I/O 分离并在同一终端并行显示（全屏多路复用控制台 + 行模式 `[gen N] ` 前缀）；`os.Exit`/panic 隔离；宿主只在自身决定时退出。
+- **实现**：`runtime/runtime2.go`（上游 1.26 + `g.myosModule` 字段）、`runtime/proc.go`（`newproc1` 继承）、`runtime/myos_register.go`（`MyOSSetModule`/`MyOSCurrentModule`）；`os/file_posix.go`（上游 1.26 + `MyOSStdioHook` 调用）、`os/myos_alias.go`（钩子声明）；`cmd/myoscore/{vt.go,console.go,ui.go,term_linux.go,term_darwin.go,term_windows.go,console_test.go}`（与 main 同一份，版本无关），删除 `ctl.go`/`serve.go`/`output.go`；三端 loader 采用同一改造（保留 1.26 版本的 loader 主体）；`mod98` 镜像用 1.26.0 工具链构建，`portable-image-hashes.txt` 65→66 条；`apply-fork.sh` 增加 `runtime/runtime2.go`、`os/file_posix.go`。
+- **本地验证（Windows/amd64，1.26.0 工作树重建）**：`go test cmd/myoscore` 4 项通过；真实 1.26 宿主跑 `ctl module-ctl-output-demo.txt` 与 `ctl module-ctl-demo.txt` 行为符合预期；默认模式与行模式 I/O 前缀隔离通过；`check-image-hashes.sh` 66 条通过。
+- **CI**：（待本轮 CI 全绿后填入）
 
 ## 2. 跨 OS 与宿主机制验证
 

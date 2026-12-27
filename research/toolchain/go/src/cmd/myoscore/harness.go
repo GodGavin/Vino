@@ -37,25 +37,6 @@ func tryCall(env HarnessEnv, fn uintptr) (r int, err any) {
 	return
 }
 
-// RunTestsSafe runs RunTests and recovers module-originated panics (a module
-// panic or an os.Exit request from module code) so that a faulty module cannot
-// take the host down. Scripted test modes call RunTests directly so failures
-// still fail the test process; normal host runs use RunTestsSafe and keep the
-// host alive to load/run other modules.
-func RunTestsSafe(env HarnessEnv) (err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			if me, ok := r.(ModuleExitPanic); ok {
-				err = fmt.Errorf("module requested exit (code %d): ignored, host keeps running", me.Code)
-				return
-			}
-			err = fmt.Errorf("module panic: %v", r)
-		}
-	}()
-	RunTests(env)
-	return nil
-}
-
 // RunTests runs the shared module conformance harness for the entry selected
 // by the loader. It returns after printing the module-specific marker.
 //
