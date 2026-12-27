@@ -231,7 +231,7 @@ internal/abi.Name.Name(...)
 
 ### 2.7 GitHub Actions 原生 Linux runner（2026-12-22）
 
-仓库 [GodGavin/myos](https://github.com/GodGavin/myos) 已创建并公开；workflow [.github/workflows/linux-native.yml](.github/workflows/linux-native.yml)；成功运行 [51038974918](https://github.com/GodGavin/myos/actions/runs/51038974918)。
+仓库 [GodGavin/Vino](https://github.com/GodGavin/Vino) 已创建并公开；workflow [.github/workflows/linux-native.yml](.github/workflows/linux-native.yml)；成功运行 [51038974918](https://github.com/GodGavin/Vino/actions/runs/51038974918)。
 
 CI 流程：
 
@@ -256,7 +256,7 @@ CI 流程：
 
 ### 2.8 mod46 模块接口 itab 运行时调试（2026-12-22）
 
-GitHub Actions debug run [51043301628](https://github.com/GodGavin/myos/actions/runs/51043301628) 在原生 Linux 上输出：
+GitHub Actions debug run [51043301628](https://github.com/GodGavin/Vino/actions/runs/51043301628) 在原生 Linux 上输出：
 
 ```text
 mod46 debug inter=405200b8 methods=1
@@ -287,9 +287,9 @@ mod46 debug moduleItab=0 err=missingMethod=*mod46.I
 3. **canonical TypeOff**：对本地 `type:` 符号（非 `type:myos/`）且存在宿主导出（如 `type:func() int`）的 type 5 重定位，不再把宿主绝对地址写进 32 位 TypeOff，而是写入**模块相对 offset**（`moduleType - typesBase`），同时记录 `canonicalOffs[off]=宿主类型地址`；注册前写 `md.typemap[typeOff(off)] = (*_type)(hostAddr)`。这样 `resolveTypeOff` 命中 typemap 返回宿主 canonical 类型，模块接口方法类型与宿主实现方法类型指针相等。
 
 验证结果（GitHub Actions）：
-- Linux run [51060503941](https://github.com/GodGavin/myos/actions/runs/51060503941)：`itabInit tname M nameeq true typeeq true`，`mod46 debug moduleItab=<non-nil>`，`module-interface-canonical-ok`，`Run()=42`，`module-interface-itab-ok`，20 个镜像 `meta-image-linux-ok`，`all linux-native tests passed`；debug run [51057633075](https://github.com/GodGavin/myos/actions/runs/51057633075) 首次得到该结果。
-- Windows run [51059871998](https://github.com/GodGavin/myos/actions/runs/51059871998)：`windows-latest` 上 `make.bat` 构建 patched Go、`myosmeta.exe` 运行 20 个 `.myx` 全部 `meta-image-ok`；`mod46` 输出 `module-interface-canonical-ok`、`module-interface-itab-ok`。本地 Windows 复核：`method name="M" nameOff=108 typOff=188`。
-- Linux run [51060503941](https://github.com/GodGavin/myos/actions/runs/51060503941) 同时验证 `forceSelectNbrecv`/host Equal funcval 等原生 runner 修复仍有效。
+- Linux run [51060503941](https://github.com/GodGavin/Vino/actions/runs/51060503941)：`itabInit tname M nameeq true typeeq true`，`mod46 debug moduleItab=<non-nil>`，`module-interface-canonical-ok`，`Run()=42`，`module-interface-itab-ok`，20 个镜像 `meta-image-linux-ok`，`all linux-native tests passed`；debug run [51057633075](https://github.com/GodGavin/Vino/actions/runs/51057633075) 首次得到该结果。
+- Windows run [51059871998](https://github.com/GodGavin/Vino/actions/runs/51059871998)：`windows-latest` 上 `make.bat` 构建 patched Go、`myosmeta.exe` 运行 20 个 `.myx` 全部 `meta-image-ok`；`mod46` 输出 `module-interface-canonical-ok`、`module-interface-itab-ok`。本地 Windows 复核：`method name="M" nameOff=108 typOff=188`。
+- Linux run [51060503941](https://github.com/GodGavin/Vino/actions/runs/51060503941) 同时验证 `forceSelectNbrecv`/host Equal funcval 等原生 runner 修复仍有效。
 
 新增 Windows CI：`.github/workflows/windows-native.yml` + `research/verify/run-windows-native.ps1`；脚本对 mod46 额外要求输出 `module-interface-canonical-ok`，Linux 脚本同样要求。
 
@@ -311,7 +311,7 @@ loader 改动：
 2. **`runtime.panicwrap` 宿主导出**：Go 1.26 的 linkname 检查拒绝 `//go:linkname` 直接引用受限 runtime 符号（`invalid reference`），因此由 loader 自有的 `hostPanicwrap()` 实现并以 `runtime.panicwrap` 名义导出；语义是 nil 指针值方法调用时 panic。
 3. 镜像构建器无需改动（`go:itab.*` 是 SRODATA kind 3，已随 data 段收录）。
 
-结果：Windows 本地 `Run()=42`、`module-iface-static-itab-ok`；`mod53-meta.myx` symbols=40 imports=8 relocs=91 text=248 data=1128，SHA256=`c5d6cf4b941f5e0fc2cf9483407825a1ca5342669b90a66853ca11e87c7ff423`。GitHub CI：Linux run [51064256824](https://github.com/GodGavin/myos/actions/runs/51064256824)、Windows run [51064916803](https://github.com/GodGavin/myos/actions/runs/51064916803) 均通过（21 个镜像）。
+结果：Windows 本地 `Run()=42`、`module-iface-static-itab-ok`；`mod53-meta.myx` symbols=40 imports=8 relocs=91 text=248 data=1128，SHA256=`c5d6cf4b941f5e0fc2cf9483407825a1ca5342669b90a66853ca11e87c7ff423`。GitHub CI：Linux run [51064256824](https://github.com/GodGavin/Vino/actions/runs/51064256824)、Windows run [51064916803](https://github.com/GodGavin/Vino/actions/runs/51064916803) 均通过（21 个镜像）。
 
 未验证：`runtime.getitab(模块接口, 模块实现)` 的 UncommonType 方法表运行路径（当前只验证编译期静态 itab）；模块实现 × 宿主接口；跨模块类型身份。
 
@@ -323,7 +323,7 @@ loader 改动：
 - mod53 分支中调用 `runtime.getitab((*abi.InterfaceType)(moduleType53I), (*abi.Type)(moduleType53Impl), true)`，取得 itab；再用 `callAdd(it.Fun[0], &recv, 0)`（`recv = struct{ v int }{42}`）调用方法；
 - 结果：`getitab-call=42 (want 42)`、`module-iface-getitab-ok`。说明接口方法名/方法类型（typemap canonical）、实现类型 UncommonType 方法表（Mcount、Moff、Mtyp TypeOff、Ifn textOff）和 `textOff` → `md.textAddr` 都在模块映射内解析正确；`itabInit` 的 itab 被加入运行时 itab 表并可调用。
 
-GitHub CI：Linux [51066794958](https://github.com/GodGavin/myos/actions/runs/51066794958)、Windows [51067385985](https://github.com/GodGavin/myos/actions/runs/51067385985) 均通过，脚本对 mod53 同时要求 `module-iface-static-itab-ok` 与 `module-iface-getitab-ok`。
+GitHub CI：Linux [51066794958](https://github.com/GodGavin/Vino/actions/runs/51066794958)、Windows [51067385985](https://github.com/GodGavin/Vino/actions/runs/51067385985) 均通过，脚本对 mod53 同时要求 `module-iface-static-itab-ok` 与 `module-iface-getitab-ok`。
 
 未验证：模块实现 × 宿主接口、模块接口 × 模块实现跨模块（不同 .myx）类型身份、模块类型/itab 的 GC 根与卸载、`itabInit` 的 Hash 与 type switch（静态 itab.Hash 由编译器/链接器填写，我们只验证了方法调用）。
 
@@ -343,7 +343,7 @@ module-impl-host-iface-ok
 
 这验证了跨“宿主接口 × 模块实现”的类型身份：宿主接口方法类型（host canonical `func() int`）与模块 T 方法表 Mtyp（typemap canonical）相等、方法名 `M` 匹配（exported）、Ifn 由模块 md.textAddr 解析、itab 被运行时接受并调用。
 
-镜像 [mod54-meta.myx](<research/proto/build/mod54-meta.myx>)：symbols=28 imports=4 relocs=60 text=120 data=840，SHA256=`4648784b9e24b91b8f7a7935765dc6fcf677737fdc7b1166914f8833e7a32e58`。GitHub CI：Linux [51068959186](https://github.com/GodGavin/myos/actions/runs/51068959186)、Windows [51069559646](https://github.com/GodGavin/myos/actions/runs/51069559646) 均通过（22 个镜像）。
+镜像 [mod54-meta.myx](<research/proto/build/mod54-meta.myx>)：symbols=28 imports=4 relocs=60 text=120 data=840，SHA256=`4648784b9e24b91b8f7a7935765dc6fcf677737fdc7b1166914f8833e7a32e58`。GitHub CI：Linux [51068959186](https://github.com/GodGavin/Vino/actions/runs/51068959186)、Windows [51069559646](https://github.com/GodGavin/Vino/actions/runs/51069559646) 均通过（22 个镜像）。
 
 未验证：模块类型实现更复杂宿主接口（多方法、未导出方法、嵌入接口）、模块实现 × 宿主接口在模块代码内直接赋值（模块需要导入宿主接口类型）的链接/导出、跨模块类型身份、类型/itab 的 GC 根与卸载。
 
@@ -359,7 +359,7 @@ loader 新增导出：
 - `type:error` → `hostTypePtr(reflect.TypeOf((*error)(nil)).Elem())`（宿主 canonical error 接口类型）；
 - `runtime.memequal0` → loader 自有 `hostMemequal0`（零尺寸类型比较返回 true）；`runtime.panicwrap` 已在 2.10 导出。
 
-结果：`Run()=1 (want 1)`、`module-error-iface-ok`。镜像 [mod55-meta.myx](<research/proto/build/mod55-meta.myx>)：symbols=30 imports=6 relocs=62 text=93 data=856，SHA256=`a1de3bbf7394a71479d08a0235d70a79fbae92dc2fdcabea04744558f0878838`。GitHub CI：Linux [51071369829](https://github.com/GodGavin/myos/actions/runs/51071369829)、Windows [51071916697](https://github.com/GodGavin/myos/actions/runs/51071916697) 均通过（23 个镜像）。
+结果：`Run()=1 (want 1)`、`module-error-iface-ok`。镜像 [mod55-meta.myx](<research/proto/build/mod55-meta.myx>)：symbols=30 imports=6 relocs=62 text=93 data=856，SHA256=`a1de3bbf7394a71479d08a0235d70a79fbae92dc2fdcabea04744558f0878838`。GitHub CI：Linux [51071369829](https://github.com/GodGavin/Vino/actions/runs/51071369829)、Windows [51071916697](https://github.com/GodGavin/Vino/actions/runs/51071916697) 均通过（23 个镜像）。
 
 这验证了模块代码直接引用标准预声明接口类型（`error`）的导入/ABI 解析、canonical 类型身份与静态 itab 调用。注意：`type:error` 作为宿主导出只覆盖当前标准库子集；`fmt.Stringer`、`io.Reader` 等标准库接口尚未导出，需要按同样方式扩展标准库导出表。
 
@@ -384,7 +384,7 @@ module-multi-iface-ok
 meta-image-ok
 ```
 
-镜像 [mod56-meta.myx](<research/proto/build/mod56-meta.myx>)：symbols=50 imports=8 relocs=113 text=440 data=1240，SHA256=`0c039b70880b91d0de7a761ea034d2f6138c1419cbc1dba70841d08924c37942`。GitHub CI：Linux [51073529354](https://github.com/GodGavin/myos/actions/runs/51073529354)、Windows [51074087709](https://github.com/GodGavin/myos/actions/runs/51074087709) 均通过（24 个镜像），脚本要求 `module-multi-iface-ok`。
+镜像 [mod56-meta.myx](<research/proto/build/mod56-meta.myx>)：symbols=50 imports=8 relocs=113 text=440 data=1240，SHA256=`0c039b70880b91d0de7a761ea034d2f6138c1419cbc1dba70841d08924c37942`。GitHub CI：Linux [51073529354](https://github.com/GodGavin/Vino/actions/runs/51073529354)、Windows [51074087709](https://github.com/GodGavin/Vino/actions/runs/51074087709) 均通过（24 个镜像），脚本要求 `module-multi-iface-ok`。
 
 未验证：未导出方法的跨包身份（不同 pkgPath 的同名未导出方法应不匹配）、嵌入接口、接口方法集动态增长；类型/itab 的 GC 根与卸载。
 
@@ -410,7 +410,7 @@ meta-image-ok
 
 镜像 [mod57-meta.myx](<research/proto/build/mod57-meta.myx>)：symbols=39 imports=12 relocs=80 text=157 data=1072，SHA256=`dfb94350ff6b884c7dca4ad78d1dc514a06034b6e7207f28885310672caf352e`。imports：runtime.zerobase、fmt.Sprintf、runtime.morestack_noctxt、fmt..inittask（type 99 跳过）、type:fmt.Stringer、runtime.panicwrap、runtime.memequal0、runtime.memequal64、type:string、runtime.nilinterequal、type:interface {}、type:[]interface {}。
 
-GitHub CI：Linux [51076272052](https://github.com/GodGavin/myos/actions/runs/51076272052)、Windows [51076982940](https://github.com/GodGavin/myos/actions/runs/51076982940) 均通过（25 个镜像），脚本要求 `module-fmt-stringer-ok`。
+GitHub CI：Linux [51076272052](https://github.com/GodGavin/Vino/actions/runs/51076272052)、Windows [51076982940](https://github.com/GodGavin/Vino/actions/runs/51076982940) 均通过（25 个镜像），脚本要求 `module-fmt-stringer-ok`。
 
 未验证：`io.Reader`/`fmt.Formatter` 等其他标准库接口、模块 init 任务（`fmt..inittask` 依赖未执行）、fmt 的更多格式化路径、reflect 深度遍历模块类型。
 
@@ -424,7 +424,7 @@ GitHub CI：Linux [51076272052](https://github.com/GodGavin/myos/actions/runs/51
 2. **模块静态 itab 必须进入运行时 itab 表**：`getitab(模块 I, 模块 T)` 已返回非 nil，但编译器生成代码把返回 itab 与静态 `go:itab...` 地址比较，不相等就调用 `runtime.panicdottypeI`（panic 文案 "types from different scopes"）。修复：收集模块内 `go:itab.*` 符号填入 `md.itablinks`，注册时由 `MyOSRegisterModule` 加入 itabTable，`getitab` 命中并返回静态 itab。
 3. **宿主导出补齐**：`runtime.typeAssert`、`runtime.panicdottypeI`、`runtime.emptyTypeAssertCache`、`runtime.memequal_varlen`、`runtime.memequal128`，以及 `type:uint8`/`uint32`/`int32`/`uintptr`/`unsafe.Pointer`/`*uint8` 等类型描述符；宿主通过 `hostForceTypeAssert()` 保留 `runtime.typeAssert`/`panicdottypeI`/`emptyTypeAssertCache` 符号。
 
-结果：`Run()=42`、`module-any-iface-assert-ok`。镜像 [mod58-meta.myx](<research/proto/build/mod58-meta.myx>)：symbols=104 imports=18 relocs=265 text=369 data=4808，SHA256=`24112deff52c3c3520e501967ff9972e39155e8793120322f0c217abc1ef1277`。GitHub CI：Linux [51079958332](https://github.com/GodGavin/myos/actions/runs/51079958332)、Windows [51080520211](https://github.com/GodGavin/myos/actions/runs/51080520211) 均通过（26 个镜像）。
+结果：`Run()=42`、`module-any-iface-assert-ok`。镜像 [mod58-meta.myx](<research/proto/build/mod58-meta.myx>)：symbols=104 imports=18 relocs=265 text=369 data=4808，SHA256=`24112deff52c3c3520e501967ff9972e39155e8793120322f0c217abc1ef1277`。GitHub CI：Linux [51079958332](https://github.com/GodGavin/Vino/actions/runs/51079958332)、Windows [51080520211](https://github.com/GodGavin/Vino/actions/runs/51080520211) 均通过（26 个镜像）。
 
 未验证：失败路径的 `panicdottypeI` 文案、switch 多 case、类型断言缓存并发更新、跨模块类型断言。
 
@@ -439,7 +439,7 @@ loader 新增宿主导出：
 - `runtime.emptyInterfaceSwitchCache`；
 - 宿主 `hostForceInterfaceSwitch`（对 `fmt.Stringer` case 做 type switch）保留这两个运行时符号。
 
-结果：`Run()=1008`、`module-type-switch-ok`。镜像 [mod59-meta.myx](<research/proto/build/mod59-meta.myx>)：symbols=113 imports=15 relocs=307 text=504 data=5872，SHA256=`3d6bedfddd2503d24c251c80142fd02eaabfb60854b65ca46084d252646d3085`。GitHub CI：Linux [51082302533](https://github.com/GodGavin/myos/actions/runs/51082302533)、Windows [51083072908](https://github.com/GodGavin/myos/actions/runs/51083072908) 均通过（27 个镜像），脚本要求 `module-type-switch-ok`。
+结果：`Run()=1008`、`module-type-switch-ok`。镜像 [mod59-meta.myx](<research/proto/build/mod59-meta.myx>)：symbols=113 imports=15 relocs=307 text=504 data=5872，SHA256=`3d6bedfddd2503d24c251c80142fd02eaabfb60854b65ca46084d252646d3085`。GitHub CI：Linux [51082302533](https://github.com/GodGavin/Vino/actions/runs/51082302533)、Windows [51083072908](https://github.com/GodGavin/Vino/actions/runs/51083072908) 均通过（27 个镜像），脚本要求 `module-type-switch-ok`。
 
 未验证：多接口 case、concrete 多 case 的 hash 跳转、并发 switch 缓存更新、跨模块接口 case。
 
@@ -456,7 +456,7 @@ module-assert-panic-ok
 
 这说明 `TypeAssertionError.Error()` 在宿主进程中读取模块类型名（`Str` NameOff、包路径、方法名）并格式化缺失方法名，以及宿主 recover 能穿过模块代码栈帧。
 
-镜像 [mod60-meta.myx](<research/proto/build/mod60-meta.myx>)：symbols=107 imports=19 relocs=265 text=289 data=4896，SHA256=`88e123c93e3662b6a730276149cdc53604571e9a9ca9d085b03abc018bd76c12`。GitHub CI：Linux [51084932629](https://github.com/GodGavin/myos/actions/runs/51084932629)、Windows [51085595271](https://github.com/GodGavin/myos/actions/runs/51085595271) 均通过（28 个镜像），脚本要求 `module-assert-panic-ok`。
+镜像 [mod60-meta.myx](<research/proto/build/mod60-meta.myx>)：symbols=107 imports=19 relocs=265 text=289 data=4896，SHA256=`88e123c93e3662b6a730276149cdc53604571e9a9ca9d085b03abc018bd76c12`。GitHub CI：Linux [51084932629](https://github.com/GodGavin/Vino/actions/runs/51084932629)、Windows [51085595271](https://github.com/GodGavin/Vino/actions/runs/51085595271) 均通过（28 个镜像），脚本要求 `module-assert-panic-ok`。
 
 未验证：`panicdottypeI` 的 iface→iface 失败文案、跨模块类型断言的错误文案、comma-ok 失败返回零值的类型、错误未捕获时进程退出语义。
 
@@ -466,7 +466,7 @@ module-assert-panic-ok
 
 imports 新增 `runtime.memequal`；loader 增加宿主导出 `runtime.memequal`（loader 自有 `hostMemequal`，`bytes.Equal` 实现）。其余为已有的 `fmt.Sprintf`、`type:int`、`type:string`、`runtime.memequal64`、`runtime.nilinterequal`、`type:interface {}`、`type:[]interface {}`。
 
-结果：`Run()=5`、`module-reflect-fmt-ok`。镜像 [mod61-meta.myx](<research/proto/build/mod61-meta.myx>)：symbols=27 imports=10 relocs=43 text=184 data=608，SHA256=`f6257fa955a7eec29d0de4111b22c1c8a9a513833379e46d657bbbbee7e150f2`。GitHub CI：Linux [51090599728](https://github.com/GodGavin/myos/actions/runs/51090599728)、Windows [51091280520](https://github.com/GodGavin/myos/actions/runs/51091280520) 均通过（29 个镜像）。
+结果：`Run()=5`、`module-reflect-fmt-ok`。镜像 [mod61-meta.myx](<research/proto/build/mod61-meta.myx>)：symbols=27 imports=10 relocs=43 text=184 data=608，SHA256=`f6257fa955a7eec29d0de4111b22c1c8a9a513833379e46d657bbbbee7e150f2`。GitHub CI：Linux [51090599728](https://github.com/GodGavin/Vino/actions/runs/51090599728)、Windows [51091280520](https://github.com/GodGavin/Vino/actions/runs/51091280520) 均通过（29 个镜像）。
 
 未验证：`%+v`/`%#v` 字段名输出、嵌套结构体/指针/slice/map 的 reflect 格式化、`reflect.Type.Name/PkgPath`、方法集反射。
 
@@ -476,7 +476,7 @@ imports 新增 `runtime.memequal`；loader 增加宿主导出 `runtime.memequal`
 
 imports 新增 `runtime.zeroVal`；loader 增加宿主导出 `runtime.zeroVal`（loader 自有 `hostZeroVal [1024]byte`）。
 
-结果：`Run()=7`、`module-reflect-typename-ok`。镜像 [mod62-meta.myx](<research/proto/build/mod62-meta.myx>)：symbols=19 imports=9 relocs=35 text=85 data=488，SHA256=`4b66aacbe316f88fc53d3f207c789a6d5c61917bfbb3e598b89a7a4d08ac7b7a`。GitHub CI：Linux [51093109165](https://github.com/GodGavin/myos/actions/runs/51093109165)、Windows [51093756304](https://github.com/GodGavin/myos/actions/runs/51093756304) 均通过（30 个镜像），脚本要求 `module-reflect-typename-ok`。
+结果：`Run()=7`、`module-reflect-typename-ok`。镜像 [mod62-meta.myx](<research/proto/build/mod62-meta.myx>)：symbols=19 imports=9 relocs=35 text=85 data=488，SHA256=`4b66aacbe316f88fc53d3f207c789a6d5c61917bfbb3e598b89a7a4d08ac7b7a`。GitHub CI：Linux [51093109165](https://github.com/GodGavin/Vino/actions/runs/51093109165)、Windows [51093756304](https://github.com/GodGavin/Vino/actions/runs/51093756304) 均通过（30 个镜像），脚本要求 `module-reflect-typename-ok`。
 
 未验证：指针/泛型/嵌套类型的 `%T`、`reflect.Type.PkgPath()` 的短名/完整名区分、`String()` 对未命名类型的格式化。
 
@@ -484,7 +484,7 @@ imports 新增 `runtime.zeroVal`；loader 增加宿主导出 `runtime.zeroVal`�
 
 `mod64`：`type T struct { V int; s string }`，`Run` 做 `len(fmt.Sprintf("%+v", T{V:7, s:"x"}))`，期望 `"{V:7 s:x}"` 长度 9。宿主 `fmt` 经 reflect 输出结构体字段名（导出字段 `V` 与未导出字段 `s`），读取 StructField.Name 的 name data（含未导出字段 pkgPath 编码）和字段类型。
 
-结果：`Run()=9`、`module-reflect-fieldnames-ok`。镜像 [mod64-meta.myx](<research/proto/build/mod64-meta.myx>)：symbols=27 imports=10 relocs=43 text=184 data=608，SHA256=`66533e76cf7d2cbeb1f85af51ce91be6ba8e17d7e3dd760922c6d63d4aae499a`。GitHub CI：Linux [51096138484](https://github.com/GodGavin/myos/actions/runs/51096138484)、Windows [51096991053](https://github.com/GodGavin/myos/actions/runs/51096991053) 均通过（31 个镜像），脚本要求 `module-reflect-fieldnames-ok`。
+结果：`Run()=9`、`module-reflect-fieldnames-ok`。镜像 [mod64-meta.myx](<research/proto/build/mod64-meta.myx>)：symbols=27 imports=10 relocs=43 text=184 data=608，SHA256=`66533e76cf7d2cbeb1f85af51ce91be6ba8e17d7e3dd760922c6d63d4aae499a`。GitHub CI：Linux [51096138484](https://github.com/GodGavin/Vino/actions/runs/51096138484)、Windows [51096991053](https://github.com/GodGavin/Vino/actions/runs/51096991053) 均通过（31 个镜像），脚本要求 `module-reflect-fieldnames-ok`。
 
 未验证：`%#v`、`%T` 的指针/泛型形式、字段 tag、嵌套结构体与匿名字段。
 
@@ -494,7 +494,7 @@ imports 新增 `runtime.zeroVal`；loader 增加宿主导出 `runtime.zeroVal`�
 
 镜像 imports 新增 `type:[]int`、`runtime.convTslice`；loader 增加导出 `type:[]int`（`reflect.TypeOf([]int{})`）和 `runtime.convTslice`（宿主运行时符号）。
 
-结果：`Run()=15`、`module-reflect-ptr-slice-ok`。镜像 [mod65-meta.myx](<research/proto/build/mod65-meta.myx>)：symbols=24 imports=12 relocs=55 text=209 data=664，SHA256=`3b6961e8872669cdde8100a504e2ec2374eed9b7da5cb4daf81f77d19a515fa7`。GitHub CI：Linux [51099901999](https://github.com/GodGavin/myos/actions/runs/51099901999)、Windows [51100584624](https://github.com/GodGavin/myos/actions/runs/51100584624) 均通过（32 个镜像）。
+结果：`Run()=15`、`module-reflect-ptr-slice-ok`。镜像 [mod65-meta.myx](<research/proto/build/mod65-meta.myx>)：symbols=24 imports=12 relocs=55 text=209 data=664，SHA256=`3b6961e8872669cdde8100a504e2ec2374eed9b7da5cb4daf81f77d19a515fa7`。GitHub CI：Linux [51099901999](https://github.com/GodGavin/Vino/actions/runs/51099901999)、Windows [51100584624](https://github.com/GodGavin/Vino/actions/runs/51100584624) 均通过（32 个镜像）。
 
 补充：模块自己 `import "reflect"` 的探针（mod63）当时尚未通过；其阻塞点与后续修复见 2.32 节（现已通过）。
 
@@ -510,7 +510,7 @@ imports 新增 `runtime.zeroVal`；loader 增加宿主导出 `runtime.zeroVal`�
 
 `mod66`（验证多个 init 函数顺序）：`var orderCode=1`，两个 `init()` 依次做 `orderCode=orderCode*10+2`、`+3`，`Run` 在 `orderCode==123` 时返回 42。镜像 [mod66-meta.myx](<research/proto/build/mod66-meta.myx>)：symbols=7 imports=0 relocs=7 entry=3 text=99 data=40，SHA256=`a7e59371b4e219dc4c323d2cc4aae1631b9273343f8ae5e8b350bff016a2fb59`。输出：`module-init-task=2`、`Run()=42`、`module-multi-init-ok`。
 
-GitHub CI：Linux [51105059296](https://github.com/GodGavin/myos/actions/runs/51105059296)、Windows [51105721547](https://github.com/GodGavin/myos/actions/runs/51105721547) 均通过（33 个镜像，含 mod66），同时回归 `module-init-task=1`/`module-init-main-ok`。
+GitHub CI：Linux [51105059296](https://github.com/GodGavin/Vino/actions/runs/51105059296)、Windows [51105721547](https://github.com/GodGavin/Vino/actions/runs/51105721547) 均通过（33 个镜像，含 mod66），同时回归 `module-init-task=1`/`module-init-main-ok`。
 
 未验证：导入包 init 顺序依赖（R_INITORDER 目前跳过）、跨包 init 执行、init 中 panic/退出语义、包变量初始化顺序的复杂情况。
 
@@ -542,7 +542,7 @@ func Run() int { return sub.Add(offset - 40) }
 
 `sub.Base=40` 后 `offset=42`，`Run` 调 `sub.Add(2)=42`；若 init 顺序错误则 `offset=2`、`Run=2`。镜像 [mod67-meta.myx](<research/proto/build/mod67-meta.myx>)：symbols=13 imports=1 relocs=12 entry=1 text=136 data=74，SHA256=`8698e1f6c2c81d5559624582148f29e23e76d8c760aba9eb3701e8df67192998`；`mod67..inittask` 有 typ=99 → `mod67/sub..inittask` 的依赖重定位。
 
-结果：`module-init-task=2`、`Run()=42`、`module-multi-package-init-ok`。GitHub CI：Linux [51216759287](https://github.com/GodGavin/myos/actions/runs/51216759287)、Windows [51217134467](https://github.com/GodGavin/myos/actions/runs/51217134467) 均通过（34 个镜像），mod66/mod44 回归正常。
+结果：`module-init-task=2`、`Run()=42`、`module-multi-package-init-ok`。GitHub CI：Linux [51216759287](https://github.com/GodGavin/Vino/actions/runs/51216759287)、Windows [51217134467](https://github.com/GodGavin/Vino/actions/runs/51217134467) 均通过（34 个镜像），mod66/mod44 回归正常。
 
 未验证：循环 init 依赖检测、导入包 init 顺序（宿主已初始化）、`internal` 包可见性/重复符号去重策略（当前允许重复）；多对象模块里的重复导入导出包冲突等。
 
@@ -563,7 +563,7 @@ return a[0] + len(parts) + n + bool(eq) // 1 + 3 + 42 + 1 = 47
 
 loader 新增宿主导出：`sort.Ints`、`strings.Split`、`bytes.Equal`、`strconv.Atoi`（`reflect.ValueOf(...).Pointer()`）。
 
-结果：`Run()=47`、`module-stdlib-sort-ok`。镜像 [mod68-meta.myx](<research/proto/build/mod68-meta.myx>)：symbols=14 imports=13 relocs=26 text=202 data=232，SHA256=`2ece6433ef81e80e4d48cbb72f554a6f016f6970f3dae4676f2966f7595b4398`。GitHub CI：Linux [51218438318](https://github.com/GodGavin/myos/actions/runs/51218438318)、Windows [51218881035](https://github.com/GodGavin/myos/actions/runs/51218881035) 均通过（35 个镜像），脚本要求 `module-stdlib-sort-ok`。
+结果：`Run()=47`、`module-stdlib-sort-ok`。镜像 [mod68-meta.myx](<research/proto/build/mod68-meta.myx>)：symbols=14 imports=13 relocs=26 text=202 data=232，SHA256=`2ece6433ef81e80e4d48cbb72f554a6f016f6970f3dae4676f2966f7595b4398`。GitHub CI：Linux [51218438318](https://github.com/GodGavin/Vino/actions/runs/51218438318)、Windows [51218881035](https://github.com/GodGavin/Vino/actions/runs/51218881035) 均通过（35 个镜像），脚本要求 `module-stdlib-sort-ok`。
 
 注意：模块调用这几个库函数时只导入函数本身和少量类型/运行时函数，不导入库内部实现；库内部实现仍运行在宿主二进制中（共享宿主运行时/标准库）。`sort.Ints` 内部通过 `reflectlite` 对 `[]int` 排序时读取模块传入的 slice 类型（`type:[]int` 已导出 canonical）——验证了宿主 stdlib 对模块切片数据的操作。
 
@@ -583,7 +583,7 @@ return a[0]*1000 + a[1]*100 + a[2]*10 + a[3] // [1 2 5 9] → 1259
 
 loader 新增宿主导出：`sort.Slice`、`runtime.panicBounds`（宿主 runtime 符号）。
 
-结果：`Run()=1259`、`module-sort-slice-callback-ok`。宿主 `sort.Slice`（含 reflectlite 对模块 `[]int` 的访问）回调模块生成的闭包函数（host → module function value），验证闭包捕获、ABI 回调、宿主 stdlib 与模块代码双向交互。镜像 [mod69-meta.myx](<research/proto/build/mod69-meta.myx>)：symbols=22 imports=11 relocs=39 text=257 data=536，SHA256=`b2dde8c94e36a03934f8041254c3e5314212b0a650259faff3d5084d95bcc367`。GitHub CI：Linux [51219973296](https://github.com/GodGavin/myos/actions/runs/51219973296)、Windows [51220465214](https://github.com/GodGavin/myos/actions/runs/51220465214) 均通过（36 个镜像）。
+结果：`Run()=1259`、`module-sort-slice-callback-ok`。宿主 `sort.Slice`（含 reflectlite 对模块 `[]int` 的访问）回调模块生成的闭包函数（host → module function value），验证闭包捕获、ABI 回调、宿主 stdlib 与模块代码双向交互。镜像 [mod69-meta.myx](<research/proto/build/mod69-meta.myx>)：symbols=22 imports=11 relocs=39 text=257 data=536，SHA256=`b2dde8c94e36a03934f8041254c3e5314212b0a650259faff3d5084d95bcc367`。GitHub CI：Linux [51219973296](https://github.com/GodGavin/Vino/actions/runs/51219973296)、Windows [51220465214](https://github.com/GodGavin/Vino/actions/runs/51220465214) 均通过（36 个镜像）。
 
 未验证：回调中 panic 穿过宿主栈、异步保留闭包（sort.Slice 只在调用期间使用）、slice 元素为指针/结构体的排序比较、`sort.SliceStable`。
 
@@ -599,7 +599,7 @@ loader 新增宿主导出（方法表达式）：
 - `reflect.ValueOf((*strings.Builder).WriteByte).Pointer()`
 - `reflect.ValueOf((*strings.Builder).Len).Pointer()`
 
-结果：`Run()=3`、`module-strings-builder-ok`。镜像 [mod70-meta.myx](<research/proto/build/mod70-meta.myx>)：symbols=7 imports=5 relocs=7 text=86 data=72，SHA256=`d48ca9f20389c40866de053c001124e386bd68357b151c54ce8d3d7ec7fdf287`。GitHub CI：Linux [51221815675](https://github.com/GodGavin/myos/actions/runs/51221815675)、Windows [51222222240](https://github.com/GodGavin/myos/actions/runs/51222222240) 均通过（37 个镜像），脚本要求 `module-strings-builder-ok`。
+结果：`Run()=3`、`module-strings-builder-ok`。镜像 [mod70-meta.myx](<research/proto/build/mod70-meta.myx>)：symbols=7 imports=5 relocs=7 text=86 data=72，SHA256=`d48ca9f20389c40866de053c001124e386bd68357b151c54ce8d3d7ec7fdf287`。GitHub CI：Linux [51221815675](https://github.com/GodGavin/Vino/actions/runs/51221815675)、Windows [51222222240](https://github.com/GodGavin/Vino/actions/runs/51222222240) 均通过（37 个镜像），脚本要求 `module-strings-builder-ok`。
 
 这验证了模块栈上的宿主结构体值（含未导出字段/切片）与直接宿主方法调用 ABI（不需要 itab）。未验证：需要类型描述符的宿主结构体（如 `time.Time`/`sync.Mutex` 反射/接口化）、`Builder.String` 结果传回、结构体指针逃逸到堆。
 
@@ -621,7 +621,7 @@ loader 新增宿主导出（函数/方法表达式）：
 
 结果：`Run()=2092`、`module-time-methods-ok`。验证了宿主函数按值返回的宿主结构体（`time.Time` 含未导出 wall/ext/loc 字段）在模块栈上存储、并通过值接收者方法（直接宿主函数调用）继续传递；使用 UTC 保证跨 OS/时区确定性。
 
-镜像 [mod71-meta.myx](<research/proto/build/mod71-meta.myx>)：symbols=4 imports=9 relocs=9 text=206 data=26，SHA256=`f9264e272fac4aac1d6a91712007cd5fe7bf96d2806ac07f2cb3166c63f4c198`。GitHub CI：Linux [51223515073](https://github.com/GodGavin/myos/actions/runs/51223515073)、Windows [51223951223](https://github.com/GodGavin/myos/actions/runs/51223951223) 均通过（38 个镜像），脚本要求 `module-time-methods-ok`。
+镜像 [mod71-meta.myx](<research/proto/build/mod71-meta.myx>)：symbols=4 imports=9 relocs=9 text=206 data=26，SHA256=`f9264e272fac4aac1d6a91712007cd5fe7bf96d2806ac07f2cb3166c63f4c198`。GitHub CI：Linux [51223515073](https://github.com/GodGavin/Vino/actions/runs/51223515073)、Windows [51223951223](https://github.com/GodGavin/Vino/actions/runs/51223951223) 均通过（38 个镜像），脚本要求 `module-time-methods-ok`。
 
 未验证：时间 API 的更多函数（Format/Parse/Duration/String）、`time.Time` 进入接口/反射/GC 指针扫描（loc 指针）、`sync.Mutex` 等需地址稳定的宿主结构。
 
@@ -654,7 +654,7 @@ loader 新增宿主导出：`type:time.Time`（`reflect.TypeOf(time.Time{})`）�
 - 模块写屏障路径（`gcWriteBarrier4` 4 字 barrier stub）在新对象初始化存储时被执行；
 - 模块全局数据段指针（保守位图/GC mask）作为 GC 根保活堆对象，宿主 GC 后模块仍可用。
 
-镜像 [mod72-meta.myx](<research/proto/build/mod72-meta.myx>)：symbols=7 imports=9 relocs=13 text=191 data=48，SHA256=`fe8bf664ebae31ea6dfb90db86994ef5946b8b9c3b0888f43e6a76a72488b857`。GitHub CI：Linux [51225091118](https://github.com/GodGavin/myos/actions/runs/51225091118)、Windows [51225552660](https://github.com/GodGavin/myos/actions/runs/51225552660) 均通过（39 个镜像），脚本要求 `module-heap-gc-root-ok`。
+镜像 [mod72-meta.myx](<research/proto/build/mod72-meta.myx>)：symbols=7 imports=9 relocs=13 text=191 data=48，SHA256=`fe8bf664ebae31ea6dfb90db86994ef5946b8b9c3b0888f43e6a76a72488b857`。GitHub CI：Linux [51225091118](https://github.com/GodGavin/Vino/actions/runs/51225091118)、Windows [51225552660](https://github.com/GodGavin/Vino/actions/runs/51225552660) 均通过（39 个镜像），脚本要求 `module-heap-gc-root-ok`。
 
 未验证：模块自身类型的堆对象 GC 扫描（需类型 GCData）、多对象/循环引用、并发 GC 压力、卸载时 GC 根移除。
 
@@ -688,7 +688,7 @@ loader 调 `Save` → `runtime.GC()` → 分配 20000 个 24 字节对象（强�
 - 模块向堆对象字段写入指针时的写屏障路径（1/2/3 字 barrier stub）；
 - 模块全局根 + 模块类型 GC 数据的组合在两次 `runtime.GC()` 和堆分配压力后仍保持对象存活。
 
-镜像 [mod73-meta.myx](<research/proto/build/mod73-meta.myx>)：symbols=18 imports=15 relocs=44 text=359 data=400，SHA256=`bb919c71dca335257f4773499938877590c03033690f14ff40387a1b6cbefbe0`。GitHub CI：Linux [51227159010](https://github.com/GodGavin/myos/actions/runs/51227159010)、Windows [51227671557](https://github.com/GodGavin/myos/actions/runs/51227671557) 均通过（40 个镜像），脚本要求 `module-custom-type-gc-ok`。
+镜像 [mod73-meta.myx](<research/proto/build/mod73-meta.myx>)：symbols=18 imports=15 relocs=44 text=359 data=400，SHA256=`bb919c71dca335257f4773499938877590c03033690f14ff40387a1b6cbefbe0`。GitHub CI：Linux [51227159010](https://github.com/GodGavin/Vino/actions/runs/51227159010)、Windows [51227671557](https://github.com/GodGavin/Vino/actions/runs/51227671557) 均通过（40 个镜像），脚本要求 `module-custom-type-gc-ok`。
 
 未验证：接口/切片/map 等复杂类型字段的 GC 位图、大对象/大数组、并发 GC 压力与写屏障竞争、卸载时移除 GC 根/类型元数据。
 
@@ -719,7 +719,7 @@ loader：`Save` → `runtime.GC()` → 20000×64 字节分配压力 → `runtime
 
 结果：`Run()=2116`（42+42+2023+9）、`module-complex-type-gc-ok`。验证 `Holder` 的 GC 位图对 interface 字段（2 字）、slice 字段（3 字）与指针字段的精确标记在两次 GC+分配压力后仍保活 `n`、切片 backing array、`*time.Time`，且 `root.Any.(*Node)` 类型断言在 GC 后可用。
 
-镜像 [mod74-meta.myx](<research/proto/build/mod74-meta.myx>)：symbols=28 imports=18 relocs=77 text=576 data=824，SHA256=`d8dfdac411aa362167c90687fe5ca473fd4b727afbaa7baf855814f948f53d62`。GitHub CI：Linux [51229042808](https://github.com/GodGavin/myos/actions/runs/51229042808)、Windows [51229474734](https://github.com/GodGavin/myos/actions/runs/51229474734) 均通过（41 个镜像），脚本要求 `module-complex-type-gc-ok`。
+镜像 [mod74-meta.myx](<research/proto/build/mod74-meta.myx>)：symbols=28 imports=18 relocs=77 text=576 data=824，SHA256=`d8dfdac411aa362167c90687fe5ca473fd4b727afbaa7baf855814f948f53d62`。GitHub CI：Linux [51229042808](https://github.com/GodGavin/Vino/actions/runs/51229042808)、Windows [51229474734](https://github.com/GodGavin/Vino/actions/runs/51229474734) 均通过（41 个镜像），脚本要求 `module-complex-type-gc-ok`。
 
 未验证：map/函数/字符串字段（含指针到数组/对象）、大对象与堆外分配（noscan span 精确位图）、并发 GC 压力/写屏障竞争、卸载移除 GC 根。
 
@@ -746,7 +746,7 @@ func Run() int {
 3. 宿主导出新增 `reflect.TypeOf`、上述 8 个 `reflect.flag.*`，以及类型描述符：`type:reflect.Type`（接口类型 `reflect.TypeOf((*reflect.Type)(nil)).Elem()`）、`type:reflect.ChanDir`、`type:reflect.Kind`、`type:reflect.StructField`、`type:reflect.Method`、`type:reflect.flag`（`reflect.TypeOf(reflect.MyOSFlag(0))`）、`type:complex128`、`type:float64`、`type:int64`、`type:uint64`、`type:*internal/abi.Type`、`type:*internal/abi.UncommonType`。
 4. CI 两个 workflow 的 "复制 MyOS 专属 Go 源文件" 步骤增加 `cp "$SRC/reflect/myos_alias.go" .../go/src/reflect/`。
 
-结果：`Run()=11`、`module-reflect-import-ok`。镜像 [mod63-meta.myx](<research/proto/build/mod63-meta.myx>)：symbols=340 imports=35 relocs=631 text=6133 data=8360，SHA256=`1bb3d4328a0f9d3c29ac527c9de4921b91e76f6faaa9ca59ebf6e7acfb7028cc`。GitHub CI：Linux [51232065581](https://github.com/GodGavin/myos/actions/runs/51232065581)、Windows [51232593657](https://github.com/GodGavin/myos/actions/runs/51232593657) 均通过（42 个镜像），脚本要求 `module-reflect-import-ok`。
+结果：`Run()=11`、`module-reflect-import-ok`。镜像 [mod63-meta.myx](<research/proto/build/mod63-meta.myx>)：symbols=340 imports=35 relocs=631 text=6133 data=8360，SHA256=`1bb3d4328a0f9d3c29ac527c9de4921b91e76f6faaa9ca59ebf6e7acfb7028cc`。GitHub CI：Linux [51232065581](https://github.com/GodGavin/Vino/actions/runs/51232065581)、Windows [51232593657](https://github.com/GodGavin/Vino/actions/runs/51232593657) 均通过（42 个镜像），脚本要求 `module-reflect-import-ok`。
 
 未验证：`-l=4` 构建（78 个导入，大量 `reflect.(*rtype).*` 方法表达式，需要更多包装/导出）；`reflect.Value` 的方法（Int/String/Interface/Set 等）、未导出 `*reflect.rtype` 类型的 canonical interning、模块直接使用其他标准库包（time/os/net 等）的更完整 API 面。
 
@@ -772,7 +772,7 @@ os.Remove(name)
 2. 双端 loader 新增宿主导出：`os.CreateTemp`、`os.(*File).Name/Write/Close`、`os.Remove`、`sync/atomic.CompareAndSwapPointer/SwapPointer/StorePointer`；类型 `type:*os.dirInfo`、`type:sync/atomic.noCopy`、`type:sync.Mutex`、`type:[]uintptr`、`type:[]uint8`。`os.ReadFile` 与 `type:uint8` 原本已存在，本轮去除了重复项。
 3. 本地环境 `os.CreateTemp("", ...)` 访问系统临时目录被拒绝（`Access is denied`，与本 loader 无关）；测试改用当前目录 `"."`，CI 工作目录可写。
 
-结果：`Run()=105`、`module-file-io-ok`。镜像 [mod75-meta.myx](<research/proto/build/mod75-meta.myx>)：symbols=124 imports=25 relocs=305 text=1002 data=4360，SHA256=`ccfa1330a7c2bc1001c2cdb3ef847c6d4102561db26ac66059e28d749376ec9c`。GitHub CI：Linux [51234682359](https://github.com/GodGavin/myos/actions/runs/51234682359)、Windows [51235087506](https://github.com/GodGavin/myos/actions/runs/51235087506) 均通过（43 个镜像），脚本要求 `module-file-io-ok`。
+结果：`Run()=105`、`module-file-io-ok`。镜像 [mod75-meta.myx](<research/proto/build/mod75-meta.myx>)：symbols=124 imports=25 relocs=305 text=1002 data=4360，SHA256=`ccfa1330a7c2bc1001c2cdb3ef847c6d4102561db26ac66059e28d749376ec9c`。GitHub CI：Linux [51234682359](https://github.com/GodGavin/Vino/actions/runs/51234682359)、Windows [51235087506](https://github.com/GodGavin/Vino/actions/runs/51235087506) 均通过（43 个镜像），脚本要求 `module-file-io-ok`。
 
 Windows 宿主 `os/file_windows.go` 已把普通文件默认设为 `FILE_FLAG_OVERLAPPED` 并走 runtime IOCP；本测试在 Windows runner 上通过 `os.CreateTemp`/`Write`/`Close`/`ReadFile`/`Remove` 验证该路径与模块 ABI 兼容。Linux 透明 io_uring 文件 I/O 仍未实现，不能把本测试等同于 G 级异步 I/O 验收。
 
@@ -791,7 +791,7 @@ return int(v.Int()) + len(v.String()) // 42 + len("<int Value>") = 53
 
 loader 新增宿主导出：`reflect.ValueOf`、`reflect.Value.Int`、`reflect.Value.String`（方法表达式）和 `type:reflect.Value`。
 
-结果：`Run()=53`、`module-reflect-value-ok`。镜像 [mod76-meta.myx](<research/proto/build/mod76-meta.myx>)：symbols=335 imports=36 relocs=615 text=6133 data=8136，SHA256=`0045510ffbc232afcc74fa94d80a2725f8f148e23d908d94da4d135cb99033e1`。GitHub CI：Linux [51236746653](https://github.com/GodGavin/myos/actions/runs/51236746653)、Windows [51237191759](https://github.com/GodGavin/myos/actions/runs/51237191759) 均通过（44 个镜像），脚本要求 `module-reflect-value-ok`。
+结果：`Run()=53`、`module-reflect-value-ok`。镜像 [mod76-meta.myx](<research/proto/build/mod76-meta.myx>)：symbols=335 imports=36 relocs=615 text=6133 data=8136，SHA256=`0045510ffbc232afcc74fa94d80a2725f8f148e23d908d94da4d135cb99033e1`。GitHub CI：Linux [51236746653](https://github.com/GodGavin/Vino/actions/runs/51236746653)、Windows [51237191759](https://github.com/GodGavin/Vino/actions/runs/51237191759) 均通过（44 个镜像），脚本要求 `module-reflect-value-ok`。
 
 未验证：`reflect.Value` 的其他方法（Interface/Elem/Field/Set/Call/MapIndex 等）、`-l=4` 构建下的 `reflect.(*rtype).*` 方法表达式、未导出 `*reflect.rtype` 类型的 canonical interning。
 
@@ -806,7 +806,7 @@ loader 新增宿主导出：`reflect.ValueOf`、`reflect.Value.Int`、`reflect.V
 
 本地 QEMU（Alpine 内核）用 mod75 验证：`io-uring submits=3 completions=3`、`Run()=105`、`module-file-io-ok`、`meta-image-linux-ok`。
 
-GitHub Linux CI：run [51241132816](https://github.com/GodGavin/myos/actions/runs/51241132816) 首次通过；后续自动导出/共享 core run [51253620736](https://github.com/GodGavin/myos/actions/runs/51253620736) 再次输出 `io-uring submits=3 completions=3`。Windows CI run [51254210675](https://github.com/GodGavin/myos/actions/runs/51254210675) 回归通过。
+GitHub Linux CI：run [51241132816](https://github.com/GodGavin/Vino/actions/runs/51241132816) 首次通过；后续自动导出/共享 core run [51253620736](https://github.com/GodGavin/Vino/actions/runs/51253620736) 再次输出 `io-uring submits=3 completions=3`。Windows CI run [51254210675](https://github.com/GodGavin/Vino/actions/runs/51254210675) 回归通过。
 
 未验证：io_uring 取消/超时、并发压力、大文件、错误路径、更多 `os` API、非 amd64 Linux、完整异步语义（G 级验收）。Windows 普通文件继续使用 `FILE_FLAG_OVERLAPPED`/runtime IOCP。
 
@@ -820,19 +820,19 @@ GitHub Linux CI：run [51241132816](https://github.com/GodGavin/myos/actions/run
 - 双端 loader 的 `hostExports` 现在先自动导出宿主二进制符号表中的函数/数据符号，再自动导出 typelinks 中的类型（`type:<完整包路径/结构键>`，同时提供 reflect 短名别名），最后才用手工表作 fallback/覆盖；
 - 两个 workflow 都复制 `cmd/myoscore` 到 patched Go 源码树。
 
-本地 Windows 44 个镜像全部通过；双端 CI：自动导出 run Linux [51251487438](https://github.com/GodGavin/myos/actions/runs/51251487438)、Windows [51251853016](https://github.com/GodGavin/myos/actions/runs/51251853016)；共享 core run Linux [51253620736](https://github.com/GodGavin/myos/actions/runs/51253620736)、Windows [51254210675](https://github.com/GodGavin/myos/actions/runs/51254210675) 均通过。
+本地 Windows 44 个镜像全部通过；双端 CI：自动导出 run Linux [51251487438](https://github.com/GodGavin/Vino/actions/runs/51251487438)、Windows [51251853016](https://github.com/GodGavin/Vino/actions/runs/51251853016)；共享 core run Linux [51253620736](https://github.com/GodGavin/Vino/actions/runs/51253620736)、Windows [51254210675](https://github.com/GodGavin/Vino/actions/runs/51254210675) 均通过。
 
-后续继续把 pclntab/字符串/GC mask 辅助移入共享包：新增 [cmd/myoscore/image.go](<research/toolchain/go/src/cmd/myoscore/image.go>)（`ReadString`、`FindFunc`、`FindFuncMaybe`、`GCSymbol`、`BuildDataGCMask`），双端 loader 已改为调用；Linux [51256447266](https://github.com/GodGavin/myos/actions/runs/51256447266)、Windows [51256958367](https://github.com/GodGavin/myos/actions/runs/51256958367) 通过，mod75 仍输出 `io-uring submits=3 completions=3`。
+后续继续把 pclntab/字符串/GC mask 辅助移入共享包：新增 [cmd/myoscore/image.go](<research/toolchain/go/src/cmd/myoscore/image.go>)（`ReadString`、`FindFunc`、`FindFuncMaybe`、`GCSymbol`、`BuildDataGCMask`），双端 loader 已改为调用；Linux [51256447266](https://github.com/GodGavin/Vino/actions/runs/51256447266)、Windows [51256958367](https://github.com/GodGavin/Vino/actions/runs/51256958367) 通过，mod75 仍输出 `io-uring submits=3 completions=3`。
 
-继续抽取 `.myx` 容器解析：新增 [cmd/myoscore/imageparse.go](<research/toolchain/go/src/cmd/myoscore/imageparse.go>)（`ImageBuilder`、`ParseImage`），双端 loader 保留本地 `myImage` 类型，仅实现 builder 回调；Linux [51258737403](https://github.com/GodGavin/myos/actions/runs/51258737403)、Windows [51259222476](https://github.com/GodGavin/myos/actions/runs/51259222476) 通过。
+继续抽取 `.myx` 容器解析：新增 [cmd/myoscore/imageparse.go](<research/toolchain/go/src/cmd/myoscore/imageparse.go>)（`ImageBuilder`、`ParseImage`），双端 loader 保留本地 `myImage` 类型，仅实现 builder 回调；Linux [51258737403](https://github.com/GodGavin/Vino/actions/runs/51258737403)、Windows [51259222476](https://github.com/GodGavin/Vino/actions/runs/51259222476) 通过。
 
-继续抽取 init 依赖排序：新增 [cmd/myoscore/initorder.go](<research/toolchain/go/src/cmd/myoscore/initorder.go>)（`InitSymbol`/`InitReloc`/`InitTaskOrder`），双端 loader 改为调用共享实现，并删除不再使用的旧 object 解析死代码（`extractObject`/`refName`/`loadObject` 等）；Linux [51265834266](https://github.com/GodGavin/myos/actions/runs/51265834266)、Windows [51266283291](https://github.com/GodGavin/myos/actions/runs/51266283291) 通过。当前 loader 行数 1585/1638，共享 core 共 471 行。
+继续抽取 init 依赖排序：新增 [cmd/myoscore/initorder.go](<research/toolchain/go/src/cmd/myoscore/initorder.go>)（`InitSymbol`/`InitReloc`/`InitTaskOrder`），双端 loader 改为调用共享实现，并删除不再使用的旧 object 解析死代码（`extractObject`/`refName`/`loadObject` 等）；Linux [51265834266](https://github.com/GodGavin/Vino/actions/runs/51265834266)、Windows [51266283291](https://github.com/GodGavin/Vino/actions/runs/51266283291) 通过。当前 loader 行数 1585/1638，共享 core 共 471 行。
 
-继续抽取重定位主循环：新增 [cmd/myoscore/reloc.go](<research/toolchain/go/src/cmd/myoscore/reloc.go>)（`RelocState`/`RelocSymbol`/`RelocImport`/`Reloc`/`Relocate`），双端 loader 只负责提供基址、symAddr、导出表、types 范围和初始 trampoline/type slot 位置，然后调用共享重定位器；Linux [51268304673](https://github.com/GodGavin/myos/actions/runs/51268304673)、Windows [51268715752](https://github.com/GodGavin/myos/actions/runs/51268715752) 通过。当前 loader 行数 1430/1483，共享 core 共 705 行。
+继续抽取重定位主循环：新增 [cmd/myoscore/reloc.go](<research/toolchain/go/src/cmd/myoscore/reloc.go>)（`RelocState`/`RelocSymbol`/`RelocImport`/`Reloc`/`Relocate`），双端 loader 只负责提供基址、symAddr、导出表、types 范围和初始 trampoline/type slot 位置，然后调用共享重定位器；Linux [51268304673](https://github.com/GodGavin/Vino/actions/runs/51268304673)、Windows [51268715752](https://github.com/GodGavin/Vino/actions/runs/51268715752) 通过。当前 loader 行数 1430/1483，共享 core 共 705 行。
 
-继续抽取 runtime 布局类型：新增 [cmd/myoscore/layout.go](<research/toolchain/go/src/cmd/myoscore/layout.go>)（`ModuleData`/`PCHeader`/`Functab`/`BitVector`/`Textsect`/`Modulehash`/`TypeOff`/`PtabEntry`/`InitTask`/`Itab`/`Type`），双端 loader 改为别名并更新字段引用；Linux [51270634167](https://github.com/GodGavin/myos/actions/runs/51270634167)、Windows [51271052936](https://github.com/GodGavin/myos/actions/runs/51271052936) 通过。当前 loader 行数 1361/1414，共享 core 共 799 行。
+继续抽取 runtime 布局类型：新增 [cmd/myoscore/layout.go](<research/toolchain/go/src/cmd/myoscore/layout.go>)（`ModuleData`/`PCHeader`/`Functab`/`BitVector`/`Textsect`/`Modulehash`/`TypeOff`/`PtabEntry`/`InitTask`/`Itab`/`Type`），双端 loader 改为别名并更新字段引用；Linux [51270634167](https://github.com/GodGavin/Vino/actions/runs/51270634167)、Windows [51271052936](https://github.com/GodGavin/Vino/actions/runs/51271052936) 通过。当前 loader 行数 1361/1414，共享 core 共 799 行。
 
-继续抽取 moduledata 构造/注册：新增 [cmd/myoscore/moduledata.go](<research/toolchain/go/src/cmd/myoscore/moduledata.go>)（`ModuleDataInput`/`BuildModuleData`），双端 loader 只传入 pclntab/ftab/地址/GC mask/itablinks/pluginpath 等参数；Linux [51273135085](https://github.com/GodGavin/myos/actions/runs/51273135085)、Windows [51273620424](https://github.com/GodGavin/myos/actions/runs/51273620424) 通过。当前 loader 行数 1337/1390，共享 core 共 880 行。
+继续抽取 moduledata 构造/注册：新增 [cmd/myoscore/moduledata.go](<research/toolchain/go/src/cmd/myoscore/moduledata.go>)（`ModuleDataInput`/`BuildModuleData`），双端 loader 只传入 pclntab/ftab/地址/GC mask/itablinks/pluginpath 等参数；Linux [51273135085](https://github.com/GodGavin/Vino/actions/runs/51273135085)、Windows [51273620424](https://github.com/GodGavin/Vino/actions/runs/51273620424) 通过。当前 loader 行数 1337/1390，共享 core 共 880 行。
 
 当前局限（不能宣称“完整复用”已全部完成）：
 
@@ -871,7 +871,7 @@ GitHub Linux CI：run [51241132816](https://github.com/GodGavin/myos/actions/run
 - 两个 workflow 在构建 patched Go 后生成 `stdlib_all.go`，并用 `-ldflags=-myoskeepall` 构建宿主。
 - 宿主 loader 删除 35 个手工标准库函数导出（fmt/strings/sort/reflect/time/os/bytes/strconv/sync/atomic 等），完全依赖自动符号导出；类型和 loader 自有 stub 仍保留手工 fallback。
 - 本地 Windows 44 个镜像通过；QEMU 用全标准库 keepall Linux 宿主运行 mod75 通过（`io-uring submits=3 completions=3`）。
-- GitHub CI：Linux [51287126259](https://github.com/GodGavin/myos/actions/runs/51287126259)、Windows [51287784298](https://github.com/GodGavin/myos/actions/runs/51287784298) 通过。
+- GitHub CI：Linux [51287126259](https://github.com/GodGavin/Vino/actions/runs/51287126259)、Windows [51287784298](https://github.com/GodGavin/Vino/actions/runs/51287784298) 通过。
 
 注意：当前全标准库宿主是通过 blank import 全部标准库 + keepall 实现，宿主体积增大（约 33MB）；后续仍应做构建期 manifest/ABI hash，并逐步移除手工类型 fallback 与 fork 别名。
 
@@ -886,7 +886,7 @@ GitHub Linux CI：run [51241132816](https://github.com/GodGavin/myos/actions/run
 - 新增 [cmd/myoscore/manifest.go](<research/toolchain/go/src/cmd/myoscore/manifest.go>)：`LoadManifest`、`Manifest.Exports(base)`；loader 在符号表/typelinks 自动导出后叠加 manifest 类型导出。
 - 双端 loader 删除全部手工 `type:` 条目（每端 43 条），类型完全由 manifest 提供；Windows 仍保留 loader 自有 stub/测试类型的 fallback。
 - manifest 文件后缀使用 `.myosmanifest`，避免 Windows 把 `<exe>.manifest` 当作 SxS 应用清单导致无法启动。
-- CI：Linux [51329814133](https://github.com/GodGavin/myos/actions/runs/51329814133)、Windows [51330630941](https://github.com/GodGavin/myos/actions/runs/51330630941) 通过；本地 Windows 44 镜像、QEMU Linux（带 `init.myosmanifest`）mod75 通过。
+- CI：Linux [51329814133](https://github.com/GodGavin/Vino/actions/runs/51329814133)、Windows [51330630941](https://github.com/GodGavin/Vino/actions/runs/51330630941) 通过；本地 Windows 44 镜像、QEMU Linux（带 `init.myosmanifest`）mod75 通过。
 
 manifest 现已包含全部 text/data ABI 版本与类型描述符；loader 优先选择 ABIInternal 版本（module image 的 import ABI 字段仍写 0），并删除双端 38 条手工 runtime 导出。当前手工表已缩减为仅 `runtime.memequal64·f` 与 `runtime.interequal·f` 两个合成 equal 符号（其余 runtime/type/标准库符号全部来自 manifest 自动导出）。下一步继续做 ABI 签名 hash/itab，并处理合成 equal 符号的通用生成。
 
@@ -899,7 +899,7 @@ manifest 现已包含全部 text/data ABI 版本与类型描述符；loader 优�
 - Linux 的 `UringStats` 调用 `poll.MyOSUringStats()`，Windows 返回 unavailable；
 - 当前 loader 行数：Linux 743 / Windows 806；共享 core 共 1345 行（其中 harness 396 行）。
 
-CI：Linux [51326492964](https://github.com/GodGavin/myos/actions/runs/51326492964)、Windows [51327065105](https://github.com/GodGavin/myos/actions/runs/51327065105) 通过；本地 Windows 44 镜像、QEMU Linux mod75 通过。
+CI：Linux [51326492964](https://github.com/GodGavin/Vino/actions/runs/51326492964)、Windows [51327065105](https://github.com/GodGavin/Vino/actions/runs/51327065105) 通过；本地 Windows 44 镜像、QEMU Linux mod75 通过。
 
 loader 主流程现在只负责 OS 映射/符号表/调用/注册/启动，测试语义集中在共享 harness；下一步继续把 loader 加载流程本身抽成共享 core + OS backend，并推进链接器直接输出 `.myx`。
 
@@ -911,7 +911,7 @@ loader 主流程现在只负责 OS 映射/符号表/调用/注册/启动，测�
 
 - 本地 Windows 宿主：`Run()=1 (want 1)`、`module-async-preemption-ok`；
 - QEMU Linux 宿主：`Run()=1 (want 1)`、`module-async-preemption-ok`；
-- CI：Linux [51333373613](https://github.com/GodGavin/myos/actions/runs/51333373613)、Windows [51334104792](https://github.com/GodGavin/myos/actions/runs/51334104792) 通过，45 个镜像。
+- CI：Linux [51333373613](https://github.com/GodGavin/Vino/actions/runs/51333373613)、Windows [51334104792](https://github.com/GodGavin/Vino/actions/runs/51334104792) 通过，45 个镜像。
 
 这验证了模块代码运行在宿主 Go Runtime 的同一调度器上，异步抢占信号可打断模块紧循环。注意：这是单模块功能验证，不是 G4 全部场景（GC 抢占、大量 goroutine、不同 OS 线程配置）的完整验收。
 
@@ -928,7 +928,7 @@ mod78 在 Linux QEMU 上触发 GC 栈扫描崩溃，根因是：模块 pclntab/g
 
 新增 [mod78](<research/proto/mod78/mod.go>) 并发文件 I/O 测试：1MB 文件、8 路并发 `ReadAt`、8 路并发 `WriteAt`、`Seek`+`ReadFull`、关闭后读错误；Linux 输出 `io-uring submits=20 completions=20`、`module-concurrent-file-io-ok`；Windows 输出 `module-concurrent-file-io-ok`。
 
-CI：Linux [51347897277](https://github.com/GodGavin/myos/actions/runs/51347897277)、Windows [51348673097](https://github.com/GodGavin/myos/actions/runs/51348673097) 通过（46 镜像）。限制：未验证 io_uring 取消/关闭竞态/超时；旧镜像未全部重建。
+CI：Linux [51347897277](https://github.com/GodGavin/Vino/actions/runs/51347897277)、Windows [51348673097](https://github.com/GodGavin/Vino/actions/runs/51348673097) 通过（46 镜像）。限制：未验证 io_uring 取消/关闭竞态/超时；旧镜像未全部重建。
 
 ### 2.43 多代模块加载与热更新/回滚原型
 
@@ -941,7 +941,7 @@ CI：Linux [51347897277](https://github.com/GodGavin/myos/actions/runs/513478972
   - 在路由切到代 2 时启动 goroutine 调用旧代并等待：`hot-drain-old=1`
   - 回滚到代 1：`hot-rollback=1`
   - `module-hot-update-ok`
-- Linux QEMU 与 Windows 本地输出相同；CI：Linux [51358182104](https://github.com/GodGavin/myos/actions/runs/51358182104)、Windows [51358918486](https://github.com/GodGavin/myos/actions/runs/51358918486) 通过（47 镜像 + 热更新冒烟）。
+- Linux QEMU 与 Windows 本地输出相同；CI：Linux [51358182104](https://github.com/GodGavin/Vino/actions/runs/51358182104)、Windows [51358918486](https://github.com/GodGavin/Vino/actions/runs/51358918486) 通过（47 镜像 + 热更新冒烟）。
 
 边界：两代模块在启动时一起加载，路由是 loader 局部变量；还没有 generation registry、按路由排空计数、Busy/退役/物理卸载，也没有代际 GC 根管理。这是多代同进程/切换/回滚的原型验证，不等于 G5 完整验收。
 
@@ -967,7 +967,7 @@ hot-gen2-after-retire=2
 module-hot-update-ok
 ```
 
-Linux QEMU 与 Windows 本地一致；新增 `cmd/myosgencheck` 生命周期检查器，双端 CI 在 loader 测试前运行它并输出 `myosgen-ok`。CI：Linux [51371945034](https://github.com/GodGavin/myos/actions/runs/51371945034)、Windows [51372620783](https://github.com/GodGavin/myos/actions/runs/51372620783) 通过（47 镜像 + generation 检查 + 热更新生命周期流程）。
+Linux QEMU 与 Windows 本地一致；新增 `cmd/myosgencheck` 生命周期检查器，双端 CI 在 loader 测试前运行它并输出 `myosgen-ok`。CI：Linux [51371945034](https://github.com/GodGavin/Vino/actions/runs/51371945034)、Windows [51372620783](https://github.com/GodGavin/Vino/actions/runs/51372620783) 通过（47 镜像 + generation 检查 + 热更新生命周期流程）。
 
 边界：仍无真实 loading-after-start、按路由多路由表、物理卸载、代际类型 canonical 化、GC 根/栈引用追踪；`ErrGenBusy` 仅基于宿主调用 ref，不覆盖模块内保存函数值/uintptr 的泄漏。G5 只算机制原型，不是完整验收。
 
@@ -981,7 +981,7 @@ Linux QEMU 与 Windows 本地一致；新增 `cmd/myosgencheck` 生命周期检�
 - `Seek`+`ReadFull`；
 - 关闭后读错误路径。
 
-Linux QEMU 与 CI 输出 `io-uring submits=644 completions=644`、`Run()=0`、`module-stress-file-io-ok`；Windows 输出 `Run()=0`、`module-stress-file-io-ok`。CI：Linux [51375082030](https://github.com/GodGavin/myos/actions/runs/51375082030)、Windows [51375911046](https://github.com/GodGavin/myos/actions/runs/51375911046) 通过（48 镜像）。
+Linux QEMU 与 CI 输出 `io-uring submits=644 completions=644`、`Run()=0`、`module-stress-file-io-ok`；Windows 输出 `Run()=0`、`module-stress-file-io-ok`。CI：Linux [51375082030](https://github.com/GodGavin/Vino/actions/runs/51375082030)、Windows [51375911046](https://github.com/GodGavin/Vino/actions/runs/51375911046) 通过（48 镜像）。
 
 这验证了 SQ 满时的 backpressure 提交循环在超过 ring 容量时不会丢操作/死锁；仍未验证 io_uring 取消/超时/关闭竞态。
 
@@ -995,7 +995,7 @@ Linux QEMU 与 CI 输出 `io-uring submits=644 completions=644`、`Run()=0`、`m
 - goroutine + `time.After` select 验证模块 goroutine 与定时器；
 - 全部通过返回 42。
 
-Linux QEMU 与 Windows 本地均输出 `Run()=42`、`module-runtime-features-ok`；CI Linux [51378407365](https://github.com/GodGavin/myos/actions/runs/51378407365)、Windows [51379115262](https://github.com/GodGavin/myos/actions/runs/51379115262) 通过（49 镜像）。
+Linux QEMU 与 Windows 本地均输出 `Run()=42`、`module-runtime-features-ok`；CI Linux [51378407365](https://github.com/GodGavin/Vino/actions/runs/51378407365)、Windows [51379115262](https://github.com/GodGavin/Vino/actions/runs/51379115262) 通过（49 镜像）。
 
 注意：测试最初用局部变量 `b = nil` 后 finalizer 未运行，是 Go 编译器仍将局部变量保活到函数末尾导致（不是运行时缺陷）；改为模块包级全局指针并在 GC 前置 nil 后通过，同时验证了模块全局数据 GC 根扫描。进一步将回调改为无捕获的静态回调、计数改为包级全局后，在 Windows CI 上稳定通过；带局部捕获的 finalizer 回调曾出现等待不到 finalizer 的现象，作为后续模块闭包/栈映射问题记录。
 
@@ -1007,7 +1007,7 @@ Linux QEMU 与 Windows 本地均输出 `Run()=42`、`module-runtime-features-ok`
 - 每个基准预热、3 次试验取中位数，输出 `bench-ratio name=... module/native=...`；
 - 双端 loader 在 `MYOS_BENCH=1` 时调用；CI 增加 benchmark 步骤（Linux/Windows）。
 
-CI 实测（run Linux [51385384368](https://github.com/GodGavin/myos/actions/runs/51385384368)、Windows [51386340816](https://github.com/GodGavin/myos/actions/runs/51386340816)）：
+CI 实测（run Linux [51385384368](https://github.com/GodGavin/Vino/actions/runs/51385384368)、Windows [51386340816](https://github.com/GodGavin/Vino/actions/runs/51386340816)）：
 
 - Linux：SumSlice1M 0.906、SumSlice10 1.015、mod30 1.056、mod31 1.731、mod32 1.184；
 - Windows：SumSlice1M 0.882、SumSlice10 1.194、mod30 1.087、mod31 6.118、mod32 1.304。
@@ -1033,7 +1033,7 @@ mod14（泛型 `MaxInt` 包装器）在高频调用时出现 `PC=0x7` 崩溃。�
 
 模块代码的栈检查路径调用的是 `runtime.morestack_noctxt.abi0` / `runtime.morestack.abi0`，但 [manifest.go](<research/toolchain/go/src/cmd/myoscore/manifest.go>) 之前对所有 text 符号统一优先 ABIInternal，导致宿主导出指向 ABIInternal 自动包装器（带额外 BP/栈帧，并重新加载 g）。已改为对 `runtime.morestack` 与 `runtime.morestack_noctxt` 选择 ABI0 符号。
 
-验证：本地 Windows 49 镜像全部通过；CI Linux [51394250424](https://github.com/GodGavin/myos/actions/runs/51394250424)、Windows [51395171554](https://github.com/GodGavin/myos/actions/runs/51395171554) 通过（含 benchmark、myosgencheck、热更新流程）。
+验证：本地 Windows 49 镜像全部通过；CI Linux [51394250424](https://github.com/GodGavin/Vino/actions/runs/51394250424)、Windows [51395171554](https://github.com/GodGavin/Vino/actions/runs/51395171554) 通过（含 benchmark、myosgencheck、热更新流程）。
 
 注意：即使选择 ABI0，mod14 的 10M 基准调用仍崩溃，说明 ABI 选择只是栈检查路径的一个独立修正，泛型/模块函数在高频抢占/栈展开下的 pclntab/栈映射问题仍未解决。
 
@@ -1048,8 +1048,8 @@ mod14（泛型 `MaxInt` 包装器）在高频调用时出现 `PC=0x7` 崩溃。�
 - 生成包含 pclntab/gofunc/rodata 的 `.myx`；
 - Windows workflow 新增步骤：用 Go 工具链为 `GOOS=windows` 构建对象与 metadata exe，用 `myosimage2.exe` 生成 `target=windows/amd64` 镜像，再由 Windows host 加载运行。
 
-验证：CI Windows [51399283766](https://github.com/GodGavin/myos/actions/runs/51399283766) 通过；该步骤输出：
-`sections=2 symbols=22 imports=5 relocs=30 entry=0 text=166 data=408`，并成功运行 `myos/mod14.MaxInt`。Linux CI [51400466092](https://github.com/GodGavin/myos/actions/runs/51400466092) 通过常规 49 镜像/benchmark/热更新流程。
+验证：CI Windows [51399283766](https://github.com/GodGavin/Vino/actions/runs/51399283766) 通过；该步骤输出：
+`sections=2 symbols=22 imports=5 relocs=30 entry=0 text=166 data=408`，并成功运行 `myos/mod14.MaxInt`。Linux CI [51400466092](https://github.com/GodGavin/Vino/actions/runs/51400466092) 通过常规 49 镜像/benchmark/热更新流程。
 
 这验证了 G2 中 OS-targeted 模块的构建/运行路径：Windows 专属编译产物作为 windows-targeted `.myx` 在 Windows host 上运行。注意仍在 Linux CI 中验证 target mismatch 拒绝，尚未加入专门负向测试。
 
@@ -1067,7 +1067,7 @@ mod14（泛型 `MaxInt` 包装器）在高频调用时出现 `PC=0x7` 崩溃。�
 - Windows 脚本运行 Windows-targeted 镜像，通过；
 - Windows 脚本加载 Linux-targeted 镜像，要求失败且输出 `target mismatch: linux/amd64`。
 
-CI：Linux [51401854608](https://github.com/GodGavin/myos/actions/runs/51401854608)、Windows [51402726397](https://github.com/GodGavin/myos/actions/runs/51402726397) 通过。该验证覆盖 OS-targeted 模块的正向运行与 fail-closed 目标拒绝。
+CI：Linux [51401854608](https://github.com/GodGavin/Vino/actions/runs/51401854608)、Windows [51402726397](https://github.com/GodGavin/Vino/actions/runs/51402726397) 通过。该验证覆盖 OS-targeted 模块的正向运行与 fail-closed 目标拒绝。
 
 ### 2.52 OS 专属 build-tag 纯 Go 模块验证
 
@@ -1079,7 +1079,7 @@ CI：Linux [51401854608](https://github.com/GodGavin/myos/actions/runs/514018546
 - 构建 Linux-targeted (`linux/amd64`) 和 Windows-targeted (`windows/amd64`) 两个镜像；
 - Linux host 运行结果 `Run()=1`，Windows host 运行结果 `Run()=2`，双方均通过 target mismatch 反向检查。
 
-CI：Linux [51407197774](https://github.com/GodGavin/myos/actions/runs/51407197774)、Windows [51407916596](https://github.com/GodGavin/myos/actions/runs/51407916596) 通过。该验证覆盖 G2 中 OS 专属纯 Go 代码作为 OS-targeted 模块按目标 OS 原生构建和运行、共享宿主 Runtime。
+CI：Linux [51407197774](https://github.com/GodGavin/Vino/actions/runs/51407197774)、Windows [51407916596](https://github.com/GodGavin/Vino/actions/runs/51407916596) 通过。该验证覆盖 G2 中 OS 专属纯 Go 代码作为 OS-targeted 模块按目标 OS 原生构建和运行、共享宿主 Runtime。
 
 已知风险：此前一次 Linux CI 在常规 mod65 上出现 `runtime.scanblock` 崩溃（`PC=0x460485`），去掉临时 mod82 harness 分支并重跑后通过。该现象与 mod14 的栈扫描不稳定问题同类，说明模块函数 GC 栈映射仍有潜在问题，不能因本次通过而视为解决。
 
@@ -1091,7 +1091,7 @@ CI：Linux [51407197774](https://github.com/GodGavin/myos/actions/runs/514071977
 - 双端 CI 在测试前执行 `sha256sum -c`，确认 checkout 的同一份模块文件未被 OS/构建过程改写；
 - 哈希清单从仓库远端 main 的实际镜像内容生成，不依赖本机构建产物。
 
-CI：Linux [51409931848](https://github.com/GodGavin/myos/actions/runs/51409931848)、Windows [51410834190](https://github.com/GodGavin/myos/actions/runs/51410834190) 通过；`Verify portable image hashes` 步骤成功。
+CI：Linux [51409931848](https://github.com/GodGavin/Vino/actions/runs/51409931848)、Windows [51410834190](https://github.com/GodGavin/Vino/actions/runs/51410834190) 通过；`Verify portable image hashes` 步骤成功。
 
 该清单只保证镜像字节一致性，仍不能替代“同一镜像在两个 OS 上实际加载并运行”的测试（后者已由日常矩阵提供）。
 
@@ -1106,7 +1106,7 @@ CI：Linux [51409931848](https://github.com/GodGavin/myos/actions/runs/514099318
 - 双端 CI 先做 hash 校验，再运行模块测试/benchmark/热更新；
 - 本地 Windows 50 镜像全部通过。
 
-CI：Linux [51415260935](https://github.com/GodGavin/myos/actions/runs/51415260935)、Windows [51417007440](https://github.com/GodGavin/myos/actions/runs/51417007440) 通过。
+CI：Linux [51415260935](https://github.com/GodGavin/Vino/actions/runs/51415260935)、Windows [51417007440](https://github.com/GodGavin/Vino/actions/runs/51417007440) 通过。
 
 注意：mod14 高频调用崩溃仍与本次 rodata 修复无关；模块函数栈映射/元数据问题仍需链接器级解决。
 
@@ -1114,7 +1114,7 @@ CI：Linux [51415260935](https://github.com/GodGavin/myos/actions/runs/514152609
 
 在全部镜像迁移到 3-section 后，[myosimage2](<research/toolchain/go/src/cmd/myosimage2/main.go>) 增加硬校验：metadata exe 必须提供 `runtime.rodata..runtime.erodata`，否则直接 panic，拒绝生成缺少 stack object GC mask 的镜像。
 
-这样可防止再次产生 2-section 镜像导致 `md.Rodata=0` 的回归。CI Linux [51419339674](https://github.com/GodGavin/myos/actions/runs/51419339674)、Windows [51420247116](https://github.com/GodGavin/myos/actions/runs/51420247116) 通过；`Verify portable image hashes` 与 50 镜像测试通过。
+这样可防止再次产生 2-section 镜像导致 `md.Rodata=0` 的回归。CI Linux [51419339674](https://github.com/GodGavin/Vino/actions/runs/51419339674)、Windows [51420247116](https://github.com/GodGavin/Vino/actions/runs/51420247116) 通过；`Verify portable image hashes` 与 50 镜像测试通过。
 
 ### 2.56 进一步定位：mod14 加载后 host 栈增长本身异常
 
@@ -1220,7 +1220,7 @@ TEXT ·callAdd(SB), $32-32
 - 全部 50 个镜像通过；
 - 之前 mod65 的间歇性 `runtime.scanblock` 崩溃也高度符合 callAdd 缺失 stackmap 的路径，本次修复后 CI 未再出现。
 
-CI：Linux [51483319759](https://github.com/GodGavin/myos/actions/runs/51483319759)、Windows [51483847446](https://github.com/GodGavin/myos/actions/runs/51483847446) 通过。
+CI：Linux [51483319759](https://github.com/GodGavin/Vino/actions/runs/51483319759)、Windows [51483847446](https://github.com/GodGavin/Vino/actions/runs/51483847446) 通过。
 
 注意：仍需继续运行更多抢占/GC/泛型语料验证，不能仅凭本次 CI 认为所有模块栈映射问题已完全解决。
 
@@ -1236,7 +1236,7 @@ CI：Linux [51483319759](https://github.com/GodGavin/myos/actions/runs/514833197
 
 这是为后续运行期加载模块/热更新做准备：不能在 GC 或其他 goroutine 访问模块链时无同步地修改运行时全局状态。使用已有 `stwUnknown` 原因，避免为本次修改 fork 上游 `runtime/proc.go` 的 reason 枚举；后续如需准确 trace 原因再扩展。
 
-验证：本地 Windows 50 镜像、mod14 10M benchmark 通过；CI Linux [51486696266](https://github.com/GodGavin/myos/actions/runs/51486696266)、Windows [51487290031](https://github.com/GodGavin/myos/actions/runs/51487290031) 通过（含 mod14 benchmark、50 镜像、hash 校验）。
+验证：本地 Windows 50 镜像、mod14 10M benchmark 通过；CI Linux [51486696266](https://github.com/GodGavin/Vino/actions/runs/51486696266)、Windows [51487290031](https://github.com/GodGavin/Vino/actions/runs/51487290031) 通过（含 mod14 benchmark、50 镜像、hash 校验）。
 
 ### 2.63 启动后运行期动态加载第二代模块
 
@@ -1248,7 +1248,7 @@ CI：Linux [51483319759](https://github.com/GodGavin/myos/actions/runs/514833197
 - 通过 `GenerationManager` 切换、排空、回滚、退役；
 - 输出 `hot-gen1=1`、`hot-gen2=2`、`hot-busy-ok`、`hot-rollback=1`、`hot-retire-ok`、`module-hot-update-ok`。
 
-本地 Windows 与 QEMU Linux 均通过；CI：Linux [51488767364](https://github.com/GodGavin/myos/actions/runs/51488767364)、Windows [51489277476](https://github.com/GodGavin/myos/actions/runs/51489277476) 通过（50 镜像 + 动态加载 + 热更新流程）。
+本地 Windows 与 QEMU Linux 均通过；CI：Linux [51488767364](https://github.com/GodGavin/Vino/actions/runs/51488767364)、Windows [51489277476](https://github.com/GodGavin/Vino/actions/runs/51489277476) 通过（50 镜像 + 动态加载 + 热更新流程）。
 
 这验证了启动后真正运行期加载 `.myx` 的路径；仍未实现隐藏引用追踪、物理卸载和完整代际 GC 根管理。
 
@@ -1263,7 +1263,7 @@ CI：Linux [51483319759](https://github.com/GodGavin/myos/actions/runs/514833197
 - 关闭后再次 `ReadAt` 必须返回错误；
 - 成功返回 42。
 
-Linux QEMU/Windows 本地输出 `Run()=42`、`module-close-race-ok`；CI Linux [51490734135](https://github.com/GodGavin/myos/actions/runs/51490734135)、Windows [51491582569](https://github.com/GodGavin/myos/actions/runs/51491582569) 通过（51 个镜像）。验证了普通文件并发读 + 关闭 + 关闭后错误路径；仍未验证 io_uring/IOCP 取消语义与极端关闭竞态。
+Linux QEMU/Windows 本地输出 `Run()=42`、`module-close-race-ok`；CI Linux [51490734135](https://github.com/GodGavin/Vino/actions/runs/51490734135)、Windows [51491582569](https://github.com/GodGavin/Vino/actions/runs/51491582569) 通过（51 个镜像）。验证了普通文件并发读 + 关闭 + 关闭后错误路径；仍未验证 io_uring/IOCP 取消语义与极端关闭竞态。
 
 ### 2.65 模块 Typelinks 与跨代类型 typemap 规范化（部分）
 
@@ -1279,13 +1279,13 @@ Linux QEMU/Windows 本地输出 `Run()=42`、`module-close-race-ok`；CI Linux [
 - 原因是模块代码中的静态类型符号引用仍由 loader 重定位到本模块的 type 描述符，而不是经过 `md.typemap`；
 - 因此当前只完成模块 Typelinks 填充与 host 类型 canonicalize；跨代静态类型符号/itab/方法集的身份统一仍未完成。
 
-CI：Linux [51513683930](https://github.com/GodGavin/myos/actions/runs/51513683930)、Windows [51514227225](https://github.com/GodGavin/myos/actions/runs/51514227225) 通过（51 镜像 + 动态加载/热更新）。注意：跨代类型规范化尚未完整，不能宣称单类型系统已完成。
+CI：Linux [51513683930](https://github.com/GodGavin/Vino/actions/runs/51513683930)、Windows [51514227225](https://github.com/GodGavin/Vino/actions/runs/51514227225) 通过（51 镜像 + 动态加载/热更新）。注意：跨代类型规范化尚未完整，不能宣称单类型系统已完成。
 
 ### 2.66 mod86 计算基准与 native/module 结果校验
 
 新增 [mod86](<research/proto/prog86/mod86/mod.go>)：无 host 调用的确定性计算循环（4M 次迭代），用于测量模块机器码执行吞吐而不是 host 调用开销。`benchPair` 增加结果校验：先调用 native 与 module 各一次，结果不一致直接 panic。
 
-最新 CI（[Linux 51515879885](https://github.com/GodGavin/myos/actions/runs/51515879885)、[Windows 51516591627](https://github.com/GodGavin/myos/actions/runs/51516591627)）：
+最新 CI（[Linux 51515879885](https://github.com/GodGavin/Vino/actions/runs/51515879885)、[Windows 51516591627](https://github.com/GodGavin/Vino/actions/runs/51516591627)）：
 
 - mod86.Run：Linux module/native = 0.984，Windows = 0.976（达到 0.97 目标）；
 - 其他小工作量基准比值仍受单次调用开销/调度噪声影响（SumSlice 1M 1.058/0.987，mod30 1.136/1.067，mod31 1.279/1.432，mod32 1.318/1.219，MaxInt 5.000/3.000）；
@@ -1303,7 +1303,7 @@ CI：Linux [51513683930](https://github.com/GodGavin/myos/actions/runs/515136839
 - `cancelUringOps(fd)` 在 `FD.Close` 时取消该 fd 的 in-flight io_uring 操作；
 - [uring_stub.go](<research/toolchain/go/src/internal/poll/uring_stub.go>) 提供非 Linux/amd64 空实现。
 
-验证：QEMU mod84（并发 ReadAt + Close + 关闭后读错误）通过；双端 CI Linux [51518302917](https://github.com/GodGavin/myos/actions/runs/51518302917)、Windows [51518803780](https://github.com/GodGavin/myos/actions/runs/51518803780) 通过（52 镜像 + 基准/动态加载/热更新）。
+验证：QEMU mod84（并发 ReadAt + Close + 关闭后读错误）通过；双端 CI Linux [51518302917](https://github.com/GodGavin/Vino/actions/runs/51518302917)、Windows [51518803780](https://github.com/GodGavin/Vino/actions/runs/51518803780) 通过（52 镜像 + 基准/动态加载/热更新）。
 
 边界：未增加独立 cancel 计数器/确定性取消测试；mod84 的 close 竞态主要验证无崩溃/无死锁/关闭后错误路径，尚不能证明所有 in-flight 操作都被内核取消。
 
@@ -1318,7 +1318,7 @@ CI：Linux [51513683930](https://github.com/GodGavin/myos/actions/runs/515136839
 - 新增故意构造的 `mod14-abi-bad.myx`（`go1.25.0/amd64`），双端 CI 验证拒绝信息：
   `ABI mismatch: image go1.25.0/amd64 host go1.26.0/amd64`。
 
-CI：Linux [51526336511](https://github.com/GodGavin/myos/actions/runs/51526336511)、Windows [51526846502](https://github.com/GodGavin/myos/actions/runs/51526846502) 通过（52 镜像 + ABI mismatch 拒绝 + target 正负测试 + benchmark + 动态加载/热更新）。
+CI：Linux [51526336511](https://github.com/GodGavin/Vino/actions/runs/51526336511)、Windows [51526846502](https://github.com/GodGavin/Vino/actions/runs/51526846502) 通过（52 镜像 + ABI mismatch 拒绝 + target 正负测试 + benchmark + 动态加载/热更新）。
 
 当前 ABI 校验覆盖 Go 版本与 GOARCH；尚未加入 per-symbol ABI 签名 hash、宿主 build ID/库 ABI hash。
 
@@ -1332,7 +1332,7 @@ CI：Linux [51526336511](https://github.com/GodGavin/myos/actions/runs/515263365
 - 等待读 goroutine 返回，必须得到错误；
 - 成功返回 42。
 
-Linux QEMU/Windows 本地输出 `Run()=42`、`module-pipe-close-ok`；CI Linux [51528567765](https://github.com/GodGavin/myos/actions/runs/51528567765)、Windows [51529304828](https://github.com/GodGavin/myos/actions/runs/51529304828) 通过（53 镜像）。该测试覆盖管道阻塞 I/O 的关闭解除语义（Linux netpoll/Windows IOCP 路径），不等同于 io_uring 常规文件取消语义的确定性验证。
+Linux QEMU/Windows 本地输出 `Run()=42`、`module-pipe-close-ok`；CI Linux [51528567765](https://github.com/GodGavin/Vino/actions/runs/51528567765)、Windows [51529304828](https://github.com/GodGavin/Vino/actions/runs/51529304828) 通过（53 镜像）。该测试覆盖管道阻塞 I/O 的关闭解除语义（Linux netpoll/Windows IOCP 路径），不等同于 io_uring 常规文件取消语义的确定性验证。
 
 ### 2.70 GenerationManager 命名路由表
 
@@ -1347,7 +1347,7 @@ Linux QEMU/Windows 本地输出 `Run()=42`、`module-pipe-close-ok`；CI Linux [
 
 [myosgencheck](<research/toolchain/go/src/cmd/myosgencheck/main.go>) 新增多路由测试：a/b 两路由共享 r2、独立切换、回滚、r1 Busy、r2 最终 Drain/Retire、回滚到 Retired r2 被拒绝。本地 `go run cmd/myosgencheck` 输出 `myosgen-ok`，`go test cmd/myoscore` 通过。
 
-CI：Linux [51531475755](https://github.com/GodGavin/myos/actions/runs/51531475755)、Windows [51532067693](https://github.com/GodGavin/myos/actions/runs/51532067693) 通过（53 镜像 + 路由测试 + ABI tag/基准/动态加载/热更新）。
+CI：Linux [51531475755](https://github.com/GodGavin/Vino/actions/runs/51531475755)、Windows [51532067693](https://github.com/GodGavin/Vino/actions/runs/51532067693) 通过（53 镜像 + 路由测试 + ABI tag/基准/动态加载/热更新）。
 
 ### 2.71 命名路由与真实模块代际集成测试
 
@@ -1363,7 +1363,7 @@ CI：Linux [51531475755](https://github.com/GodGavin/myos/actions/runs/515314757
 
 同时修复 `SetRoute` 中“先检查 routeUses 再更新 routes”的顺序错误：必须先更新路由表，再判断旧代是否仍被其他路由引用，否则共享旧代会错误地保持 Active。
 
-Linux QEMU/Windows 本地及 CI Linux [51536148670](https://github.com/GodGavin/myos/actions/runs/51536148670)、Windows [51536763735](https://github.com/GodGavin/myos/actions/runs/51536763735) 通过（53 镜像 + 路由集成测试）。
+Linux QEMU/Windows 本地及 CI Linux [51536148670](https://github.com/GodGavin/Vino/actions/runs/51536148670)、Windows [51536763735](https://github.com/GodGavin/Vino/actions/runs/51536763735) 通过（53 镜像 + 路由集成测试）。
 
 ### 2.72 io_uring 取消自测
 
@@ -1374,7 +1374,7 @@ Linux QEMU/Windows 本地及 CI Linux [51536148670](https://github.com/GodGavin/
 - 等待 timeout 操作完成，期望错误为 `ECANCELED`；
 - io_uring 不可用时返回 `false,nil`。
 
-Linux loader 在 `MYOS_URING_CANCEL_TEST=1` 时调用该自测，输出 `myos-uring-cancel-ok`；脚本强制检查。QEMU 通过，CI Linux [51538701445](https://github.com/GodGavin/myos/actions/runs/51538701445)、Windows [51539412592](https://github.com/GodGavin/myos/actions/runs/51539412592) 通过（53 镜像 + 自测）。该测试验证 ring 取消机制和完成路径，不等于对普通文件 ReadAt 的确定性取消测试；Windows 仍通过标准库 `CancelIoEx` 路径验证关闭语义。
+Linux loader 在 `MYOS_URING_CANCEL_TEST=1` 时调用该自测，输出 `myos-uring-cancel-ok`；脚本强制检查。QEMU 通过，CI Linux [51538701445](https://github.com/GodGavin/Vino/actions/runs/51538701445)、Windows [51539412592](https://github.com/GodGavin/Vino/actions/runs/51539412592) 通过（53 镜像 + 自测）。该测试验证 ring 取消机制和完成路径，不等于对普通文件 ReadAt 的确定性取消测试；Windows 仍通过标准库 `CancelIoEx` 路径验证关闭语义。
 
 ### 2.73 io_uring 读操作取消自测
 
@@ -1386,7 +1386,7 @@ Linux loader 在 `MYOS_URING_CANCEL_TEST=1` 时调用该自测，输出 `myos-ur
 - 等待读操作完成，期望 `ECANCELED`；
 - 关闭 pipe，返回成功。
 
-Linux loader 在 `MYOS_URING_READ_CANCEL_TEST=1` 下调用，输出 `myos-uring-read-cancel-ok`；脚本强制检查。QEMU 通过，CI Linux [51540855745](https://github.com/GodGavin/myos/actions/runs/51540855745)、Windows [51541604074](https://github.com/GodGavin/myos/actions/runs/51541604074) 通过（53 镜像 + 自测）。
+Linux loader 在 `MYOS_URING_READ_CANCEL_TEST=1` 下调用，输出 `myos-uring-read-cancel-ok`；脚本强制检查。QEMU 通过，CI Linux [51540855745](https://github.com/GodGavin/Vino/actions/runs/51540855745)、Windows [51541604074](https://github.com/GodGavin/Vino/actions/runs/51541604074) 通过（53 镜像 + 自测）。
 
 边界：这是 pipe 读操作的确定性取消测试，验证 io_uring 读操作取消/完成路径；仍未覆盖普通文件 `ReadAt` 在磁盘 I/O pending 时的取消，以及 Windows IOCP 的同等自测。
 
@@ -1402,7 +1402,7 @@ Linux loader 在 `MYOS_URING_READ_CANCEL_TEST=1` 下调用，输出 `myos-uring-
 
 Linux/Windows loader 的 `hostExports` 现在只提供 `runtime.memequal64·f`/`runtime.interequal·f` 两个 manual 条目，其余共享。减少 OS loader 重复逻辑，便于未来 OS 移植。
 
-CI：Linux [51543273662](https://github.com/GodGavin/myos/actions/runs/51543273662)、Windows [51543877129](https://github.com/GodGavin/myos/actions/runs/51543877129) 通过（53 镜像 + benchmark/动态加载/热更新）。
+CI：Linux [51543273662](https://github.com/GodGavin/Vino/actions/runs/51543273662)、Windows [51543877129](https://github.com/GodGavin/Vino/actions/runs/51543877129) 通过（53 镜像 + benchmark/动态加载/热更新）。
 
 ### 2.75 修复 Windows 常规文件 Close 不取消 overlapped I/O
 
@@ -1415,13 +1415,13 @@ internal/poll.(*FD).Close
 
 根因：为常规文件启用 `FILE_FLAG_OVERLAPPED` 后，Windows `internal/poll.FD.Close` 原来只在 `fd.kind == kindPipe` 时调用 `CancelIoEx`；常规文件 `kindFile` 的 pending ReadFile 不会被取消，Close 等待 csema 死锁。
 
-修复：`internal/poll/fd_windows.go` 的 `Close` 对 `kindFile` 也调用 `CancelIoEx(fd.Sysfd, nil)`。本地 Windows 连续 5 次 mod84 通过；双端 CI Linux [51548075004](https://github.com/GodGavin/myos/actions/runs/51548075004)、Windows [51548683724](https://github.com/GodGavin/myos/actions/runs/51548683724) 通过（53 镜像）。
+修复：`internal/poll/fd_windows.go` 的 `Close` 对 `kindFile` 也调用 `CancelIoEx(fd.Sysfd, nil)`。本地 Windows 连续 5 次 mod84 通过；双端 CI Linux [51548075004](https://github.com/GodGavin/Vino/actions/runs/51548075004)、Windows [51548683724](https://github.com/GodGavin/Vino/actions/runs/51548683724) 通过（53 镜像）。
 
 ### 2.76 apply-fork 脚本与 workflow 复用
 
 新增 [apply-fork.sh](<research/toolchain/apply-fork.sh>)，集中复制 MyOS fork 文件到 Go 源码树，支持 `linux`/`windows` 模式；Linux 模式复制 internal/poll 的 uring 文件并应用 iface_debug patch，Windows 模式复制 fd_windows.go 等文件。脚本拒绝把 fork 源树本身作为目标，避免误删源文件。
 
-双端 workflow 的 “Prepare patched Go source” 改为调用该脚本。CI Linux [51548075004](https://github.com/GodGavin/myos/actions/runs/51548075004)、Windows [51548683724](https://github.com/GodGavin/myos/actions/runs/51548683724) 通过，证明脚本在干净 Go 源码树上可用。
+双端 workflow 的 “Prepare patched Go source” 改为调用该脚本。CI Linux [51548075004](https://github.com/GodGavin/Vino/actions/runs/51548075004)、Windows [51548683724](https://github.com/GodGavin/Vino/actions/runs/51548683724) 通过，证明脚本在干净 Go 源码树上可用。
 
 ### 2.77 manifest 格式版本严格校验
 
@@ -1437,13 +1437,13 @@ internal/poll.(*FD).Close
 panic: unsupported MyOS manifest version 99
 ```
 
-CI：Linux [51550118124](https://github.com/GodGavin/myos/actions/runs/51550118124)、Windows [51550590353](https://github.com/GodGavin/myos/actions/runs/51550590353) 通过（53 镜像）。
+CI：Linux [51550118124](https://github.com/GodGavin/Vino/actions/runs/51550118124)、Windows [51550590353](https://github.com/GodGavin/Vino/actions/runs/51550590353) 通过（53 镜像）。
 
 ### 2.78 坏 manifest CI 测试
 
 双端脚本新增 `bad-manifest` 测试：生成 `{"version":99,"entries":[]}` 临时 manifest，设置 `MYOS_MANIFEST` 运行 loader，要求失败并输出 `unsupported MyOS manifest version 99`。
 
-CI：Linux [51551921662](https://github.com/GodGavin/myos/actions/runs/51551921662)、Windows [51552693660](https://github.com/GodGavin/myos/actions/runs/51552693660) 通过（53 镜像）。
+CI：Linux [51551921662](https://github.com/GodGavin/Vino/actions/runs/51551921662)、Windows [51552693660](https://github.com/GodGavin/Vino/actions/runs/51552693660) 通过（53 镜像）。
 
 ### 2.79 受限物理卸载（quiescent module）
 
@@ -1466,7 +1466,7 @@ module-physical-unload-ok
 hot-gen2-after-unload=2
 ```
 
-本地 Windows 与 QEMU Linux 通过；CI Linux [51555888628](https://github.com/GodGavin/myos/actions/runs/51555888628)、Windows [51556527057](https://github.com/GodGavin/myos/actions/runs/51556527057) 通过（53 镜像 + 卸载测试）。
+本地 Windows 与 QEMU Linux 通过；CI Linux [51555888628](https://github.com/GodGavin/Vino/actions/runs/51555888628)、Windows [51556527057](https://github.com/GodGavin/Vino/actions/runs/51556527057) 通过（53 镜像 + 卸载测试）。
 
 限制：这不是通用安全卸载；有 types/itabs 的模块、仍存在隐藏引用的模块不能卸载。完整隐藏引用追踪和带类型模块卸载仍未完成。
 
@@ -1487,7 +1487,7 @@ hot-gen2-after-unload=2
 - mod86 计算基准 ratio = 0.995 / 1.016；
 - 小工作量基准仍波动（SumSlice 1M 1.647/0.968、mod31 0.941/1.245 等）。
 
-结论：4MB 文件 I/O 场景接近 native；G7 仍需统一基准方法和阈值，不能整体宣称通过。CI Linux [51558414745](https://github.com/GodGavin/myos/actions/runs/51558414745)、Windows [51559342721](https://github.com/GodGavin/myos/actions/runs/51559342721) 通过（54 镜像）。
+结论：4MB 文件 I/O 场景接近 native；G7 仍需统一基准方法和阈值，不能整体宣称通过。CI Linux [51558414745](https://github.com/GodGavin/Vino/actions/runs/51558414745)、Windows [51559342721](https://github.com/GodGavin/Vino/actions/runs/51559342721) 通过（54 镜像）。
 
 ### 2.81 卸载前的 goroutine 栈使用检查
 
@@ -1504,7 +1504,7 @@ loader `unloadModule` 在注销/解除映射前调用该检查，返回：
 module still has code references on goroutine stacks
 ```
 
-时拒绝卸载。Windows/QEMU 的 mod79a/b 卸载测试仍通过；CI Linux [51560954166](https://github.com/GodGavin/myos/actions/runs/51560954166)、Windows [51561706925](https://github.com/GodGavin/myos/actions/runs/51561706925) 通过（54 镜像）。
+时拒绝卸载。Windows/QEMU 的 mod79a/b 卸载测试仍通过；CI Linux [51560954166](https://github.com/GodGavin/Vino/actions/runs/51560954166)、Windows [51561706925](https://github.com/GodGavin/Vino/actions/runs/51561706925) 通过（54 镜像）。
 
 限制：这是保守栈检查，不能发现宿主堆中的函数值/接口/uintptr 等隐藏引用；也不能证明无 goroutine 已离开但堆中仍持有模块代码指针。
 
@@ -1516,7 +1516,7 @@ module still has code references on goroutine stacks
 module-unload-refused-ok
 ```
 
-验证当前受限卸载策略会拒绝带类型/itab 的模块，而不是错误解除映射。CI Linux [51562963593](https://github.com/GodGavin/myos/actions/runs/51562963593)、Windows [51563516779](https://github.com/GodGavin/myos/actions/runs/51563516779) 通过（54 镜像）。
+验证当前受限卸载策略会拒绝带类型/itab 的模块，而不是错误解除映射。CI Linux [51562963593](https://github.com/GodGavin/Vino/actions/runs/51562963593)、Windows [51563516779](https://github.com/GodGavin/Vino/actions/runs/51563516779) 通过（54 镜像）。
 
 ### 2.83 Windows IOCP 命名管道取消自测
 
@@ -1529,7 +1529,7 @@ Windows loader 新增 `MYOS_WINDOWS_CANCEL_TEST=1` 自测：
 - 用 `GetOverlappedResult` 等待，要求返回 `ERROR_OPERATION_ABORTED`；
 - 输出 `myos-windows-cancel-ok`。
 
-CI：Linux [51565070674](https://github.com/GodGavin/myos/actions/runs/51565070674)、Windows [51565590191](https://github.com/GodGavin/myos/actions/runs/51565590191) 通过（54 镜像 + Windows 取消自测）。
+CI：Linux [51565070674](https://github.com/GodGavin/Vino/actions/runs/51565070674)、Windows [51565590191](https://github.com/GodGavin/Vino/actions/runs/51565590191) 通过（54 镜像 + Windows 取消自测）。
 
 ### 2.84 mod89：context/sync/timer 语料与 Windows host context 导出
 
@@ -1548,7 +1548,7 @@ unresolved host export: context.Background
 
 原因是本地 Windows host 未包含 context 包（CI 会生成全 stdlib 导入，但本地直接构建没有）；在 Windows loader 增加 `_ "context"` blank import 后通过。Linux host 已有全 stdlib 导入。
 
-QEMU/Windows 输出 `Run()=42`、`module-context-sync-ok`。CI Linux [51567883335](https://github.com/GodGavin/myos/actions/runs/51567883335)、Windows [51568519314](https://github.com/GodGavin/myos/actions/runs/51568519314) 通过（55 镜像）。
+QEMU/Windows 输出 `Run()=42`、`module-context-sync-ok`。CI Linux [51567883335](https://github.com/GodGavin/Vino/actions/runs/51567883335)、Windows [51568519314](https://github.com/GodGavin/Vino/actions/runs/51568519314) 通过（55 镜像）。
 
 ### 2.85 mod90：json/sha256/hex 语料与 Windows host 标准库导出
 
@@ -1569,7 +1569,7 @@ _ "encoding/json"
 
 确保本地直接构建的 Windows host 也保留这些标准库符号；Linux host 已有全 stdlib 导入。
 
-QEMU/Windows 输出 `Run()=42`、`module-json-sha-ok`。CI Linux [51570365671](https://github.com/GodGavin/myos/actions/runs/51570365671)、Windows [51571019088](https://github.com/GodGavin/myos/actions/runs/51571019088) 通过（56 镜像）。
+QEMU/Windows 输出 `Run()=42`、`module-json-sha-ok`。CI Linux [51570365671](https://github.com/GodGavin/Vino/actions/runs/51570365671)、Windows [51571019088](https://github.com/GodGavin/Vino/actions/runs/51571019088) 通过（56 镜像）。
 
 ### 2.86 mod91：TCP loopback/netpoll 语料
 
@@ -1590,7 +1590,7 @@ _ "net"
 
 确保本地 Windows host 保留 net/io 标准库符号。Windows 本地与双端 CI 通过，输出 `module-netpoll-ok`。
 
-CI：Linux [51572700923](https://github.com/GodGavin/myos/actions/runs/51572700923)、Windows [51573580000](https://github.com/GodGavin/myos/actions/runs/51573580000) 通过（57 镜像）。该测试验证 loopback TCP 与 host netpoll 路径；QEMU initramfs 未配置 loopback 时不作为本地验证环境。
+CI：Linux [51572700923](https://github.com/GodGavin/Vino/actions/runs/51572700923)、Windows [51573580000](https://github.com/GodGavin/Vino/actions/runs/51573580000) 通过（57 镜像）。该测试验证 loopback TCP 与 host netpoll 路径；QEMU initramfs 未配置 loopback 时不作为本地验证环境。
 
 ### 2.87 mod92：sort/regexp/atomic 语料
 
@@ -1610,7 +1610,7 @@ _ "sort"
 _ "sync/atomic"
 ```
 
-QEMU/Windows 输出 `Run()=42`、`module-sort-regexp-ok`。CI Linux [51575163522](https://github.com/GodGavin/myos/actions/runs/51575163522)、Windows [51575735319](https://github.com/GodGavin/myos/actions/runs/51575735319) 通过（58 镜像）。
+QEMU/Windows 输出 `Run()=42`、`module-sort-regexp-ok`。CI Linux [51575163522](https://github.com/GodGavin/Vino/actions/runs/51575163522)、Windows [51575735319](https://github.com/GodGavin/Vino/actions/runs/51575735319) 通过（58 镜像）。
 
 ### 2.88 栈使用检查限制到 live SP..hi
 
@@ -1622,7 +1622,7 @@ QEMU/Windows 输出 `Run()=42`、`module-sort-regexp-ok`。CI Linux [51575163522
 - 否则退回扫描整个栈；
 - 仍检查 `sched.pc` 和栈字。
 
-本地 Windows/QEMU 的 mod79a/b 受限卸载测试通过；CI Linux [51577892318](https://github.com/GodGavin/myos/actions/runs/51577892318)、Windows [51578682987](https://github.com/GodGavin/myos/actions/runs/51578682987) 通过（58 镜像）。
+本地 Windows/QEMU 的 mod79a/b 受限卸载测试通过；CI Linux [51577892318](https://github.com/GodGavin/Vino/actions/runs/51577892318)、Windows [51578682987](https://github.com/GodGavin/Vino/actions/runs/51578682987) 通过（58 镜像）。
 
 实验性尝试放宽为允许“有 types 但无 itabs”的模块卸载时，仍因 goroutine 栈上存在模块 text 地址（host 栈局部变量持有 entryAddr）被拒绝；该实验未启用，带类型模块卸载继续拒绝。隐藏引用追踪仍是未完成项。
 
@@ -1634,7 +1634,7 @@ QEMU/Windows 输出 `Run()=42`、`module-sort-regexp-ok`。CI Linux [51575163522
 - 新增 `bad-buildid` CI 测试：fake manifest `{"version":1,"build_id":"deadbeef/cafebabe","entries":[]}` 必须被拒绝，输出：
   `manifest build ID deadbeef/cafebabe does not match host ...`。
 
-CI：Linux [51582374696](https://github.com/GodGavin/myos/actions/runs/51582374696)、Windows [51583116981](https://github.com/GodGavin/myos/actions/runs/51583116981) 通过（58 镜像）。
+CI：Linux [51582374696](https://github.com/GodGavin/Vino/actions/runs/51582374696)、Windows [51583116981](https://github.com/GodGavin/Vino/actions/runs/51583116981) 通过（58 镜像）。
 
 ### 2.90 用 runtime unwinder 精确检查活跃帧
 
@@ -1645,7 +1645,7 @@ CI：Linux [51582374696](https://github.com/GodGavin/myos/actions/runs/515823746
 - 对每个 goroutine 初始化 unwinder，取活跃帧 PC，判断是否落在 `[md.text, md.etext)`；
 - 避免 host 栈局部变量持有 entryAddr 造成的假阳性。
 
-mod79a/b 受限卸载本地 Windows/QEMU 通过；CI Linux [51585146965](https://github.com/GodGavin/myos/actions/runs/51585146965)、Windows [51585789933](https://github.com/GodGavin/myos/actions/runs/51585789933) 通过（58 镜像）。
+mod79a/b 受限卸载本地 Windows/QEMU 通过；CI Linux [51585146965](https://github.com/GodGavin/Vino/actions/runs/51585146965)、Windows [51585789933](https://github.com/GodGavin/Vino/actions/runs/51585789933) 通过（58 镜像）。
 
 局部实验在临时放宽类型检查时，mod8（有 types、无 itabs）在精确帧检查下卸载成功；但宿主堆仍可能持有模块类型/函数引用，因此未启用该放宽，带类型模块卸载继续拒绝。
 
@@ -1658,7 +1658,7 @@ mod79a/b 受限卸载本地 Windows/QEMU 通过；CI Linux [51585146965](https:/
 - `bytes.Equal` 校验往返一致；
 - 返回 42。
 
-Windows host 增加 blank import `_ "compress/gzip"`。QEMU/Windows 输出 `Run()=42`、`module-gzip-ok`。CI Linux [51587647438](https://github.com/GodGavin/myos/actions/runs/51587647438)、Windows [51588321955](https://github.com/GodGavin/myos/actions/runs/51588321955) 通过（59 镜像）。
+Windows host 增加 blank import `_ "compress/gzip"`。QEMU/Windows 输出 `Run()=42`、`module-gzip-ok`。CI Linux [51587647438](https://github.com/GodGavin/Vino/actions/runs/51587647438)、Windows [51588321955](https://github.com/GodGavin/Vino/actions/runs/51588321955) 通过（59 镜像）。
 
 ### 2.92 G7 计算/I/O 目标正式通过
 
@@ -1683,8 +1683,8 @@ CI 强制检查：
 
 最新 CI：
 
-- Linux [51593820698](https://github.com/GodGavin/myos/actions/runs/51593820698)：mod86 ratio=0.993，mod88 ratio=1.008；
-- Windows [51594416967](https://github.com/GodGavin/myos/actions/runs/51594416967)：mod86 ratio=1.008，mod88 ratio=1.001。
+- Linux [51593820698](https://github.com/GodGavin/Vino/actions/runs/51593820698)：mod86 ratio=0.993，mod88 ratio=1.008；
+- Windows [51594416967](https://github.com/GodGavin/Vino/actions/runs/51594416967)：mod86 ratio=1.008，mod88 ratio=1.001。
 
 结论：G7 的计算类和 I/O 类目标在当前基准方法下通过；小调用开销仍单独报告。
 
@@ -1706,7 +1706,7 @@ loader 在扫描前：
 
 Linux 解除映射改用保存的 base/size 计算页对齐长度；Windows 继续使用 `UnmapViewOfFile(base)`。
 
-验证：Windows 连续 5 次、QEMU Linux 均通过 mod79a/b 卸载；CI Linux [51601026336](https://github.com/GodGavin/myos/actions/runs/51601026336)、Windows [51601673372](https://github.com/GodGavin/myos/actions/runs/51601673372) 通过（60 镜像）。
+验证：Windows 连续 5 次、QEMU Linux 均通过 mod79a/b 卸载；CI Linux [51601026336](https://github.com/GodGavin/Vino/actions/runs/51601026336)、Windows [51601673372](https://github.com/GodGavin/Vino/actions/runs/51601673372) 通过（60 镜像）。
 
 边界：带 types/itabs 的模块仍在扫描前拒绝；堆扫描是保守检查，可能因 host 堆中的模块地址值返回 Busy；未证明安全的模块不会解除映射。
 
@@ -1728,7 +1728,7 @@ Linux 解除映射改用保存的 base/size 计算页对齐长度；Windows 继�
   `module-unload-refused-ok`；
 - mod79a/b 热更新卸载仍通过。
 
-CI：Linux [51604605462](https://github.com/GodGavin/myos/actions/runs/51604605462)、Windows [51605407539](https://github.com/GodGavin/myos/actions/runs/51605407539) 通过（60 镜像）。
+CI：Linux [51604605462](https://github.com/GodGavin/Vino/actions/runs/51604605462)、Windows [51605407539](https://github.com/GodGavin/Vino/actions/runs/51605407539) 通过（60 镜像）。
 
 边界：仍有 itab 的模块返回 Busy，未实现 itab 表删除；宿主堆/全局扫描是保守检查，可能因不可达但未清扫对象或 host 中的模块地址值返回 Busy；失败后当前 loader 句柄引用已清除。
 
@@ -1753,7 +1753,7 @@ CI：Linux [51604605462](https://github.com/GodGavin/myos/actions/runs/516046054
 - `unload-refuse`：mod53 在 host 全局 `unloadTestRef` 持有模块入口地址时拒绝卸载：
   `module-unload-refused-ok`；拒绝后 itab/typemap 恢复，再次调用 `Run()` 返回 42。
 
-CI：Linux [51608245581](https://github.com/GodGavin/myos/actions/runs/51608245581)、Windows [51609026207](https://github.com/GodGavin/myos/actions/runs/51609026207) 通过（60 镜像）。
+CI：Linux [51608245581](https://github.com/GodGavin/Vino/actions/runs/51608245581)、Windows [51609026207](https://github.com/GodGavin/Vino/actions/runs/51609026207) 通过（60 镜像）。
 
 边界：隐藏引用检查仍是保守扫描；itab 表重建会移除模块全部相关 itab，不保留动态缓存；扫描失败会恢复运行时 itab/typemap，但 loader 句柄引用已清除。
 
@@ -1766,7 +1766,7 @@ CI：Linux [51608245581](https://github.com/GodGavin/myos/actions/runs/516082455
 - `runtime.morestack`/`runtime.morestack_noctxt` 和 `type:` 导入保持例外；
 - 非调用导入允许 image ABI=0 解析到 host ABI0/ABI1（函数值/数据引用兼容）。
 
-回归 60 个可移植镜像通过；CI Linux [51611514796](https://github.com/GodGavin/myos/actions/runs/51611514796)、Windows [51612134804](https://github.com/GodGavin/myos/actions/runs/51612134804) 通过。
+回归 60 个可移植镜像通过；CI Linux [51611514796](https://github.com/GodGavin/Vino/actions/runs/51611514796)、Windows [51612134804](https://github.com/GodGavin/Vino/actions/runs/51612134804) 通过。
 
 这实现了按符号的 ABI 版本（ABI0/ABIInternal）校验；完整的 Go 类型签名 hash 仍未实现。
 
@@ -1782,7 +1782,7 @@ manifest 新增 `abi_digest`：
 
 该摘要覆盖 per-symbol ABI 版本/kind 元数据，不是完整 Go 函数参数/返回值类型签名 hash；完整签名摘要仍未实现。
 
-CI：Linux [51614581970](https://github.com/GodGavin/myos/actions/runs/51614581970)、Windows [51615447257](https://github.com/GodGavin/myos/actions/runs/51615447257) 通过（60 镜像）。
+CI：Linux [51614581970](https://github.com/GodGavin/Vino/actions/runs/51614581970)、Windows [51615447257](https://github.com/GodGavin/Vino/actions/runs/51615447257) 通过（60 镜像）。
 
 ### 2.98 链接器直接输出 `.myx`：pre-asmb2 捕获实验后回退
 
@@ -1797,7 +1797,7 @@ CI：Linux [51614581970](https://github.com/GodGavin/myos/actions/runs/516145819
 
 因此本轮未把 `-myosout` 原型留入仓库，已回退。正确方向需要在 **Go linker 的 object 输入边界** 导出未重定位模块 object 数据与 reloc，或在 linker 内部同时生成模块专用 pclntab/typelinks，不能简单从最终链接符号表后处理。
 
-最新稳定 CI 仍是 Linux [51614581970](https://github.com/GodGavin/myos/actions/runs/51614581970)、Windows [51615447257](https://github.com/GodGavin/myos/actions/runs/51615447257)。
+最新稳定 CI 仍是 Linux [51614581970](https://github.com/GodGavin/Vino/actions/runs/51614581970)、Windows [51615447257](https://github.com/GodGavin/Vino/actions/runs/51615447257)。
 
 ### 2.99 链接器直接输出 `.myx` 的 host 数据导出实验
 
@@ -1831,7 +1831,7 @@ CI：Linux [51614581970](https://github.com/GodGavin/myos/actions/runs/516145819
 
 但保守扫描也会在带 types/itab 的模块上发现不可证明安全的堆引用（例如 loader/runtime 相关对象），因此本轮**移除了 typed/itab 卸载成功测试断言**；带类型模块卸载可能返回 `Busy`，不再宣称该路径已验收。此变化取代 2.94/2.95 中“有类型模块卸载成功”的结论。
 
-最新 CI：Linux [51706170524](https://github.com/GodGavin/myos/actions/runs/51706170524)、Windows [51706771215](https://github.com/GodGavin/myos/actions/runs/51706771215) 通过（60 镜像）。
+最新 CI：Linux [51706170524](https://github.com/GodGavin/Vino/actions/runs/51706170524)、Windows [51706771215](https://github.com/GodGavin/Vino/actions/runs/51706771215) 通过（60 镜像）。
 
 ### 2.101 loader backing 跳过与会话记录
 
@@ -1844,9 +1844,9 @@ CI：Linux [51614581970](https://github.com/GodGavin/myos/actions/runs/516145819
 
 CI 结果：
 
-- Linux [51708926821](https://github.com/GodGavin/myos/actions/runs/51708926821) 通过；
-- Windows [51709525380](https://github.com/GodGavin/myos/actions/runs/51709525380) 的 `Run module benchmarks` 因 G7 I/O 比例 0.899 对 0.900 噪声失败，非功能回归；
-- Windows 重跑 [51710253495](https://github.com/GodGavin/myos/actions/runs/51710253495) 全部通过。
+- Linux [51708926821](https://github.com/GodGavin/Vino/actions/runs/51708926821) 通过；
+- Windows [51709525380](https://github.com/GodGavin/Vino/actions/runs/51709525380) 的 `Run module benchmarks` 因 G7 I/O 比例 0.899 对 0.900 噪声失败，非功能回归；
+- Windows 重跑 [51710253495](https://github.com/GodGavin/Vino/actions/runs/51710253495) 全部通过。
 
 带 types/itab 模块的卸载仍可能返回 Busy；不把保守拒绝说成完整卸载。
 
@@ -1869,7 +1869,7 @@ CI 结果：
 - 隐藏堆切片拒绝 mod79a、正常 mod79a/b 卸载继续通过；
 - QEMU Linux mod60：`module-typed-unload-ok`。
 
-CI：Linux [51720996981](https://github.com/GodGavin/myos/actions/runs/51720996981)、Windows [51721372151](https://github.com/GodGavin/myos/actions/runs/51721372151) 通过（60 镜像 + typed 卸载测试）。
+CI：Linux [51720996981](https://github.com/GodGavin/Vino/actions/runs/51720996981)、Windows [51721372151](https://github.com/GodGavin/Vino/actions/runs/51721372151) 通过（60 镜像 + typed 卸载测试）。
 
 ### 2.103 宿主缓存清理与 m0 全局字段修正（typed 卸载全部通过）
 
@@ -1889,7 +1889,7 @@ CI：Linux [51720996981](https://github.com/GodGavin/myos/actions/runs/517209969
 - 热更新卸载：`hot-gen2-after-unload=2`；
 - QEMU Linux mod90：`module-typed-unload-ok`。
 
-CI：Linux [51729081415](https://github.com/GodGavin/myos/actions/runs/51729081415)、Windows [51729681552](https://github.com/GodGavin/myos/actions/runs/51729681552) 通过（60 镜像 + 5 个 typed 卸载）。
+CI：Linux [51729081415](https://github.com/GodGavin/Vino/actions/runs/51729081415)、Windows [51729681552](https://github.com/GodGavin/Vino/actions/runs/51729681552) 通过（60 镜像 + 5 个 typed 卸载）。
 
 ### 2.104 G9 Go 1.27.5 升级尝试（早期尝试；完成见 2.115）
 
@@ -1912,7 +1912,7 @@ CI：Linux [51729081415](https://github.com/GodGavin/myos/actions/runs/517290814
 4. **加载器**：`myoscore.RelocImport.Sig` / `RelocState.HostSigs` / `SigAware`；`Relocate` 在 host manifest 有条目签名时要求模块 import 签名存在且相等，否则 `ABI signature mismatch` / `missing ABI signature` 拒绝；host 无签名而模块有签名也拒绝。`ManifestSigs` 构建 host 映射。双端 loader 增加 `MYOS_BAD_SIG` 测试钩子。
 5. **测试**：双端脚本新增 `bad-abi-sig` 负向测试（`MYOS_BAD_SIG=runtime.makeslice`，期望 `ABI signature mismatch for runtime.makeslice`）；60 个可移植镜像全部重建为带记录 9 的版本并更新 [portable-image-hashes.txt](<research/verify/portable-image-hashes.txt>)。
 
-验证：Windows 本地 60 镜像全部 `meta-image-ok`；QEMU Linux mod8/mod31/mod90/mod78 通过；Linux `MYOS_BAD_SIG` 拒绝 `ABI signature mismatch`；Windows `MYOS_BAD_SIG` 同样拒绝。CI：Linux [51746084674](https://github.com/GodGavin/myos/actions/runs/51746084674)、Windows [51746143138](https://github.com/GodGavin/myos/actions/runs/51746143138)。
+验证：Windows 本地 60 镜像全部 `meta-image-ok`；QEMU Linux mod8/mod31/mod90/mod78 通过；Linux `MYOS_BAD_SIG` 拒绝 `ABI signature mismatch`；Windows `MYOS_BAD_SIG` 同样拒绝。CI：Linux [51746084674](https://github.com/GodGavin/Vino/actions/runs/51746084674)、Windows [51746143138](https://github.com/GodGavin/Vino/actions/runs/51746143138)。
 
 ### 2.106 链接器直接输出 `.myx`（`-myosout`）
 
@@ -1931,7 +1931,7 @@ CI：Linux [51729081415](https://github.com/GodGavin/myos/actions/runs/517290814
    链接器在链接 metadata exe 的同一次调用中直接写出 `.myx`。
 5. 60 个可移植镜像与 mod14-win/mod82-linux-target/mod82-win-target 均用 `-myosout` 重建；更新 hash 清单。Windows 60 镜像全部通过；QEMU Linux mod8/31/90/78 与 mod82-linux-target 通过；mod14-win/mod82-win-target 在 Windows 通过；`MYOS_BAD_SIG` 负向测试保持通过。
 
-CI：Linux [51756912169](https://github.com/GodGavin/myos/actions/runs/51756912169)、Windows [51756943554](https://github.com/GodGavin/myos/actions/runs/51756943554)。
+CI：Linux [51756912169](https://github.com/GodGavin/Vino/actions/runs/51756912169)、Windows [51756943554](https://github.com/GodGavin/Vino/actions/runs/51756943554)。
 
 ### 2.107 普通文件 pending I/O 取消：Linux io_uring 确定性自测与 Windows 平台边界
 
@@ -1951,7 +1951,7 @@ CI：Linux [51756912169](https://github.com/GodGavin/myos/actions/runs/517569121
 - 同步读 + `CancelSynchronousIo` 返回 `ERROR_NOT_FOUND`。
 - 结论：本环境下 Windows 本地磁盘读 IRP 在存储栈中完成，`CancelIoEx` 无法在 pending 期间中止它。因此 Windows 的确定性取消测试使用命名管道重叠读（`MYOS_WINDOWS_CANCEL_TEST`，`myos-windows-cancel-ok`），覆盖 IOCP/重叠 I/O 取消路径；普通文件的 close/error/短读由 mod84/mod87 覆盖。该平台限制已明确记录，不冒充普通文件 pending 取消已通过。
 
-CI：Linux [51761316825](https://github.com/GodGavin/myos/actions/runs/51761316825)、Windows [51762049836](https://github.com/GodGavin/myos/actions/runs/51762049836)。
+CI：Linux [51761316825](https://github.com/GodGavin/Vino/actions/runs/51761316825)、Windows [51762049836](https://github.com/GodGavin/Vino/actions/runs/51762049836)。
 
 ### 2.108 跨代类型与 itab 身份
 
@@ -1963,7 +1963,7 @@ CI：Linux [51761316825](https://github.com/GodGavin/myos/actions/runs/517613168
 4. **语义**：类型身份按 `typesEqual` 判定，与原生 Go/plugin `typelinksinit` 一致：包路径、类型名、结构相同即同一类型；首个加载代的描述符与 itab 成为规范对象。若后代修改了同名同结构类型的方法实现，规范 itab 的方法表仍指向首个加载代的方法（与 Go plugin 共享类型行为一致）；修改类型名或结构则得到不同类型。该边界在文档中明确记录，不把“跨代类型身份”说成“跨代方法实现可互换”。
 5. **测试**：mod85a/b 定义 `I interface{ M() int }`、`T struct{ V int }`、`func (T) M() int`；`Run()`/`Type()` 返回 `reflect.TypeOf(T{})` 指针，`Itab()` 返回 `var i I = T{}` 的 itab 指针；两镜像用 linker `-myosout` 重建并加入 hash 清单。Windows 本地：`hot-gen1-type=hot-gen2-type`、`hot-gen1-itab=hot-gen2-itab`；QEMU Linux 同样一致；双端脚本新增 `cross-gen-type-itab` 步骤，要求两个地址分别相等。
 
-CI：Linux [51767699082](https://github.com/GodGavin/myos/actions/runs/51767699082)、Windows [51767717563](https://github.com/GodGavin/myos/actions/runs/51767717563)。
+CI：Linux [51767699082](https://github.com/GodGavin/Vino/actions/runs/51767699082)、Windows [51767717563](https://github.com/GodGavin/Vino/actions/runs/51767717563)。
 
 ### 2.109 应用模块管理命令（`ctl` 模式与完整 demo）
 
@@ -2050,7 +2050,7 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 2. **构建链**：`apply-fork.sh` 恢复 `darwin` 模式（复制 `cmd/myosmetadarwin`、`internal/poll/fd_unix.go`/`uring_linux.go`/`uring_stub.go`）；把 `sed -i` 插入改为可移植 `awk`（macOS BSD sed 不接受 `sed -i` 且 `a\` 语法不同；Linux/Windows CI 同样通过）；`check-image-hashes.sh` 回退 `shasum -a 256 -c`。
 3. **测试脚本**：[run-darwin-native.sh](<research/verify/run-darwin-native.sh>) 从 Linux 脚本生成：去掉 io_uring 自测与 `io-uring submits` 断言；`windows/amd64`、`linux/amd64` targeted 镜像改为 `target mismatch` 断言；保留 60 镜像、dynamic-load、unload-refuse、typed-unload ×5、hot-update + route table、cross-gen-type-itab、`module-ctl-demo`（5 次）、`live-demo`。
 4. **首次 macOS 运行暴露并修复**：`MAP_FIXED` 会把第二个模块映射到第一个模块同一地址（同 anchor±delta 提示），导致两代都返回 `Run()=2`（`hot-gen1=2`、`route initial target mismatch`）；改为 hint-only 后两个模块落在不同地址，测试通过。
-5. **验证**：GitHub `darwin-native`（`macos-15-intel`）run [51833942697](https://github.com/GodGavin/myos/actions/runs/51833942697) 全绿：`meta-image-darwin-ok` ×64、`module-hot-update-ok`、`module-route-table-ok`、`module-physical-unload-ok`、`module-unload-refused-ok`、`module-typed-unload-ok` ×5、`cross-gen-type-itab-ok`、`module-ctl-demo-ok`、`live-demo-ok`、`all darwin-native tests passed`；同 commit `e9651755` 的 Linux [51833942666](https://github.com/GodGavin/myos/actions/runs/51833942666)、Windows [51833942654](https://github.com/GodGavin/myos/actions/runs/51833942654) 也全绿；`research/verify/bin/myosmetadarwin` + `.myosmanifest` 已提交（本地 `-trimpath` 构建，0 处用户名/本地路径）。
+5. **验证**：GitHub `darwin-native`（`macos-15-intel`）run [51833942697](https://github.com/GodGavin/Vino/actions/runs/51833942697) 全绿：`meta-image-darwin-ok` ×64、`module-hot-update-ok`、`module-route-table-ok`、`module-physical-unload-ok`、`module-unload-refused-ok`、`module-typed-unload-ok` ×5、`cross-gen-type-itab-ok`、`module-ctl-demo-ok`、`live-demo-ok`、`all darwin-native tests passed`；同 commit `e9651755` 的 Linux [51833942666](https://github.com/GodGavin/Vino/actions/runs/51833942666)、Windows [51833942654](https://github.com/GodGavin/Vino/actions/runs/51833942654) 也全绿；`research/verify/bin/myosmetadarwin` + `.myosmanifest` 已提交（本地 `-trimpath` 构建，0 处用户名/本地路径）。
 6. **边界**：macOS 无 io_uring；OS-targeted `windows/amd64`、`linux/amd64` 镜像在 macOS 上按设计 `target mismatch`；Apple Silicon 需 Rosetta 2 运行 darwin/amd64 宿主。
 
 
@@ -2077,7 +2077,7 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 3. **根因**：Go **发布版**（`VERSION=go1.27.5`）的 `go` 命令按**版本号**而非构建 ID 计算编译缓存键。CI 的 `make.bat`/`make.bash` 先由**上游 go1.27.5 bootstrap** 编译 `bootstrap/...` 与标准库（`cmd/dist` 的 bootstrap 阶段），这些归档进入 `GOCACHE`；上游编译器没有 `compile_gotype.patch`，归档不含 `Gotype` aux。随后安装好的 fork 编译器版本号同样是 `go1.27.5`，宿主 `go build` 的编译动作键与 bootstrap 阶段相同，于是**命中未打补丁编译器生成的 `runtime`/`internal/runtime/maps`/`internal/bytealg` 缓存归档**；链接器 `myosmanifest.go` 从 `SymGoType` 取签名时这些函数为空。本地因 `GOCACHE` 先被 fork 编译器产物占据（或构建带 `-trimpath`）未触发；macOS workflow 恰好带 `-trimpath`（缓存键不同）所以通过。
 4. **本地复现**：用未打补丁的 plain go1.27.5 先 `go build internal/runtime/maps internal/bytealg runtime` 污染空 `GOCACHE`，再用 patched 工具链不带 `-trimpath` 构建 `cmd/myosmeta` → manifest 仅 136,786 条，`mapassign_fast64`/`memequal`/`memequal_varlen` 的 `sig` 全为空（与 CI 完全一致）；在同一污染缓存上改用 `-trimpath` → 137,065 条、签名齐全。
 5. **修复**：Linux/Windows workflow 的宿主构建命令加 `-trimpath`（Darwin 原本已有）；删除临时诊断步骤；指南 3.2 的 Linux/Windows 宿主构建命令加 `-trimpath`，并在 manifest 说明中补充该缓存键陷阱与独立 `GOCACHE` 备选。`-trimpath` 同时去除构建路径/用户名，符合隐私要求。
-6. **验证**：修复后三端 CI 全绿（commit `ecab8aae`）：Linux [51915841230](https://github.com/GodGavin/myos/actions/runs/51915841230)、Windows [51915841100](https://github.com/GodGavin/myos/actions/runs/51915841100)、macOS [51915841101](https://github.com/GodGavin/myos/actions/runs/51915841101)；Linux 的 G7 基准（mod86 `g7-compute-ok`、mod88 `g7-io-ok`）、portable 哈希、共享核心自检、module-ctl/live demo 与 typed-unload 均通过。
+6. **验证**：修复后三端 CI 全绿（commit `ecab8aae`）：Linux [51915841230](https://github.com/GodGavin/Vino/actions/runs/51915841230)、Windows [51915841100](https://github.com/GodGavin/Vino/actions/runs/51915841100)、macOS [51915841101](https://github.com/GodGavin/Vino/actions/runs/51915841101)；Linux 的 G7 基准（mod86 `g7-compute-ok`、mod88 `g7-io-ok`）、portable 哈希、共享核心自检、module-ctl/live demo 与 typed-unload 均通过。
 
 ### 2.117 Go 自带测试套件接入 CI 与 `MyOSAsyncFiles` 开关（main 1.27.5）
 
@@ -2090,7 +2090,7 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
    - `GOEXPERIMENT=nojsonv2`：`encoding/json/v2/myos_cache.go` 加 `//go:build goexperiment.jsonv2`。
 3. **CI 编排问题**：排除正则最初写成 heading 文本 `API (check|release note check)`，实际测试名是 `cmd/api:check`/`cmd/relnote:check`，导致 API check 仍运行并失败 → 改为 `!^(cmd/api|cmd/relnote):check$`；`EXIT` trap 的 `rm -rf` 因 FIPS 模块缓存只读文件失败、在 `ALL TESTS PASSED` 后把退出码变成 1 → 清理改 best-effort。
 4. **窄范围重试**：`run-go-tests.sh` 仅当唯一失败是 `crypto/internal/fips140test` 的 `TestEntropySamples` 时重试该测试（≤3 次，上游注释说明健康测试有不可忽略失败概率）；CI 对共享 runner 噪声敏感的 G7 基准（mod86/mod88）与 `mod77` 异步抢占计时检查各重试 1 次，仍失败则报错；`typed-unload` 首次被拒时最多重试 3 次（`mod84` 的 goroutine 退出与参考扫描存在瞬态窗口）。
-5. **验证**：本地 Windows：`go test go/build`（依赖/导入测试）、`internal/copyright`、`runtime/debug`、`os` 的 `TestOpenFileFlags`/`TestNonpollableDeadline`/`TestReaddirOfFile` 通过；其余本地失败均为沙箱环境限制（无 symlink/注册表权限、缺 `powershell`、`hostname` 子进程受限）。新宿主（开关打开）下 `mod8/75/78/80/84/88` 通过。CI main commit `76e55c3e3fc5345e60a05d4887a0d55cbc3c5d2e`：Linux [51967706779](https://github.com/GodGavin/myos/actions/runs/51967706779)、Windows [51967706795](https://github.com/GodGavin/myos/actions/runs/51967706795)、macOS [51967706775](https://github.com/GodGavin/myos/actions/runs/51967706775) 全绿；`go1.26.0` 分支同套测试见该分支日志。
+5. **验证**：本地 Windows：`go test go/build`（依赖/导入测试）、`internal/copyright`、`runtime/debug`、`os` 的 `TestOpenFileFlags`/`TestNonpollableDeadline`/`TestReaddirOfFile` 通过；其余本地失败均为沙箱环境限制（无 symlink/注册表权限、缺 `powershell`、`hostname` 子进程受限）。新宿主（开关打开）下 `mod8/75/78/80/84/88` 通过。CI main commit `76e55c3e3fc5345e60a05d4887a0d55cbc3c5d2e`：Linux [51967706779](https://github.com/GodGavin/Vino/actions/runs/51967706779)、Windows [51967706795](https://github.com/GodGavin/Vino/actions/runs/51967706795)、macOS [51967706775](https://github.com/GodGavin/Vino/actions/runs/51967706775) 全绿；`go1.26.0` 分支同套测试见该分支日志。
 6. **边界**：模块代码把宿主进程中自身打开的 `*os.File` 作为 `os/exec` 子进程 stdio 或对 `Fd()` 做裸 `syscall.Write` 时，子进程/裸调用看到重叠句柄（宿主与 Go 自带测试不受影响）。
 
 
@@ -2098,7 +2098,7 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 
 1. **背景**：CI `windows-latest` 池含 AMX 主机（Xeon 8573C / 6973P-C），Go 自带测试随机出现 `exception dispatched below goroutine stack bottom`、`found pointer to free object`、`unexpected signal during runtime execution`、`0xc0000005` 等崩溃；非 AMX runner 全部通过。查上游为 golang/go#81238（Windows 异常在 goroutine 栈上派发，`CONTEXT` 的扩展 CPU 状态在 AMX 上约 11.3KB，超过 `stackSystem` 4KB 保留区，越过 `stack.lo` 写坏相邻栈/堆）；修复 CL 828724 未合入 release 分支（backport 目标 Go 1.26.13 / 1.27.6）。
 2. **修复**：两分支回移 CL 828724 PS4：`runtime/os_windows.go` 用 `InitializeContext(CONTEXT_ALL|CONTEXT_XSTATE)` 实测 `CONTEXT` 大小 + 2KB（Server 2016 及更早 2688B）派发开销设置 `stackSystem`；`stackSystem`/`stackGuard`/`fixedStack` 改变量、`stackGuardStatic` 供汇编；`shrinkstack` 保留 `stackNosplit+stackSystem`；`apply-fork.sh` 复制 25 个补丁文件；新增 `runtime` 测试 3 个。
-3. **验证**：本地 1.27.5 补丁工具链：新 runtime 测试通过、`go test -short runtime`（除 GOROOT 路径导致的 `TestAtomicAlignment` 外）通过、`go/build`/`internal/copyright`/`os`/`runtime/debug` 关键测试通过；重建宿主后 `mod8/75/78/80/84/88/90` 与 `typed-unload` 通过。CI main commit `f508d38da1cbf0b2f865d59258770987d1f2c901`：Linux [52038150957](https://github.com/GodGavin/myos/actions/runs/52038150957)、Windows [52038150879](https://github.com/GodGavin/myos/actions/runs/52038150879)、macOS [52038150946](https://github.com/GodGavin/myos/actions/runs/52038150946) 全绿且均一次通过；Windows job 的 `# CPU` 为 Intel Xeon 6973P-C（AMX 主机，上游 issue 点名的型号）。
+3. **验证**：本地 1.27.5 补丁工具链：新 runtime 测试通过、`go test -short runtime`（除 GOROOT 路径导致的 `TestAtomicAlignment` 外）通过、`go/build`/`internal/copyright`/`os`/`runtime/debug` 关键测试通过；重建宿主后 `mod8/75/78/80/84/88/90` 与 `typed-unload` 通过。CI main commit `f508d38da1cbf0b2f865d59258770987d1f2c901`：Linux [52038150957](https://github.com/GodGavin/Vino/actions/runs/52038150957)、Windows [52038150879](https://github.com/GodGavin/Vino/actions/runs/52038150879)、macOS [52038150946](https://github.com/GodGavin/Vino/actions/runs/52038150946) 全绿且均一次通过；Windows job 的 `# CPU` 为 Intel Xeon 6973P-C（AMX 主机，上游 issue 点名的型号）。
 
 ### 2.119 常驻 HTTP 服务 demo、模块输出捕获与宿主生命周期（main 1.27.5）
 
@@ -2107,7 +2107,7 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 3. **宿主生命周期**：默认路径（非测试模式）在 `meta-image-ok` 之后调用 `RunCtlWithImage` 进入管理会话，也可以继续 `run`/`load`/`update`；交互式 `myos> ` 提示符，管道输入在 `quit`/EOF 结束。测试模式（`myosHostTestMode()`：`MYOS_TEST`、`MYOS_BENCH`、`MYOS_IMAGES`、`MYOS_DYNAMIC_LOAD`、`MYOS_UNLOAD_*`、`MYOS_ROUTE_TEST`、`MYOS_BAD_SIG`、`MYOS_WINDOWS_CANCEL_TEST`、`MYOS_URING_*`）保持跑完即退。删除 Linux 默认路径的 `syscall.Sync()`+`Reboot(POWER_OFF)` 原型代码（此前在无 `MYOS_TEST` 时会让容器/机器断电）。
 4. **模块不能退出宿主**：`os.MyOSExitHook`（`os/myos_alias.go` 声明、`os/proc.go` 的 `Exit` 开头调用）由宿主 `main` 开头安装为 `func(code int){ panic(myoscore.ModuleExitPanic{Code: code}) }`；`InvokeModule` 捕获该 panic 变成 `error: module requested exit (code N): ignored, host keeps running`；默认模式用 `RunTestsSafe` 隔离任意模块 panic（`module panic: ...`），测试模式 `RunTests` 只忽略退出请求、仍传播 panic 以保持 CI 失败语义；宿主自己的 `os.Exit` 走 `hostExit`（先清钩子）。
 5. **新模块与脚本**：`mod95`（stdout/stderr/log）、`mod96`（`os.Exit(7)`）、`mod97`（panic）；`harness.go` 的 mod95/mod96 分支；`module-ctl-output-demo.txt`；三端脚本新增 `module-output-and-faults`、`host-stays-alive`、`http-serve-selftest`、`http-serve` 检查；`portable-image-hashes.txt` 65 条；`rebuild-portable-images.py` 支持无旧镜像的新模块。
-6. **本地验证**：见验证报告 1.170（Windows/amd64，全新 1.27.5 树 + apply-fork 工具链重建后运行）。；CI 结果：main `93caba345f36e2165cae43d2b92ad0c4184fb122` 三端全绿（Linux [52081124768](https://github.com/GodGavin/myos/actions/runs/52081124768)、Windows [52081124703](https://github.com/GodGavin/myos/actions/runs/52081124703)、macOS [52081124827](https://github.com/GodGavin/myos/actions/runs/52081124827)），`go1.26.0` `a4b9e469b92d11e09e73102a6655242af894cab2` 三端全绿（Linux [52081144187](https://github.com/GodGavin/myos/actions/runs/52081144187)、Windows [52081144178](https://github.com/GodGavin/myos/actions/runs/52081144178)、macOS [52081144172](https://github.com/GodGavin/myos/actions/runs/52081144172)），6 个 job 均含新检查标记与 `go-self-tests-ok`。
+6. **本地验证**：见验证报告 1.170（Windows/amd64，全新 1.27.5 树 + apply-fork 工具链重建后运行）。；CI 结果：main `93caba345f36e2165cae43d2b92ad0c4184fb122` 三端全绿（Linux [52081124768](https://github.com/GodGavin/Vino/actions/runs/52081124768)、Windows [52081124703](https://github.com/GodGavin/Vino/actions/runs/52081124703)、macOS [52081124827](https://github.com/GodGavin/Vino/actions/runs/52081124827)），`go1.26.0` `a4b9e469b92d11e09e73102a6655242af894cab2` 三端全绿（Linux [52081144187](https://github.com/GodGavin/Vino/actions/runs/52081144187)、Windows [52081144178](https://github.com/GodGavin/Vino/actions/runs/52081144178)、macOS [52081144172](https://github.com/GodGavin/Vino/actions/runs/52081144172)），6 个 job 均含新检查标记与 `go-self-tests-ok`。
 
 ## 3. 关键设计判断（给未来 OS 移植）
 

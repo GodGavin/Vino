@@ -2,6 +2,8 @@
 
 本文档面向第一次接触 MyOS 的读者，给出**从构建 fork 工具链、构建宿主 loader、构建/复用 `.myx` 镜像，到运行模块管理 CLI demo** 的完整流程，并逐条解释 demo 中的命令与输出。
 
+> 项目现名 **Vino**（**V**ino **i**s **n**ot an **O**S!，灵感来自 Wine 项目）；`myos` 是临时工程代号，仍用于代码、`.myx` 镜像、工具名（`myosmeta` 等）与历史文档。本项目为**实验性研究项目**，处于**非常早期**阶段，可能有未知 bug，**不能用于生产环境**；文中 “MyOS/宿主/模块” 等旧称均指 Vino。
+
 - Demo 脚本：[research/verify/module-ctl-demo.txt](<research/verify/module-ctl-demo.txt>)
 - 完整参考输出：[research/verify/module-ctl-demo.out](<research/verify/module-ctl-demo.out>)
 - 命令解释器实现：[cmd/myoscore/ctl.go](<research/toolchain/go/src/cmd/myoscore/ctl.go>)
@@ -36,7 +38,7 @@ Demo 覆盖：
 ## 2. 前置条件
 
 - 平台：Windows 10/11 x64、Linux x64 或 macOS（Intel/amd64；Apple Silicon 可用 Rosetta 2 运行 darwin/amd64 宿主）；本文给出三端命令。
-- 仓库：`GodGavin/myos`（本地示例路径 `<repo-root>`，如 `C:\work\myos` 或 `/home/user/myos`）。
+- 仓库：`GodGavin/Vino`（本地示例路径 `<repo-root>`，如 `C:\work\myos` 或 `/home/user/myos`）。
 - 工具：
   - `bash`、`curl`、`tar`（Windows 可用 Git Bash 执行 `apply-fork.sh`；macOS 自带 BSD sed/awk，`apply-fork.sh` 已做兼容）；
   - 一个 bootstrap Go（CI 用 `actions/setup-go` 的 `stable`，当前为 go1.27.5），用于从源码构建 Go 1.27.5 fork；

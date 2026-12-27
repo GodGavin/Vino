@@ -1,12 +1,18 @@
-# MyOS 原生模块原型 / MyOS Native Module Prototype
+# Vino（工程代号 MyOS）· 原生模块原型 / Vino (codename MyOS) — Native Module Prototype
 
 [中文](#中文) | [English](#english)
+
+> **Vino = Vino is not an OS!**（名称灵感来自 [Wine](https://www.winehq.org/) 项目）——本项目是一个**实验性研究项目**，处于**非常早期**的阶段，可能存在未知 bug，**不能用于生产环境**。`myos` 是临时工程代号，仍保留在代码、`.myx` 镜像格式、工具名（`myosmeta` 等）与历史文档中。
+>
+> **Vino = Vino is not an OS!** (name inspired by the [Wine](https://www.winehq.org/) project) — this is an **experimental research project** at a **very early stage**; it may contain unknown bugs and is **not ready for production use**. `myos` is the temporary engineering codename and remains in code, the `.myx` image format, tool names (`myosmeta`, ...) and historical documents.
 
 ---
 
 ## 中文
 
 ### 项目简介
+
+- **名称与状态**：项目名 **Vino**（**V**ino **i**s **n**ot an **O**S!，灵感来自 [Wine](https://www.winehq.org/) 项目）；`myos` 为临时工程代号。这是一个**实验性研究项目**，处于**非常早期**阶段，可能存在未知 bug，**不可用于生产环境**。
 
 - 一个纯 Go 业务模块**只构建一次**，得到自包含的 `.myx` 镜像；同一份字节在 Linux/amd64 与 Windows/amd64 宿主上加载运行，模块执行原生 amd64 机器码。
 - 宿主拥有唯一的 Go Runtime、调度器、GC、堆、netpoll、标准库与 OS 平台；模块不创建每模块进程/线程/独立 Runtime。
@@ -19,7 +25,7 @@ MyOS 按 Go 版本维护独立分支，便于跟踪 Go 升级并保留旧版本�
 
 | 分支 | Go 版本 | 说明 |
 |---|---|---|
-| `go1.26.0` | Go 1.26.0 | 1.26.0 维护分支：1.26 工具链/宿主/镜像/CI（含 macOS G8 宿主）；分支 CI 全绿 commit `54f21f09`（Linux [51929537322](https://github.com/GodGavin/myos/actions/runs/51929537322)、Windows [51929537304](https://github.com/GodGavin/myos/actions/runs/51929537304)、macOS [51929537294](https://github.com/GodGavin/myos/actions/runs/51929537294)） |
+| `go1.26.0` | Go 1.26.0 | 1.26.0 维护分支：1.26 工具链/宿主/镜像/CI（含 macOS G8 宿主）；分支 CI 全绿 commit `54f21f09`（Linux [51929537322](https://github.com/GodGavin/Vino/actions/runs/51929537322)、Windows [51929537304](https://github.com/GodGavin/Vino/actions/runs/51929537304)、macOS [51929537294](https://github.com/GodGavin/Vino/actions/runs/51929537294)） |
 | `main` | Go 1.27.5（G9） | 跟踪最新已验证 Go 版本；当前三端 CI 全绿（见下方“当前状态与限制”） |
 
 约定：升级 Go 前先从 `main` 切出当前版本分支（例如未来的 `go1.27.5`），再在 `main` 上升级；每个版本分支只构建/验证自己的 Go 版本（fork 源码、宿主、镜像与 CI 下载的 Go 源码版本一一对应），1.26 与 1.27 的镜像/宿主 ABI 互不通用（`go1.26.0/amd64` vs `go1.27.5/amd64`）。旧版本分支保留其 README 与验证记录，不回填新版本内容。
@@ -97,7 +103,7 @@ bash research/verify/run-go-tests.sh -run '^runtime$'   # 只跑指定测试
   CI 验证：main commit `f508d38d` 的 Windows job 落在 **Intel Xeon 6973P-C（AMX 主机，上游 issue 点名的型号）** 上，三端全部一次通过（含 Go 自带测试），不再出现 #81238 崩溃。
 - 注意：Go 自带测试必须以 **module 模式** 运行（`GO111MODULE=on`）；GOPATH 模式会把 GODEBUG 默认值强制成 go1.20，导致 `crypto/rsa`、`crypto/tls` 失败（非 fork 问题）。
 - 已知边界：模块代码把宿主进程中自身打开的 `*os.File` 直接作为 `os/exec` 子进程 stdio 或对 `Fd()` 做裸 `syscall.Write` 时，子进程/裸系统调用看到的是重叠句柄（宿主自身与 Go 自带测试路径不受影响）。
-- 最近一次三端全绿（含 Go 自带测试）：`main` commit `93caba345f36e2165cae43d2b92ad0c4184fb122`：Linux [52081124768](https://github.com/GodGavin/myos/actions/runs/52081124768)、Windows [52081124703](https://github.com/GodGavin/myos/actions/runs/52081124703)、macOS [52081124827](https://github.com/GodGavin/myos/actions/runs/52081124827)；`go1.26.0` commit `a4b9e469b92d11e09e73102a6655242af894cab2`：Linux [52081144187](https://github.com/GodGavin/myos/actions/runs/52081144187)、Windows [52081144178](https://github.com/GodGavin/myos/actions/runs/52081144178)、macOS [52081144172](https://github.com/GodGavin/myos/actions/runs/52081144172)。
+- 最近一次三端全绿（含 Go 自带测试）：`main` commit `93caba345f36e2165cae43d2b92ad0c4184fb122`：Linux [52081124768](https://github.com/GodGavin/Vino/actions/runs/52081124768)、Windows [52081124703](https://github.com/GodGavin/Vino/actions/runs/52081124703)、macOS [52081124827](https://github.com/GodGavin/Vino/actions/runs/52081124827)；`go1.26.0` commit `a4b9e469b92d11e09e73102a6655242af894cab2`：Linux [52081144187](https://github.com/GodGavin/Vino/actions/runs/52081144187)、Windows [52081144178](https://github.com/GodGavin/Vino/actions/runs/52081144178)、macOS [52081144172](https://github.com/GodGavin/Vino/actions/runs/52081144172)。
 
 ### 当前状态与限制
 
@@ -108,7 +114,7 @@ bash research/verify/run-go-tests.sh -run '^runtime$'   # 只跑指定测试
 - 已修复的健壮性问题：`unload gen 2` 误拒（复用堆槽 padding 旧地址，已用精确扫描消除；`module-ctl-demo` 本地连续 40 次通过，CI 对 demo 重复 5 次）；`typed-unload mod84` 死锁（`internal/poll.(*FD).readWriteLock` 在等待写锁期间 fd 被关闭时泄漏读锁/引用，导致 `Close` 永久等待 `csema`；已修复并循环 150 次通过）；`MyOSModuleInUse` 访问已回收 `moduledata` 崩溃（pin + 扫描期间保留 loader 引用 + 拒绝后恢复）。
 - 已知平台边界：Windows 本地 NTFS 普通文件 pending 读不可由 `CancelIoEx` 取消（确定性取消自测在 Linux io_uring 上运行）；macOS 无 io_uring（`MyOSUringStats` 返回 false，文件 I/O 走 darwin 原生系统调用）；macOS 宿主为 darwin/amd64，OS-targeted 的 `windows/amd64`、`linux/amd64` 镜像在 macOS 上按设计被拒绝（`target mismatch`）；G9 已完成（fork 与三端 CI 均为 Go 1.27.5）。
 - 三端 CI 现在包含 Go 自带测试（`go tool dist test`），两分支均执行，详见“Go 自带测试（上游测试套件）”；最近一次三端全绿（含 Go 自带测试）见该节。
-- 此前（仅 `.myx` 语料测试、未含 Go 自带测试）最近一次三端全绿 CI（commit `ecab8aae`，G9 Go 1.27.5 升级 + 缓存陷阱修复；宿主 `-trimpath` 构建）：Linux [51915841230](https://github.com/GodGavin/myos/actions/runs/51915841230)、Windows [51915841100](https://github.com/GodGavin/myos/actions/runs/51915841100)、macOS [51915841101](https://github.com/GodGavin/myos/actions/runs/51915841101)；此前 G8/macOS 全绿为 commit `d7f6a50b`/`e9651755`（Linux [51836112010](https://github.com/GodGavin/myos/actions/runs/51836112010)、Windows [51836112000](https://github.com/GodGavin/myos/actions/runs/51836112000)、macOS [51836111986](https://github.com/GodGavin/myos/actions/runs/51836111986)）。
+- 此前（仅 `.myx` 语料测试、未含 Go 自带测试）最近一次三端全绿 CI（commit `ecab8aae`，G9 Go 1.27.5 升级 + 缓存陷阱修复；宿主 `-trimpath` 构建）：Linux [51915841230](https://github.com/GodGavin/Vino/actions/runs/51915841230)、Windows [51915841100](https://github.com/GodGavin/Vino/actions/runs/51915841100)、macOS [51915841101](https://github.com/GodGavin/Vino/actions/runs/51915841101)；此前 G8/macOS 全绿为 commit `d7f6a50b`/`e9651755`（Linux [51836112010](https://github.com/GodGavin/Vino/actions/runs/51836112010)、Windows [51836112000](https://github.com/GodGavin/Vino/actions/runs/51836112000)、macOS [51836111986](https://github.com/GodGavin/Vino/actions/runs/51836111986)）。
 
 ### 文档
 
@@ -126,6 +132,8 @@ bash research/verify/run-go-tests.sh -run '^runtime$'   # 只跑指定测试
 
 ### What this is
 
+- **Name and status**: the project is **Vino** (**V**ino **i**s **n**ot an **O**S!, name inspired by the [Wine](https://www.winehq.org/) project); `myos` is the temporary engineering codename. This is an **experimental research project** at a **very early stage**; it may contain unknown bugs and is **not for production use**.
+
 - A pure-Go business module is built **once** into a self-contained `.myx` image; the same bytes load and run on Linux/amd64 and Windows/amd64 hosts, and the module executes native amd64 machine code.
 - The host owns the single Go runtime, scheduler, GC, heap, netpoll, standard library and OS platform; there is no per-module process/thread/runtime.
 - Hosts and loaders are built per OS; module imports are `symbol name + ABI + Go type signature` and are bound to the host export table at load time; missing or mismatched entries are rejected.
@@ -137,7 +145,7 @@ MyOS keeps one branch per Go version so upgrades can be tracked while older vers
 
 | Branch | Go version | Notes |
 |---|---|---|
-| `go1.26.0` | Go 1.26.0 | 1.26.0 maintenance line: 1.26 toolchain/hosts/images/CI (including the macOS G8 host); branch CI green at commit `54f21f09` (Linux [51929537322](https://github.com/GodGavin/myos/actions/runs/51929537322), Windows [51929537304](https://github.com/GodGavin/myos/actions/runs/51929537304), macOS [51929537294](https://github.com/GodGavin/myos/actions/runs/51929537294)) |
+| `go1.26.0` | Go 1.26.0 | 1.26.0 maintenance line: 1.26 toolchain/hosts/images/CI (including the macOS G8 host); branch CI green at commit `54f21f09` (Linux [51929537322](https://github.com/GodGavin/Vino/actions/runs/51929537322), Windows [51929537304](https://github.com/GodGavin/Vino/actions/runs/51929537304), macOS [51929537294](https://github.com/GodGavin/Vino/actions/runs/51929537294)) |
 | `main` | Go 1.27.5 (G9) | Tracks the latest verified Go version; all three CI workflows green (see "Current Status and Limits" below) |
 
 Convention: before upgrading Go, cut a branch for the current version from `main` (for example `go1.27.5` in the future), then upgrade on `main`. Each version branch builds and verifies only its own Go version (fork source, hosts, images and the Go source downloaded by CI match that version); 1.26 and 1.27 hosts/images are not ABI-compatible (`go1.26.0/amd64` vs `go1.27.5/amd64`). Old version branches keep their own README and verification records and are not retrofitted with newer-version content.
@@ -215,7 +223,7 @@ bash research/verify/run-go-tests.sh -run '^runtime$'   # run selected tests onl
   CI evidence: the Windows job of `main` commit `f508d38d` landed on an **Intel Xeon 6973P-C (an AMX host named in the upstream issue)** and all three platforms passed on the first attempt (including Go self-tests), with no #81238 crash.
 - Note: Go's own tests must run in **module mode** (`GO111MODULE=on`); GOPATH mode forces GODEBUG defaults to go1.20 and breaks `crypto/rsa` and `crypto/tls` (not a fork problem).
 - Known boundary: when module code in the host process passes an `*os.File` it opened to `os/exec` child stdio or calls raw `syscall.Write` on `Fd()`, the child/raw syscall sees an overlapped handle (host paths and Go's own tests are unaffected).
-- Latest all-green CI (including Go self-tests): `main` commit `93caba345f36e2165cae43d2b92ad0c4184fb122`: Linux [52081124768](https://github.com/GodGavin/myos/actions/runs/52081124768), Windows [52081124703](https://github.com/GodGavin/myos/actions/runs/52081124703), macOS [52081124827](https://github.com/GodGavin/myos/actions/runs/52081124827); `go1.26.0` commit `a4b9e469b92d11e09e73102a6655242af894cab2`: Linux [52081144187](https://github.com/GodGavin/myos/actions/runs/52081144187), Windows [52081144178](https://github.com/GodGavin/myos/actions/runs/52081144178), macOS [52081144172](https://github.com/GodGavin/myos/actions/runs/52081144172).
+- Latest all-green CI (including Go self-tests): `main` commit `93caba345f36e2165cae43d2b92ad0c4184fb122`: Linux [52081124768](https://github.com/GodGavin/Vino/actions/runs/52081124768), Windows [52081124703](https://github.com/GodGavin/Vino/actions/runs/52081124703), macOS [52081124827](https://github.com/GodGavin/Vino/actions/runs/52081124827); `go1.26.0` commit `a4b9e469b92d11e09e73102a6655242af894cab2`: Linux [52081144187](https://github.com/GodGavin/Vino/actions/runs/52081144187), Windows [52081144178](https://github.com/GodGavin/Vino/actions/runs/52081144178), macOS [52081144172](https://github.com/GodGavin/Vino/actions/runs/52081144172).
 
 ### Current Status and Limits
 
@@ -226,7 +234,7 @@ bash research/verify/run-go-tests.sh -run '^runtime$'   # run selected tests onl
 - Fixed robustness issues: the occasional false refusal of `unload gen 2` (stale heap padding; now precise pointer-slot scan; `module-ctl-demo` passed 40/40 locally and CI repeats the demo 5 times); the `typed-unload mod84` deadlock (`internal/poll.(*FD).readWriteLock` leaked the read lock/ref when the fd was closed while waiting for the write lock, so `Close` waited forever on `csema`; fixed and passed 150/150 runs); the `MyOSModuleInUse` crash on a collected `moduledata` (pin + loader reference kept during the scan + restore after refusal).
 - Known platform boundaries: Windows local NTFS ordinary-file pending reads cannot be cancelled via `CancelIoEx` (the deterministic cancel self-test runs on Linux io_uring); macOS has no io_uring (`MyOSUringStats` returns false; file I/O uses native darwin syscalls); the macOS host is darwin/amd64 and rejects OS-targeted `windows/amd64` / `linux/amd64` images by design (`target mismatch`); G9 is complete (fork and all three CI workflows use Go 1.27.5).
 - All three CI workflows now also run Go's own tests (`go tool dist test`) on both branches; see "Go self-tests (upstream test suite)". Latest all-green CI including Go self-tests is listed there.
-- Earlier all-green CI before Go self-tests (commit `ecab8aae`, G9 Go 1.27.5 upgrade + cache-collision fix; hosts built with `-trimpath`): Linux [51915841230](https://github.com/GodGavin/myos/actions/runs/51915841230), Windows [51915841100](https://github.com/GodGavin/myos/actions/runs/51915841100), macOS [51915841101](https://github.com/GodGavin/myos/actions/runs/51915841101); the earlier G8/macOS green runs were commit `d7f6a50b`/`e9651755` (Linux [51836112010](https://github.com/GodGavin/myos/actions/runs/51836112010), Windows [51836112000](https://github.com/GodGavin/myos/actions/runs/51836112000), macOS [51836111986](https://github.com/GodGavin/myos/actions/runs/51836111986)).
+- Earlier all-green CI before Go self-tests (commit `ecab8aae`, G9 Go 1.27.5 upgrade + cache-collision fix; hosts built with `-trimpath`): Linux [51915841230](https://github.com/GodGavin/Vino/actions/runs/51915841230), Windows [51915841100](https://github.com/GodGavin/Vino/actions/runs/51915841100), macOS [51915841101](https://github.com/GodGavin/Vino/actions/runs/51915841101); the earlier G8/macOS green runs were commit `d7f6a50b`/`e9651755` (Linux [51836112010](https://github.com/GodGavin/Vino/actions/runs/51836112010), Windows [51836112000](https://github.com/GodGavin/Vino/actions/runs/51836112000), macOS [51836111986](https://github.com/GodGavin/Vino/actions/runs/51836111986)).
 
 ### Documents
 
