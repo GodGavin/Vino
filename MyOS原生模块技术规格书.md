@@ -693,6 +693,10 @@ UnloadModule(handle) -> status
 
 
 181. **TUI 体验完善（go1.26.0 分支）**：与 main 同步的软换行、拖拽缩放、双击放大、焦点药丸、完整 `help`（`help.go`）、`MouseDrag` 终端事件、`unload` 重试/诊断、`setStdioCaptureHost`；`cmd/myoscore` 16 项测试通过；恢复 1.26 专属核心文件（无 `itablinks.go`）；Linux/Darwin 交叉编译通过；6 张预览图。
+> 注：macOS 卸载误拒的根因修复见 182。
+
+
+182. **macOS 卸载误拒修复（go1.26.0 分支）**：同步 `myosHeapHasRef` 跳过 noscan 数据对象、`unload` 重试收窄（非 held ≤4 次）、`MYOS_UNLOAD_DEBUG` 诊断；本地 5/5 次 `module-ctl-demo` 通过；重建并提交本分支三端宿主与 manifest。
 
 
 ### 7.2 尚未验证/下一步门禁

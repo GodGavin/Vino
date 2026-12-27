@@ -2744,10 +2744,17 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 
 ### 1.171 TUI 体验完善（软换行/拖拽缩放/双击放大/焦点药丸/完整 help）与 1.26 分支同步
 
+> 注：macOS `unload gen 2` 偶发被拒的根因（noscan 数据缓冲字节字与低地址映射重合）及修复见 1.172。
+
 - **与 main 同步**：`theme.go` 软换行与显示宽度工具、`ui.go` 拖拽/双击放大/焦点药丸/console 提示/`submit` 回尾、`term.go` `MouseDrag`、`term_unix.go`/`term_windows.go` 拖拽事件、新 `help.go`（完整指南 + 命令页 + 专题页）、`unload` 瞬态拒绝重试与脚本 `MYOS_UNLOAD_DEBUG` 诊断、`vt.go` `setStdioCaptureHost`；`console_test.go` 扩到 14 项全屏 + 2 项行模式并修复 `history Up/Down` 竞态（Linux/macOS 同因失败已消除）。
 - **1.26 分支注意**：`cmd/myoscore` 的 `moduledata.go`/`itablinks.go`/`layout.go`/`reloc.go` 等核心文件有 1.26/1.27 版本差异（`itablinks.go` 仅 1.27 有）；已恢复 1.26 分支专属版本，仅同步版本无关文件（console/ui/vt/theme/term*/help/console_test/harness）。
 - **验证**：1.26 工作树 `cmd/myoscore` 16 项测试通过；Linux/Darwin 交叉编译宿主与测试通过；真实 Windows 控制台 E2E 与 main 相同验证方式通过（i18n... 同一脚本）。
 - **CI**：见 README“最近一次三端全绿（含 Go 自带测试）”。
+
+### 1.172 macOS `unload gen 2` 偶发被拒根因修复（go1.26.0 分支）
+
+- 与 main 同步的根因与修复（见 main 报告 1.174）：macOS 低地址映射与 noscan 数据缓冲（字符串/`[]byte`）中的字节字重合导致 `myosHeapHasRef` 保守扫描误报；`myosHeapHasRef` 现跳过 noscan 堆对象，真实引用路径（goroutine PC、全局区、指针槽位、`hold` 的 `[]unsafe.Pointer`）保持；`unload` 重试收窄为非 held 瞬态拒绝（≤4 次）。
+- 验证：本地 1.26 工作树 `cmd/myoscore` 16 项测试通过；Windows 5/5 次 `module-ctl-demo`（含 hold 拒绝 + `unload gen 2: ok`）通过；重新构建并提交本分支三端宿主与 manifest（go1.26.0）。
 
 ## 2. 跨 OS 与宿主机制验证
 

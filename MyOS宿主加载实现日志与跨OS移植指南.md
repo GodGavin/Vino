@@ -2095,9 +2095,16 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 
 ### 2.115 TUI 体验完善与 1.26 核心文件恢复（go1.26.0 分支）
 
+> 注：随后修复了 macOS `unload gen 2` 偶发被拒（堆扫描跳过 noscan 数据对象），见 2.116。
+
 1. 同步 main 的 TUI 改进：软换行、拖拽分隔线、双击放大/`Esc`、焦点药丸、未聚焦 console 提示、`submit` 回尾、`help` 完整指南（`help.go`）、`MouseDrag` 终端事件、`unload` 重试与 `MYOS_UNLOAD_DEBUG` 诊断、`setStdioCaptureHost`、14+2 单测与竞态修复。
 2. 恢复 1.26 专属 `myoscore` 核心文件（`bench.go/generation.go/image.go/imageparse.go/initorder.go/layout.go/manifest.go/moduledata.go/reloc.go/typecanon.go/types.go`），移除误入的 1.27 文件 `itablinks.go`/`generation_test.go`；交叉编译 Linux/Darwin 宿主与测试通过。
 3. 文档同 main（指南 4.1、README、报告 1.171/本日志 2.115/规格书 181、6 张预览图）。
+
+### 2.116 macOS 卸载误拒修复（go1.26.0 分支）
+
+1. 同步 main 的 `myosHeapHasRef` noscan 跳过修复与 `unload` 重试收窄（`console.go`）；本地 5/5 次 `module-ctl-demo` 通过；`cmd/myoscore` 16 项测试通过。
+2. 以最新源码重建本分支三端宿主与 manifest（`research/verify/bin/`，go1.26.0）并提交；文档同步报告 1.172/本日志 2.116/规格书 182。
 
 ## 3. 关键设计判断（给未来 OS 移植）
 
