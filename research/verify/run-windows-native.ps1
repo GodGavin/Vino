@@ -406,6 +406,9 @@ foreach ($pat in @('live-demo-ok ticks=8', 'hot-update: gen 3 -> route api: new=
 if ($liveRc -ne 0) { Write-Host "FAIL live-demo rc=$liveRc"; exit 1 }
 Write-Host 'live-demo-ok'
 
+foreach ($v in @('MYOS_TEST','MYOS_BENCH','MYOS_IMAGES','MYOS_IMAGE','MYOS_DYNAMIC_LOAD','MYOS_UNLOAD_TYPED_TEST','MYOS_UNLOAD_REFUSE_TEST','MYOS_ROUTE_TEST','MYOS_UNLOAD_TEST','MYOS_BAD_SIG','MYOS_WINDOWS_CANCEL_TEST','MYOS_URING_CANCEL_TEST','MYOS_URING_READ_CANCEL_TEST','MYOS_URING_FILE_CANCEL_TEST')) {
+  Remove-Item "Env:$v" -ErrorAction SilentlyContinue
+}
 Write-Host "=== module-output-and-faults (ctl)"
 $ofOut = & $loader ctl (Join-Path $root 'research/verify/module-ctl-output-demo.txt') 2>&1
 $ofRc = $LASTEXITCODE
