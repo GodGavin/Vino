@@ -61,6 +61,7 @@ done
 for f in \
   runtime/myos_register.go \
   runtime/runtime2.go \
+  runtime/sizeof_test.go \
   runtime/debug/stack.go \
   runtime/debug/stack_windows.go \
   runtime/debug/stack_other.go \

@@ -25,6 +25,14 @@
 # upstream flake (golang/go#79548, golang/go#69002: "http: CloseIdleConnections
 # called"); when that package is the only failure, the script retries just
 # `go test -count=1 -short -tags=nethttpomithttp2 net/http` up to 3 more times.
+# `crypto/rand` (and `crypto/mldsa` on Go 1.27+) `TestAllocations` measure allocations with
+# `testing.AllocsPerRun`, while `crypto/internal/fips140/drbg` keeps its state
+# in a `sync.Pool`: a GC cycle inside the measured window drains the pool and
+# adds 1-2 allocations (observed once each on a loaded Linux runner). When
+# those `TestAllocations` failures are the ONLY failures, the script retries
+# just `GOGC=off go test -count=1 -short -run '^TestAllocations$' crypto/rand
+# crypto/mldsa` up to 3 more times (the tests measure allocation counts, not
+# GC behaviour).
 # Any other failure fails the job as usual.
 #
 # Environment:
@@ -143,6 +151,31 @@ if [ "$rc" -ne 0 ]; then
     done
     if [ "$ok" -eq 1 ]; then
       echo "go-self-tests-flake-retried-ok (net/http TestOptions passed on retry; all other tests passed in the main run)"
+      rc=0
+    fi
+  fi
+  # Narrow retry for the GC-sensitive allocation-count tests (see header).
+  if [ "$rc" -ne 0 ] && [ "$failpkgs" -ge 1 ] && [ "$failpkgs" -le 2 ] \
+     && [ "$(grep -E '^FAIL[[:space:]]' "$log" | grep -vcE 'crypto/(rand|mldsa)' || true)" -eq 0 ] \
+     && grep -qE '^--- FAIL: TestAllocations' "$log" \
+     && [ "$(grep -cE '^--- FAIL: ' "$log" || true)" -eq "$(grep -cE '^--- FAIL: TestAllocations' "$log" || true)" ]; then
+    echo "=== retrying flaky crypto TestAllocations (GC drained the drbg sync.Pool), the only failures ==="
+    # crypto/mldsa only exists in Go 1.27+; Go 1.26 has crypto/rand only.
+    crypto_pkgs="crypto/rand"
+    if [ -d crypto/mldsa ]; then
+      crypto_pkgs="$crypto_pkgs crypto/mldsa"
+    fi
+    ok=0
+    for attempt in 1 2 3; do
+      echo "--- crypto TestAllocations retry $attempt/3 (GOGC=off; $crypto_pkgs)"
+      # shellcheck disable=SC2086
+      if GOGC=off "$GOBIN" test -count=1 -short -run '^TestAllocations$' $crypto_pkgs; then
+        ok=1
+        break
+      fi
+    done
+    if [ "$ok" -eq 1 ]; then
+      echo "go-self-tests-flake-retried-ok (crypto TestAllocations passed on retry; all other tests passed in the main run)"
       rc=0
     fi
   fi
