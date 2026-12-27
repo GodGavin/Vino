@@ -2073,6 +2073,7 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 1. **与 main 同步的改动**：`cmd/myoscore/serve.go`、`cmd/myoscore/output.go`、`ctl.go`、`harness.go`、`os.MyOSExitHook`（`os/myos_alias.go` + `os/proc.go`）、三端 loader 的 `serve`/`serve-selftest` 模式、默认模式驻留与 `hostExit`；删除 Linux 默认路径 `reboot(POWER_OFF)`；`apply-fork.sh` 增加 `os/proc.go`。
 2. **新模块与脚本**：`mod95`/`mod96`/`mod97`、`module-ctl-output-demo.txt`；三端脚本新增四项检查（`module-output-and-faults-ok`、`host-stays-alive-ok`、`http-serve-selftest-ok`、`http-serve-ok`）；`portable-image-hashes.txt` 65 条；`rebuild-portable-images.py` 支持新模块。
 3. **入口差异说明**：本分支的 `myosmeta/main.go`、`myosmetalinux/main.go`、`myosmetadarwin/main.go` 保持 1.26 版本（无 1.27 的 `typedesclen`/record 11、`jsonv2` 清理），只在其中加入相同的 `serve`/`serve-selftest`/管理会话/退出钩子/测试模式判断代码。
+4. **CI 结果**：go1.26.0 `a4b9e469b92d11e09e73102a6655242af894cab2` 三端全绿（Linux [52081144187](https://github.com/GodGavin/myos/actions/runs/52081144187)、Windows [52081144178](https://github.com/GodGavin/myos/actions/runs/52081144178)、macOS [52081144172](https://github.com/GodGavin/myos/actions/runs/52081144172)），6 个 job 均含新检查标记与 `go-self-tests-ok`；main `93caba345f36e2165cae43d2b92ad0c4184fb122` 三端全绿（Linux [52081124768](https://github.com/GodGavin/myos/actions/runs/52081124768)、Windows [52081124703](https://github.com/GodGavin/myos/actions/runs/52081124703)、macOS [52081124827](https://github.com/GodGavin/myos/actions/runs/52081124827)）。
 
 ## 3. 关键设计判断（给未来 OS 移植）
 
