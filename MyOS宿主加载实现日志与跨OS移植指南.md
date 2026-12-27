@@ -2019,7 +2019,7 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
    - 拒绝卸载时恢复 `lm.md`/`entryAddr`/`base`/`mapSize`/`mapHandle`，并从镜像文件重建 `syms`/`offsets`（`rebuildSymTables`），使被拒模块**完全可用且可重试卸载**（`run 1`、再次 `unload 1` 均可）；成功卸载后才从 `loadedModules` 移除并 `unmap`（Windows 旧代码在清空 `lm.base` 后判断 `lm.base != 0`，实际从未 `UnmapViewOfFile`，本次一并修复）。
 2. **误拒根因（保守堆扫描读到复用槽位的陈旧填充字节）**：`unload gen 2` 偶发被拒，调试显示命中的是 48 字节 noscan 字符串对象（符号名 `gclocals·...`，34/40 字节）末尾 padding 字中的旧模块地址（来自此前占用同一 size-class 槽位的 `[]uintptr`/`symAddr`/`imgReloc` 填充）。修复：
    - 指针对象按 GC 指针位图（`mspan.typePointersOfUnchecked` + `nextFast`/`next`）**只扫描真实指针槽**，不读 padding；
-   - noscan 对象仍保守扫描（覆盖 `[]uintptr` 等隐藏引用），但跳过最后一个机器字（`elemsize > ptrSize` 时），避免把槽位尾部 padding 当引用；单字槽（`elemsize == 8`）仍扫描；
+   - noscan 对象仍保守扫描（覆盖 `[]uintptr` 等隐藏引用），但跳过最后一个机器字（`elemsize > ptrSize` 时），避免把槽位尾部 padding 当引用；单字槽（`elemsize == 8`）仍扫描；（**2.123 更正**：noscan 堆对象是纯数据，现整体跳过扫描——macOS 低地址映射会与文本/字节缓冲中的字偶然重合产生误报，见 2.123；`hold` 用 `[]unsafe.Pointer` 指针槽，不受影响）
    - `hold`/`unloadTestSlice` 改为 `[]unsafe.Pointer`（指针槽），由精确扫描稳定命中；`hold` 仍演示“宿主侧隐藏引用导致卸载被拒”。
    - 另在 `loadModule` 末尾把 `symAddr`/`moduleItabLinks`/`state` 中的地址清零，减少陈旧地址进入复用槽位的机会。
 3. **OS-targeted 镜像去本地路径**：`rebuild-portable-images.py` 的 targeted 名称由 `mod14-win-meta` 改为 `mod14-win` 等（此前误写出 `*-meta-meta.myx`，实际测试用的旧 `mod14-win-meta.myx` 仍带 `C:/Users/...` GOROOT 路径）；重建后 `mod14-win-meta`/`mod82-win-target-meta`/`mod82-linux-target-meta` 均 0 处用户名/本地路径。
@@ -2105,6 +2105,8 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 
 1. 同步 main 的 `myosHeapHasRef` noscan 跳过修复与 `unload` 重试收窄（`console.go`）；本地 5/5 次 `module-ctl-demo` 通过；`cmd/myoscore` 16 项测试通过。
 2. 以最新源码重建本分支三端宿主与 manifest（`research/verify/bin/`，go1.26.0）并提交；文档同步报告 1.172/本日志 2.116/规格书 182。
+
+- **CI**：`main` commit `a5298c8326f3e68290771e5c6ff53010f80453b4`：Linux [52137203137](https://github.com/GodGavin/Vino/actions/runs/52137203137)、Windows [52137203076](https://github.com/GodGavin/Vino/actions/runs/52137203076)、macOS [52137203172](https://github.com/GodGavin/Vino/actions/runs/52137203172)；`go1.26.0` commit `5c9860657528cf8bc38eb1e1bd730386465c7375`：Linux [52137422874](https://github.com/GodGavin/Vino/actions/runs/52137422874)、Windows [52137422865](https://github.com/GodGavin/Vino/actions/runs/52137422865)、macOS [52137422858](https://github.com/GodGavin/Vino/actions/runs/52137422858) 全绿（含 Go 自带测试；`module-ctl-demo` 5 次重复在 macOS 通过）。
 
 ## 3. 关键设计判断（给未来 OS 移植）
 
