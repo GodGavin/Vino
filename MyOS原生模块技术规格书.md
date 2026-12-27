@@ -690,6 +690,9 @@ UnloadModule(handle) -> status
 
 179. **上游 Go 问题 #81238 回移（Windows 异常栈保留区）**：AMX 主机（Xeon 8573C/6973P-C，GitHub `windows-latest` 池）上 Windows 异常派发的 `CONTEXT`（AMX ~11.3KB）超过 `stackSystem` 4KB 保留区，越过 `stack.lo` 写坏相邻栈/堆；上游 Go 1.26/1.27 均受影响，CL 828724 尚未合入 release。两分支回移 CL 828724 PS4：`osinit` 用 `InitializeContext(CONTEXT_ALL|CONTEXT_XSTATE)` 实测 `CONTEXT` 大小 + 2KB（Server 2016 及更早 2688B）设置 `stackSystem`，`stackSystem`/`stackGuard`/`fixedStack` 改变量、`stackGuardStatic` 供汇编，`shrinkstack` 保留 `stackNosplit+stackSystem`；`apply-fork.sh` 复制 25 个文件；新增 `TestExceptionStackReserve` 等 3 个 runtime 测试。CI main commit `f508d38da1cbf0b2f865d59258770987d1f2c901`：Linux [52038150957](https://github.com/GodGavin/myos/actions/runs/52038150957)、Windows [52038150879](https://github.com/GodGavin/myos/actions/runs/52038150879)（Intel Xeon 6973P-C，AMX 主机）、macOS [52038150946](https://github.com/GodGavin/myos/actions/runs/52038150946) 全绿（一次通过）。
 
+180. **常驻 HTTP 服务 demo、模块输出捕获与宿主生命周期**：`cmd/myoscore/serve.go` 提供 `loader serve [addr] [image...]` 常驻服务（默认 `127.0.0.1:8088`，`GET /api/status|run`、`POST /admin/{load,update,activate,rollback,retire,unload,route/set,route/rollback,quit}`，JSON 响应，空宿主也保持运行，`/admin/quit` 让宿主自己退出；`serve-selftest` 自测输出 `module-http-serve-ok`）。`cmd/myoscore/output.go` 的 `InvokeModule` 捕获模块 stdout/stderr/log，ctl 打印 `[gen N output] ...` 并新增 `output` 命令，HTTP `/api/run` 在 `output` 字段返回。宿主生命周期：默认模式在模块跑完后进入管理会话（`RunCtlWithImage`，`quit`/EOF 结束），测试模式照旧跑完即退；模块 `os.Exit` 由 `os.MyOSExitHook` 拦截（`module requested exit (code N): ignored, host keeps running`），模块 panic 被隔离（`module panic: ...`），只有宿主自己决定才退出。新模块 `mod95`（输出）/`mod96`（`os.Exit`）/`mod97`（panic）与 `module-ctl-output-demo.txt`；三端 CI 增加 `module-output-and-faults-ok`、`host-stays-alive-ok`、`http-serve-selftest-ok`、`http-serve-ok` 检查；`portable-image-hashes.txt` 65 条。
+
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。

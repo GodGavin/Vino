@@ -3,7 +3,7 @@ $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $loader = Join-Path $root 'research\verify\bin\myosmeta.exe'
 $images = @(
   'mod8', 'mod30', 'mod31', 'mod32', 'mod14', 'mod33', 'mod35', 'mod36', 'mod37', 'mod38',
-  'mod39', 'mod40', 'mod41', 'mod42', 'mod44', 'mod45', 'mod46', 'mod47', 'mod51', 'mod52', 'mod53', 'mod54', 'mod55', 'mod56', 'mod57', 'mod58', 'mod59', 'mod60', 'mod61', 'mod62', 'mod63', 'mod64', 'mod65', 'mod66', 'mod67', 'mod68', 'mod69', 'mod70', 'mod71', 'mod72', 'mod73', 'mod74', 'mod75', 'mod76', 'mod77', 'mod78', 'mod80', 'mod81', 'mod84', 'mod86', 'mod87', 'mod88', 'mod89', 'mod90', 'mod91', 'mod92', 'mod93', 'mod94'
+  'mod39', 'mod40', 'mod41', 'mod42', 'mod44', 'mod45', 'mod46', 'mod47', 'mod51', 'mod52', 'mod53', 'mod54', 'mod55', 'mod56', 'mod57', 'mod58', 'mod59', 'mod60', 'mod61', 'mod62', 'mod63', 'mod64', 'mod65', 'mod66', 'mod67', 'mod68', 'mod69', 'mod70', 'mod71', 'mod72', 'mod73', 'mod74', 'mod75', 'mod76', 'mod77', 'mod78', 'mod80', 'mod81', 'mod84', 'mod86', 'mod87', 'mod88', 'mod89', 'mod90', 'mod91', 'mod92', 'mod93', 'mod94', 'mod95', 'mod96'
 )
 $failed = @()
 foreach ($m in $images) {
@@ -157,6 +157,14 @@ foreach ($m in $images) {
   }
   elseif ($m -eq 'mod94' -and $text -notmatch 'module-rand-base64-ok') {
     Write-Host "FAIL mod94: crypto/rand/base64 failed"
+    $failed += $m
+  }
+  elseif ($m -eq 'mod95' -and $text -notmatch 'module-output-ok') {
+    Write-Host "FAIL mod95: module output failed"
+    $failed += $m
+  }
+  elseif ($m -eq 'mod96' -and $text -notmatch 'module-exit-intercepted-ok') {
+    Write-Host "FAIL mod96: module os.Exit was not intercepted"
     $failed += $m
   }
 }
@@ -397,5 +405,142 @@ foreach ($pat in @('live-demo-ok ticks=8', 'hot-update: gen 3 -> route api: new=
 }
 if ($liveRc -ne 0) { Write-Host "FAIL live-demo rc=$liveRc"; exit 1 }
 Write-Host 'live-demo-ok'
+
+Write-Host "=== module-output-and-faults (ctl)"
+$ofOut = & $loader ctl (Join-Path $root 'research/verify/module-ctl-output-demo.txt') 2>&1
+$ofRc = $LASTEXITCODE
+$ofText = ($ofOut | Out-String)
+Write-Host ($ofText.Trim())
+foreach ($pat in @(
+  '[gen 1 output] module-output-line stdout',
+  '[gen 1 output] module-output-line stderr',
+  'module-output-line log',
+  'run gen 1: myos/mod95.Run() = 42',
+  '[gen 2 output] before-exit-line',
+  'error: module requested exit (code 7): ignored, host keeps running',
+  '[gen 3 output] before-panic-line',
+  'error: module panic: mod97 boom'
+)) {
+  if ($ofText -notmatch [regex]::Escape($pat)) { Write-Host "FAIL module-output-and-faults missing: $pat"; exit 1 }
+}
+foreach ($bad in @('after-exit-line', 'after-panic-line')) {
+  if ($ofText -match $bad) { Write-Host "FAIL module-output-and-faults: module continued after $bad"; exit 1 }
+}
+if ($ofRc -ne 0) { Write-Host "FAIL module-output-and-faults rc=$ofRc"; exit 1 }
+Write-Host 'module-output-and-faults-ok'
+
+Write-Host "=== host-stays-alive (default mode, piped commands)"
+$saImage = Join-Path $root 'research\proto\build\mod79a-meta.myx'
+$saOut = ('list', 'run', 'run', 'quit') | & $loader $saImage 2>&1
+$saRc = $LASTEXITCODE
+$saText = ($saOut | Out-String)
+Write-Host ($saText.Trim())
+foreach ($pat in @('meta-image-ok', 'host stays alive with gen 1 (myos/mod79.Run) loaded', 'run gen 1: myos/mod79.Run() = 1')) {
+  if ($saText -notmatch [regex]::Escape($pat)) { Write-Host "FAIL host-stays-alive missing: $pat"; exit 1 }
+}
+if (([regex]::Matches($saText, 'run gen 1: myos/mod79\.Run\(\) = 1')).Count -ne 2) {
+  Write-Host 'FAIL host-stays-alive: expected two run results (module runs again after finishing)'
+  exit 1
+}
+if ($saRc -ne 0) { Write-Host "FAIL host-stays-alive rc=$saRc"; exit 1 }
+$saExImage = Join-Path $root 'research\proto\build\mod96-meta.myx'
+$saExOut = ('list', 'quit') | & $loader $saExImage 2>&1
+$saExRc = $LASTEXITCODE
+$saExText = ($saExOut | Out-String)
+Write-Host ($saExText.Trim())
+foreach ($pat in @('module-exit-intercepted-ok', 'meta-image-ok', 'host stays alive with gen 1 (myos/mod96.Run) loaded')) {
+  if ($saExText -notmatch [regex]::Escape($pat)) { Write-Host "FAIL host-stays-alive-after-exit missing: $pat"; exit 1 }
+}
+if ($saExRc -ne 0) { Write-Host "FAIL host-stays-alive-after-exit rc=$saExRc"; exit 1 }
+Write-Host 'host-stays-alive-ok'
+
+Write-Host "=== http-serve-selftest"
+Push-Location $root
+try {
+  $hsOut = & $loader serve-selftest 2>&1
+  $hsRc = $LASTEXITCODE
+  $hsText = ($hsOut | Out-String)
+  Write-Host ($hsText.Trim())
+} finally {
+  Pop-Location
+}
+foreach ($pat in @(
+  'myos http serve listening on http://127.0.0.1:',
+  'selftest: host alive with zero modules',
+  '[gen 3 output] module-output-line stdout',
+  '[http] GET /api/run -> 500',
+  'selftest: module os.Exit(7) is ignored; host stays alive',
+  'http serve stopped: host exited by itself (quit)',
+  'module-http-serve-ok'
+)) {
+  if ($hsText -notmatch [regex]::Escape($pat)) { Write-Host "FAIL http-serve-selftest missing: $pat"; exit 1 }
+}
+if ($hsText -match 'after-exit-line' -or $hsText -match 'after-panic-line') {
+  Write-Host 'FAIL http-serve-selftest: module continued after os.Exit/panic'
+  exit 1
+}
+if ($hsRc -ne 0) { Write-Host "FAIL http-serve-selftest rc=$hsRc"; exit 1 }
+Write-Host 'http-serve-selftest-ok'
+
+Write-Host "=== http-serve (real process)"
+$servePort = Get-Random -Minimum 18000 -Maximum 28000
+$serveLog = Join-Path $root 'research\verify\tmp\http-serve.log'
+New-Item -ItemType Directory -Force -Path (Split-Path $serveLog) | Out-Null
+$psi = New-Object System.Diagnostics.ProcessStartInfo
+$psi.FileName = $loader
+$psi.Arguments = 'serve'
+$psi.WorkingDirectory = $root
+$psi.UseShellExecute = $false
+$psi.RedirectStandardOutput = $true
+$psi.RedirectStandardError = $true
+$psi.Environment['MYOS_SERVE_ADDR'] = "127.0.0.1:$servePort"
+$proc = [System.Diagnostics.Process]::Start($psi)
+$base = "http://127.0.0.1:$servePort"
+$ready = $false
+$st = $null
+foreach ($i in 1..100) {
+  try {
+    $st = Invoke-RestMethod -Uri "$base/api/status" -TimeoutSec 2
+    $ready = $true
+    break
+  } catch {
+    if ($proc.HasExited) { break }
+    Start-Sleep -Milliseconds 250
+  }
+}
+if (-not $ready) {
+  Write-Host 'FAIL http-serve: server did not start'
+  if (-not $proc.HasExited) { $proc.Kill() }
+  exit 1
+}
+if ($st.current -ne 0) { Write-Host "FAIL http-serve: expected current=0 with zero modules, got $($st.current)"; $proc.Kill(); exit 1 }
+$run0 = Invoke-RestMethod -Uri "$base/api/run" -SkipHttpErrorCheck
+Write-Host ("serve run(empty): " + ($run0 | ConvertTo-Json -Compress))
+$upd = Invoke-RestMethod -Method Post -Uri "$base/admin/update?path=research%2Fproto%2Fbuild%2Fmod79a-meta.myx"
+Write-Host ("serve update: " + ($upd | ConvertTo-Json -Compress))
+$run1 = Invoke-RestMethod -Uri "$base/api/run"
+Write-Host ("serve run(gen1): " + ($run1 | ConvertTo-Json -Compress))
+$ld = Invoke-RestMethod -Method Post -Uri "$base/admin/load?path=research%2Fproto%2Fbuild%2Fmod95-meta.myx"
+Write-Host ("serve load mod95: " + ($ld | ConvertTo-Json -Compress))
+$act = Invoke-RestMethod -Method Post -Uri "$base/admin/activate?gen=2"
+Write-Host ("serve activate 2: " + ($act | ConvertTo-Json -Compress))
+$run2 = Invoke-RestMethod -Uri "$base/api/run"
+Write-Host ("serve run(gen2): " + ($run2 | ConvertTo-Json -Compress))
+$quit = Invoke-RestMethod -Method Post -Uri "$base/admin/quit"
+Write-Host ("serve quit: " + ($quit | ConvertTo-Json -Compress))
+$exited = $proc.WaitForExit(15000)
+if (-not $exited) {
+  Write-Host 'FAIL http-serve: host did not exit after /admin/quit'
+  $proc.Kill()
+  exit 1
+}
+$serveOut = $proc.StandardOutput.ReadToEnd() + $proc.StandardError.ReadToEnd()
+if ($proc.ExitCode -ne 0) { Write-Host "FAIL http-serve: exit code $($proc.ExitCode)"; Write-Host $serveOut; exit 1 }
+if ($run1.result -ne 1) { Write-Host "FAIL http-serve: gen1 result $($run1.result)"; exit 1 }
+if ($run2.result -ne 42) { Write-Host "FAIL http-serve: gen2 result $($run2.result)"; exit 1 }
+if ($run2.output -notmatch 'module-output-line stdout') { Write-Host 'FAIL http-serve: module output missing from /api/run'; exit 1 }
+if ($serveOut -notmatch 'http serve stopped: host exited by itself \(quit\)') { Write-Host 'FAIL http-serve log: host did not exit by itself'; Write-Host $serveOut; exit 1 }
+if ($run0.error -notmatch 'no module loaded') { Write-Host "FAIL http-serve: empty run error $($run0.error)"; exit 1 }
+Write-Host 'http-serve-ok'
 Write-Host 'all windows-native tests passed'
 

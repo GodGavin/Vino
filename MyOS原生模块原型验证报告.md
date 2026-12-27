@@ -2735,6 +2735,19 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 - **本地验证（1.27.5 补丁工具链，Windows/amd64，Xeon Gold 6240R，AVX-512 非 AMX）**：三个新 runtime 测试通过；`go test -short runtime` 除 `TestAtomicAlignment`（GOROOT 位于 `research/verify` 模块内导致 `importer.Default()` 解析失败；CI 的 GOROOT 在仓库外，不受影响）外全部通过；`go/build` 依赖/导入测试、`internal/copyright`、`os` 的 `TestOpenFileFlags`/`TestNonpollableDeadline`/`TestReaddirOfFile`、`runtime/debug.TestSetCrashOutput` 通过；用补丁工具链重建 Windows 宿主 `myosmeta`，`mod8/75/78/80/84/88/90` 与 `typed-unload mod8/53/60/84/90` 全部通过。
 - **CI 结果**：main commit `f508d38da1cbf0b2f865d59258770987d1f2c901`：Linux [52038150957](https://github.com/GodGavin/myos/actions/runs/52038150957)、Windows [52038150879](https://github.com/GodGavin/myos/actions/runs/52038150879)、macOS [52038150946](https://github.com/GodGavin/myos/actions/runs/52038150946) 全绿（含 Go 自带测试），**均一次通过**；其中 Windows job 的 `# CPU` 为 **Intel Xeon 6973P-C**（AMX 主机，上游 issue 点名的受影响型号），证明回移在受影响硬件上有效；`go1.26.0` 分支 Windows job 落在 AMD EPYC 7763，同样一次通过。
 
+### 1.170 常驻 HTTP 服务 demo、模块输出捕获与宿主生命周期修正
+
+- **需求**：(a) 模块管理增加一个持续运行的 demo，但不是 `live` 那种自动 tick，而是像 HTTP 服务那样常驻、随时可加载/运行/热更新模块；(b) 交互式运行时模块自身输出不完善——要能看到并归属到代；(c) 宿主不应跟随最后一个模块退出，只有宿主自己决定才退出。
+- **实现**：
+  - `cmd/myoscore/serve.go`：HTTP 服务模式。`RunHTTPServe`/`serveOnListener` 在 `net/http` 上暴露 `GET /`、`GET /api/status`、`GET /api/run[?gen=N|?route=name]`、`POST /admin/{load,update,activate,rollback,retire,unload,quit}`、`POST /admin/route/{set,rollback}`；全部 JSON，失败也是 JSON 且 `host_alive:true`；`/admin/quit` 是宿主退出路径；并发请求由 `ctlState.mu` 串行化。`RunHTTPServeSelfTest` 在 loopback 随机端口自测全流程（空宿主 → 热更新 → 回滚 → 退役+卸载 → 输出捕获 → 模块 `os.Exit` 被忽略 → 模块 panic 被隔离 → `/admin/quit`），输出 `module-http-serve-ok`。
+  - `cmd/myoscore/output.go`：`InvokeModule` 把模块调用期间写到 `os.Stdout`/`os.Stderr`/`log` 的内容经管道捕获并归属到代；`ctl.go` 的 `run`/`route run`/`call`/`live` 全部走它，按 `[gen N output] ...` 打印，新增 `output` 命令回看最近一次输出；`RunCtlWithImage` 让默认模式在模块跑完后以 gen1 进入管理会话。
+  - **宿主生命周期**：默认模式（非测试模式）`meta-image-ok` 后不再退出，而是进入管理会话（交互 `myos> ` 或管道命令，`quit`/EOF 结束）；测试模式（`MYOS_TEST`/`MYOS_BENCH`/`MYOS_IMAGES` 等）保持原行为跑完即退。移除 Linux 默认路径的 `reboot(POWER_OFF)` 原型代码。
+  - **模块不能退出宿主**：`os.MyOSExitHook`（`os/myos_alias.go` + `os/proc.go` 的 `Exit` 开头调用）+ 宿主在 `main` 开头安装钩子 panic `myoscore.ModuleExitPanic{Code}`；`InvokeModule`、`RunTests`（测试模式保留 panic 传播、只忽略退出请求）与 `RunTestsSafe`（默认模式隔离 panic）分别处理。宿主自身退出走 `hostExit`（先清钩子）。
+  - 新模块：`mod95`（打印 stdout/stderr/log 后返回 42）、`mod96`（`os.Exit(7)`）、`mod97`（panic）；`cmd/myoscore/harness.go` 增加 mod95/mod96 测试分支（`module-output-ok`、`module-exit-intercepted-ok`），mod97 只在包含式路径测试。
+  - 新 ctl 脚本 `research/verify/module-ctl-output-demo.txt`；三端脚本新增 `module-output-and-faults`（`module-output-and-faults-ok`）、`host-stays-alive`（`host-stays-alive-ok`）、`http-serve-selftest`（`http-serve-selftest-ok`）、`http-serve` 真实进程（`http-serve-ok`，Linux/Windows/macOS 均用系统 HTTP 客户端）；镜像列表加入 mod95/mod96；`rebuild-portable-images.py` 支持新增模块（无旧镜像时按 `myos/modNN.Run` + portable 构建），`portable-image-hashes.txt` 62→65 条；`build-demo-modules.sh` 增加 mod95/96/97。
+- **本地验证（Windows/amd64，全新 1.27.5 + apply-fork 工具链）**：`serve-selftest` 全流程通过；真实 `serve` 进程 + curl：空宿主 `/api/status` current=0、`/api/run` 503、`/admin/update` 后 `result:1`、`/admin/load`+`activate` 后 mod95 `result:42` 且 `output` 含三行模块输出、`/admin/quit` 后进程 exit 0 且日志含 `http serve stopped: host exited by itself (quit)`；`ctl module-ctl-output-demo.txt` 输出 `[gen N output] ...`、`error: module requested exit (code 7): ignored, host keeps running`、`error: module panic: mod97 boom` 后宿主继续；`printf 'list\nrun\nrun\nquit\n' | loader mod79a` 在 `meta-image-ok` 后进入会话并两次 `run gen 1 ... = 1`；`MYOS_TEST=1` 下 mod8/79a/95/96 行为不变（`module-output-ok`、`module-exit-intercepted-ok`、`meta-image-ok`）。
+- **CI**：三端 workflow 的 `.myx` 测试步骤自动包含上述新检查；结果见 README“最近一次三端全绿”。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码

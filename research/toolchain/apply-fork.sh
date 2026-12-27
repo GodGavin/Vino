@@ -90,6 +90,7 @@ for f in \
   runtime/sys_windows_amd64.s \
   runtime/traceallocfree.go \
   os/file_windows.go \
+  os/proc.go \
   os/myos_alias.go \
   internal/poll/myos_async.go \
   internal/poll/fd_windows.go \

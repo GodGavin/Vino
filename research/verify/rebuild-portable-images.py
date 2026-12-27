@@ -34,7 +34,7 @@ PORTABLE = ('mod8 mod30 mod31 mod32 mod14 mod33 mod35 mod36 mod37 mod38 mod39 mo
             'mod57 mod58 mod59 mod60 mod61 mod62 mod63 mod64 mod65 mod66 mod67 mod68 '
             'mod69 mod70 mod71 mod72 mod73 mod74 mod75 mod76 mod77 mod78 mod79a mod79b '
             'mod80 mod81 mod84 mod86 mod87 mod88 mod89 mod90 mod91 mod92 mod93 mod94 '
-            'mod85a mod85b').split()
+            'mod85a mod85b mod95 mod96 mod97').split()
 
 # name, prog dir, object, entry, target, metadata GOOS
 TARGETED = [
@@ -127,6 +127,11 @@ def build(name, prog, obj, entry, target, goos):
         if os.path.exists(old):
             _, _, syms = parse_image(old)
             for pkg in sorted({s.split('.')[0] for s in syms if s.startswith('myos/')}):
+                # Go 1.27 compilers emit a synthetic myos/types package symbol
+                # (types.head) for the contiguous types region; it is not a
+                # module package and must not be linked again.
+                if pkg == 'myos/types':
+                    continue
                 cand = pkg[len('myos/'):].replace('/', '') + '-linux.o'
                 if cand not in objs and pkg != primary_pkg:
                     objs.append(cand)
@@ -185,7 +190,10 @@ def main():
         else:
             old = os.path.join(OLD, m + '-meta.myx')
             if not os.path.exists(old):
-                print('MISSING old image for', m)
+                # A module added after the migration: derive its entry from the
+                # conventional myos/modNN.Run name and build it as portable.
+                build(m, 'prog' + m[3:], m + '-linux.o', 'myos/' + m + '.Run', 'portable', 'linux')
+                done += 1
                 continue
             target, entry, _ = parse_image(old)
             build(m, 'prog' + m[3:], m + '-linux.o', entry, target, 'linux')

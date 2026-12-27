@@ -7,6 +7,7 @@
 - 哈希清单：[research/verify/portable-image-hashes.txt](<research/verify/portable-image-hashes.txt>)（62 个镜像；`bash research/verify/check-image-hashes.sh` 校验）
 - 逐项验证脚本：[research/verify/run-linux-native.sh](<research/verify/run-linux-native.sh>)、[research/verify/run-windows-native.ps1](<research/verify/run-windows-native.ps1>)
 - 完整验证记录：[MyOS原生模块原型验证报告.md](<MyOS原生模块原型验证报告.md>)
+- 模块管理 demo 新语料：`mod95`（模块 stdout/stderr/log 输出）、`mod96`（模块 `os.Exit(7)` 被宿主拦截）、`mod97`（模块 panic 被宿主隔离）；`research/verify/module-ctl-output-demo.txt` 演示输出捕获与宿主存活；常驻服务 `serve`/`serve-selftest` 与 `host-stays-alive` 在 `.myx` 测试步骤中验证。
 - Go 自带测试套件（与上面的 `.myx` 语料是两套测试）：由 [research/verify/run-go-tests.sh](<research/verify/run-go-tests.sh>) 运行 `go tool dist test`（std + runtime + cmd + 特殊测试），三端 CI 在 `.myx` 测试后执行；见 README “Go 自带测试（上游测试套件）” 与验证报告 1.168。
 
 ## 镜像列表

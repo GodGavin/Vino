@@ -35,6 +35,8 @@ rem Windows：一次性跑完 15 步 demo
 research\verify\bin\myosmeta.exe ctl research\verify\module-ctl-demo.txt
 rem Windows：持续运行 demo（默认每 1000ms 一个 tick，Ctrl+C 退出）
 research\verify\bin\myosmeta.exe live
+rem Windows：常驻 HTTP 服务 demo（127.0.0.1:8088；POST /admin/quit 让宿主自己退出）
+research\verify\bin\myosmeta.exe serve
 ```
 
 ```bash
@@ -42,20 +44,27 @@ research\verify\bin\myosmeta.exe live
 research/verify/bin/myosmetalinux ctl research/verify/module-ctl-demo.txt
 # Linux：持续运行 demo（Ctrl+C 退出）
 research/verify/bin/myosmetalinux live
+# Linux：常驻 HTTP 服务 demo（127.0.0.1:8088；POST /admin/quit 让宿主自己退出）
+research/verify/bin/myosmetalinux serve
 ```
 
 ```bash
 # macOS（darwin/amd64 宿主；Apple Silicon 可用 Rosetta 2 运行）
 research/verify/bin/myosmetadarwin ctl research/verify/module-ctl-demo.txt
 research/verify/bin/myosmetadarwin live
+# macOS：常驻 HTTP 服务 demo（127.0.0.1:8088；POST /admin/quit 让宿主自己退出）
+research/verify/bin/myosmetadarwin serve
 ```
 
 - demo 脚本：[research/verify/module-ctl-demo.txt](<research/verify/module-ctl-demo.txt>)
 - 完整参考输出：[research/verify/module-ctl-demo.out](<research/verify/module-ctl-demo.out>)
 - **持续运行 demo**：`live`（或 `ctl research/verify/module-ctl-live.txt`）在同一进程内持续服务 `api`/`admin` 路由，每 4 个 tick 执行一次完整热更新（加载新代 → 切换 → 回滚验证 → 再切换 → 排空/退役/物理卸载旧代），每 7 个 tick 演示“持有引用时退役返回 Busy”，默认无限运行直到 Ctrl+C；`live <ms> <cycles>` 可跑固定次数（如 `live 100 8` → `live-demo-ok ticks=8`）。
 - **交互式 `ctl`**：`myosmeta.exe ctl`（不带脚本参数）进入 `myos> ` 提示符，手工输入命令直到 `quit`/`exit` 或 Ctrl+D。
+- **常驻 HTTP 服务 demo（`serve`，不随模块退出）**：`myosmeta.exe serve [addr] [image.myx ...]` 启动后**不退出**，即使没有任何模块加载也保持运行；通过 HTTP 随时加载/热更新/回滚/退役/卸载模块并调用模块入口：`GET /api/status`、`GET /api/run[?gen=N|?route=name]`、`POST /admin/load|update|activate|rollback|retire|unload|route/set|route/rollback|quit`（默认监听 `127.0.0.1:8088`，可用 `MYOS_SERVE_ADDR` 覆盖；`POST /admin/quit` 是宿主退出方式）。响应为 JSON，`/api/run` 返回 `{gen,entry,result,output,host_alive,elapsed_ms}`，其中 `output` 是模块运行时自己写的 stdout/stderr/log。`serve-selftest` 在 loopback 随机端口跑完整自测并输出 `module-http-serve-ok`。
+- **模块运行时自身的输出在哪看**：`run` / `call` / `route run` / `live` 与 HTTP `/api/run` 都通过 `myoscore.InvokeModule` 捕获模块的 stdout/stderr/`log` 输出——交互/脚本模式下按 `[gen N output] ...` 逐行打印并归属到代；`output` 命令回看最近一次捕获的输出；HTTP `/api/run` 的 JSON 字段 `output`（同时宿主控制台也会打印 `[gen N output] ...`）。例：`ctl research/verify/module-ctl-output-demo.txt`。
+- **宿主生命周期（模块不能退出宿主）**：模块运行结束后宿主**不退出**——默认模式（`loader <image.myx>`）在 `meta-image-ok` 后保持运行并进入管理会话（`myos> ` 提示符；管道/脚本输入以 `quit` 结束），可反复 `run` 或 `load`/`update` 其它模块；模块调用 `os.Exit`（含 `log.Fatal`）被 `os.MyOSExitHook` 拦截并报 `module requested exit (code N): ignored, host keeps running`，模块 panic 被隔离为 `module panic: ...`，宿主继续运行；只有宿主自己决定才退出（`quit`/`exit`、`/admin/quit`、EOF、Ctrl+C、或测试模式脚本结束）。
 - 从源码构建（fork 工具链 → 宿主 loader → 镜像）见[使用指南第 3 节](<MyOS模块管理Demo使用指南.md>)；CLI 命令全集与错误语义见第 5 节。
-- 自动化验证：`run-windows-native.ps1` / `run-linux-native.sh` / `run-darwin-native.sh` 的 `module-ctl-demo` 与 `live-demo` 步骤会运行并检查关键标记，输出 `module-ctl-demo-ok` / `live-demo-ok`。
+- 自动化验证：`run-windows-native.ps1` / `run-linux-native.sh` / `run-darwin-native.sh` 的 `module-ctl-demo` 与 `live-demo` 步骤会运行并检查关键标记，输出 `module-ctl-demo-ok` / `live-demo-ok`；新增 `module-output-and-faults`（`module-output-and-faults-ok`）、`host-stays-alive`（`host-stays-alive-ok`）、`http-serve-selftest`（`http-serve-selftest-ok`）、`http-serve` 真实进程（`http-serve-ok`）四项检查，并运行 `module-ctl-output-demo.txt`。
 
 ### 模块管理 Demo
 
@@ -144,6 +153,8 @@ rem Windows: one-shot 15-step demo
 research\verify\bin\myosmeta.exe ctl research\verify\module-ctl-demo.txt
 rem Windows: long-running demo (one tick per 1000ms, Ctrl+C to stop)
 research\verify\bin\myosmeta.exe live
+rem Windows: long-running HTTP service demo (127.0.0.1:8088; POST /admin/quit lets the host exit)
+research\verify\bin\myosmeta.exe serve
 ```
 
 ```bash
@@ -151,20 +162,27 @@ research\verify\bin\myosmeta.exe live
 research/verify/bin/myosmetalinux ctl research/verify/module-ctl-demo.txt
 # Linux: long-running demo (Ctrl+C to stop)
 research/verify/bin/myosmetalinux live
+# Linux: long-running HTTP service demo (127.0.0.1:8088; POST /admin/quit lets the host exit)
+research/verify/bin/myosmetalinux serve
 ```
 
 ```bash
 # macOS (darwin/amd64 host; Apple Silicon can run it under Rosetta 2)
 research/verify/bin/myosmetadarwin ctl research/verify/module-ctl-demo.txt
 research/verify/bin/myosmetadarwin live
+# macOS: long-running HTTP service demo (127.0.0.1:8088; POST /admin/quit lets the host exit)
+research/verify/bin/myosmetadarwin serve
 ```
 
 - Demo script: [research/verify/module-ctl-demo.txt](<research/verify/module-ctl-demo.txt>)
 - Full reference output: [research/verify/module-ctl-demo.out](<research/verify/module-ctl-demo.out>)
 - **Long-running demo**: `live` (or `ctl research/verify/module-ctl-live.txt`) keeps serving the `api`/`admin` routes in one process, performs a full hot update every 4 ticks (load new generation → switch → rollback check → switch again → drain/retire/physical unload of the old generation), and demonstrates a Busy retire while a reference is held every 7 ticks. With default `cycles=0` it runs until Ctrl+C; `live <ms> <cycles>` runs a fixed number of ticks (e.g. `live 100 8` → `live-demo-ok ticks=8`).
 - **Interactive `ctl`**: `myosmeta.exe ctl` (no script argument) shows a `myos> ` prompt and keeps accepting commands until `quit`/`exit` or Ctrl+D.
+- **Long-running HTTP service demo (`serve`, does not exit with the module)**: `myosmeta.exe serve [addr] [image.myx ...]` starts and **stays alive**, even with zero modules loaded; modules can be loaded, hot-updated, rolled back, retired and unloaded, and module entries called, at any time over HTTP: `GET /api/status`, `GET /api/run[?gen=N|?route=name]`, `POST /admin/load|update|activate|rollback|retire|unload|route/set|route/rollback|quit` (default listener `127.0.0.1:8088`, override with `MYOS_SERVE_ADDR`; `POST /admin/quit` is how the host exits). Responses are JSON; `/api/run` returns `{gen,entry,result,output,host_alive,elapsed_ms}`, where `output` is what the module itself wrote to stdout/stderr/log. `serve-selftest` runs the full self-test on a random loopback port and prints `module-http-serve-ok`.
+- **Where a running module's own output goes**: `run` / `call` / `route run` / `live` and HTTP `/api/run` capture the module's stdout/stderr/`log` output via `myoscore.InvokeModule` — in interactive/script mode it is printed line by line as `[gen N output] ...` attributed to its generation; the `output` command replays the last captured output; HTTP `/api/run` carries it in the JSON `output` field (the host console also prints `[gen N output] ...`). Example: `ctl research/verify/module-ctl-output-demo.txt`.
+- **Host lifetime (a module cannot exit the host)**: the host **does not exit** when a module finishes — in default mode (`loader <image.myx>`) it stays alive after `meta-image-ok` and enters the management session (`myos> ` prompt; piped/scripted input ends with `quit`), so the module can be run again or other modules loaded/updated at any time. A module calling `os.Exit` (including `log.Fatal`) is intercepted by `os.MyOSExitHook` and reported as `module requested exit (code N): ignored, host keeps running`; a module panic is contained as `module panic: ...` and the host keeps running. The host exits only when it decides to: `quit`/`exit`, `/admin/quit`, EOF, Ctrl+C, or the end of a scripted self-test.
 - Building from source (fork toolchain → host loader → images) is covered in section 3 of the guide; the complete command reference and error semantics are in section 5.
-- Automated check: the `module-ctl-demo` and `live-demo` steps in `run-windows-native.ps1` / `run-linux-native.sh` / `run-darwin-native.sh` run and validate the key markers and print `module-ctl-demo-ok` / `live-demo-ok`.
+- Automated check: the `module-ctl-demo` and `live-demo` steps in `run-windows-native.ps1` / `run-linux-native.sh` / `run-darwin-native.sh` run and validate the key markers and print `module-ctl-demo-ok` / `live-demo-ok`. New checks: `module-output-and-faults` (`module-output-and-faults-ok`), `host-stays-alive` (`host-stays-alive-ok`), `http-serve-selftest` (`http-serve-selftest-ok`) and a real `serve` process (`http-serve-ok`), plus `module-ctl-output-demo.txt`.
 
 ### Module Management Demo
 

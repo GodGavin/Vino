@@ -2100,6 +2100,15 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 2. **修复**：两分支回移 CL 828724 PS4：`runtime/os_windows.go` 用 `InitializeContext(CONTEXT_ALL|CONTEXT_XSTATE)` 实测 `CONTEXT` 大小 + 2KB（Server 2016 及更早 2688B）派发开销设置 `stackSystem`；`stackSystem`/`stackGuard`/`fixedStack` 改变量、`stackGuardStatic` 供汇编；`shrinkstack` 保留 `stackNosplit+stackSystem`；`apply-fork.sh` 复制 25 个补丁文件；新增 `runtime` 测试 3 个。
 3. **验证**：本地 1.27.5 补丁工具链：新 runtime 测试通过、`go test -short runtime`（除 GOROOT 路径导致的 `TestAtomicAlignment` 外）通过、`go/build`/`internal/copyright`/`os`/`runtime/debug` 关键测试通过；重建宿主后 `mod8/75/78/80/84/88/90` 与 `typed-unload` 通过。CI main commit `f508d38da1cbf0b2f865d59258770987d1f2c901`：Linux [52038150957](https://github.com/GodGavin/myos/actions/runs/52038150957)、Windows [52038150879](https://github.com/GodGavin/myos/actions/runs/52038150879)、macOS [52038150946](https://github.com/GodGavin/myos/actions/runs/52038150946) 全绿且均一次通过；Windows job 的 `# CPU` 为 Intel Xeon 6973P-C（AMX 主机，上游 issue 点名的型号）。
 
+### 2.119 常驻 HTTP 服务 demo、模块输出捕获与宿主生命周期（main 1.27.5）
+
+1. **常驻 HTTP 服务**（`cmd/myoscore/serve.go`）：`loader serve [addr] [image...]` 把模块管理搬到一个 `net/http` 服务上：`GET /api/status`、`GET /api/run[?gen=|?route=]`、`POST /admin/{load,update,activate,rollback,retire,unload,quit}`、`POST /admin/route/{set,rollback}`；默认 `127.0.0.1:8088`（`MYOS_SERVE_ADDR` 覆盖）；没有模块也保持运行；`/admin/quit` 让宿主自己退出。`ctlState.mu` 串行化并发请求。`serve-selftest` 在 loopback 随机端口跑完整流程（输出 `module-http-serve-ok`），供三端 CI 运行。
+2. **模块输出捕获**（`cmd/myoscore/output.go`）：`InvokeModule(host, addr, a, b)` 在模块调用期间把 `os.Stdout`/`os.Stderr` 换到管道并 `log.SetOutput`，把模块自己打印的内容捕获后返回；`ctlState.callModule`/`printModuleOutput` 按 `[gen N output] ...` 打印并归属到代；`run`/`call`/`route run`/`live`/HTTP `/api/run` 都使用它；新增 ctl 命令 `output`。捕获用互斥量串行化（同一时刻只运行一个被捕获调用的模块）。
+3. **宿主生命周期**：默认路径（非测试模式）在 `meta-image-ok` 之后调用 `RunCtlWithImage` 进入管理会话，也可以继续 `run`/`load`/`update`；交互式 `myos> ` 提示符，管道输入在 `quit`/EOF 结束。测试模式（`myosHostTestMode()`：`MYOS_TEST`、`MYOS_BENCH`、`MYOS_IMAGES`、`MYOS_DYNAMIC_LOAD`、`MYOS_UNLOAD_*`、`MYOS_ROUTE_TEST`、`MYOS_BAD_SIG`、`MYOS_WINDOWS_CANCEL_TEST`、`MYOS_URING_*`）保持跑完即退。删除 Linux 默认路径的 `syscall.Sync()`+`Reboot(POWER_OFF)` 原型代码（此前在无 `MYOS_TEST` 时会让容器/机器断电）。
+4. **模块不能退出宿主**：`os.MyOSExitHook`（`os/myos_alias.go` 声明、`os/proc.go` 的 `Exit` 开头调用）由宿主 `main` 开头安装为 `func(code int){ panic(myoscore.ModuleExitPanic{Code: code}) }`；`InvokeModule` 捕获该 panic 变成 `error: module requested exit (code N): ignored, host keeps running`；默认模式用 `RunTestsSafe` 隔离任意模块 panic（`module panic: ...`），测试模式 `RunTests` 只忽略退出请求、仍传播 panic 以保持 CI 失败语义；宿主自己的 `os.Exit` 走 `hostExit`（先清钩子）。
+5. **新模块与脚本**：`mod95`（stdout/stderr/log）、`mod96`（`os.Exit(7)`）、`mod97`（panic）；`harness.go` 的 mod95/mod96 分支；`module-ctl-output-demo.txt`；三端脚本新增 `module-output-and-faults`、`host-stays-alive`、`http-serve-selftest`、`http-serve` 检查；`portable-image-hashes.txt` 65 条；`rebuild-portable-images.py` 支持无旧镜像的新模块。
+6. **本地验证**：见验证报告 1.170（Windows/amd64，全新 1.27.5 树 + apply-fork 工具链重建后运行）。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。

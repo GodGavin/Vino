@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -54,6 +55,13 @@ type ctlState struct {
 	gens      map[uint64]*ctlGen
 	order     []uint64
 	routeHeld map[string]uint64
+
+	// mu serializes access to the state. The interactive interpreter is
+	// single-threaded, but the HTTP service calls the same helpers from
+	// concurrent request handlers.
+	mu sync.Mutex
+	// lastOutput is the most recent module output captured by callModule.
+	lastOutput string
 }
 
 // errCtlQuit is returned by the quit/exit command to stop the interpreter.
@@ -67,34 +75,72 @@ func stdinIsTerminal() bool {
 	return fi.Mode()&os.ModeCharDevice != 0
 }
 
-// RunCtl executes module-management commands from scriptPath ("-" or "" means
-// stdin). In script mode every command is echoed as "myos> ..." before its
-// result. When stdin is a terminal, RunCtl prints an interactive "myos> "
-// prompt instead and keeps reading until quit/exit or EOF.
-func RunCtl(host CtlHost, scriptPath string) error {
-	var r io.Reader = os.Stdin
-	interactive := false
-	if scriptPath != "" && scriptPath != "-" {
-		f, err := os.Open(scriptPath)
-		if err != nil {
-			return err
-		}
-		defer f.Close()
-		r = f
-	} else {
-		interactive = stdinIsTerminal()
-	}
-	st := &ctlState{
+// newCtlState builds an empty management state bound to host.
+func newCtlState(host CtlHost) *ctlState {
+	return &ctlState{
 		host:      host,
 		mgr:       NewGenerationManager(),
 		gens:      map[uint64]*ctlGen{},
 		routeHeld: map[string]uint64{},
 	}
+}
+
+// openCtlScript resolves scriptPath ("-" or "" means stdin) and reports
+// whether the session is interactive (stdin is a terminal).
+func openCtlScript(scriptPath string) (r io.Reader, interactive bool, closer func(), err error) {
+	if scriptPath != "" && scriptPath != "-" {
+		f, err := os.Open(scriptPath)
+		if err != nil {
+			return nil, false, nil, err
+		}
+		return f, false, func() { f.Close() }, nil
+	}
+	return os.Stdin, stdinIsTerminal(), func() {}, nil
+}
+
+// RunCtl executes module-management commands from scriptPath ("-" or "" means
+// stdin). In script mode every command is echoed as "myos> ..." before its
+// result. When stdin is a terminal, RunCtl prints an interactive "myos> "
+// prompt instead and keeps reading until quit/exit or EOF.
+func RunCtl(host CtlHost, scriptPath string) error {
+	r, interactive, closer, err := openCtlScript(scriptPath)
+	if err != nil {
+		return err
+	}
+	defer closer()
+	return runLoop(newCtlState(host), r, interactive)
+}
+
+// RunCtlWithImage starts a management session after the host has already loaded
+// and run an image: the module is registered as generation 1 and made current,
+// so the host stays alive after the module finished and can run it again or
+// load/update other modules at any time. The host exits when the session ends
+// (quit/exit command, EOF, or Ctrl+C) - never because a module finished.
+func RunCtlWithImage(host CtlHost, path, entryName string, entryAddr uintptr, token any, scriptPath string) error {
+	st := newCtlState(host)
+	g := st.mgr.Add(entryName)
+	cg := &ctlGen{id: g.ID, gen: g, path: path, entryName: entryName, entryAddr: entryAddr, token: token}
+	st.gens[g.ID] = cg
+	st.order = append(st.order, g.ID)
+	if err := st.mgr.Activate(g.ID); err != nil {
+		return err
+	}
+	host.Out("host stays alive with gen %d (%s) loaded; type 'help' for commands, 'quit' to exit\n", cg.id, cg.entryName)
+	r, interactive, closer, err := openCtlScript(scriptPath)
+	if err != nil {
+		return err
+	}
+	defer closer()
+	return runLoop(st, r, interactive)
+}
+
+// runLoop reads and executes commands until quit/exit, EOF, or a scanner error.
+func runLoop(st *ctlState, r io.Reader, interactive bool) error {
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 0, 64*1024), 1024*1024)
 	for {
 		if interactive {
-			host.Out("myos> ")
+			st.host.Out("myos> ")
 		}
 		if !sc.Scan() {
 			break
@@ -104,19 +150,16 @@ func RunCtl(host CtlHost, scriptPath string) error {
 			continue
 		}
 		if !interactive {
-			host.Out("myos> %s\n", line)
+			st.host.Out("myos> %s\n", line)
 		}
 		if err := st.exec(line); err != nil {
 			if err == errCtlQuit {
 				break
 			}
-			host.Out("error: %v\n", err)
+			st.host.Out("error: %v\n", err)
 		}
 	}
-	if err := sc.Err(); err != nil {
-		return err
-	}
-	return nil
+	return sc.Err()
 }
 
 // RunCtlString executes a newline-separated command script held in memory.
@@ -142,6 +185,38 @@ func RunCtlString(host CtlHost, script string) error {
 		}
 	}
 	return nil
+}
+
+// callModule invokes a generation's entry (or a symbol inside it) through the
+// host ABI wrapper with module-output capture. It prints the captured output
+// attributed to the generation and returns the result and any module error
+// (panic or os.Exit request); module code can never terminate the host.
+func (st *ctlState) callModule(genID uint64, addr uintptr, a, b int) (int, error) {
+	r, out, err := InvokeModule(st.host, addr, a, b)
+	st.printModuleOutput(genID, out)
+	return r, err
+}
+
+// printModuleOutput prints module output captured during a call, one
+// "[gen N output] ..." line per module line, and remembers it for the output
+// command. A module's own stdout/stderr/log output is therefore visible in
+// interactive mode and attributed to the generation that produced it.
+func (st *ctlState) printModuleOutput(genID uint64, out string) {
+	if out == "" {
+		return
+	}
+	st.lastOutput = out
+	prefix := fmt.Sprintf("[gen %d output] ", genID)
+	for _, line := range strings.SplitAfter(out, "\n") {
+		if line == "" {
+			continue
+		}
+		if strings.HasSuffix(line, "\n") {
+			st.host.Out("%s%s", prefix, line)
+		} else {
+			st.host.Out("%s%s\n", prefix, line)
+		}
+	}
 }
 
 func (st *ctlState) gen(id uint64) (*ctlGen, error) {
@@ -213,9 +288,9 @@ func (st *ctlState) runLive(intervalMs, cycles int, pathA, pathB string) error {
 			st.mgr.Release(g)
 			return 0, err
 		}
-		r := st.host.Call(cg.entryAddr, 0, 0)
+		r, callErr := st.callModule(id, cg.entryAddr, 0, 0)
 		st.mgr.Release(g)
-		return r, nil
+		return r, callErr
 	}
 	prevAPI := api
 	tick := 0
@@ -226,8 +301,11 @@ func (st *ctlState) runLive(intervalMs, cycles int, pathA, pathB string) error {
 		if err != nil {
 			return err
 		}
-		rdef := st.host.Call(base.entryAddr, 0, 0)
+		rdef, callErr := st.callModule(base.id, base.entryAddr, 0, 0)
 		st.mgr.Release(g)
+		if callErr != nil {
+			return callErr
+		}
 		rapi, err := callRoute("api")
 		if err != nil {
 			return err
@@ -332,11 +410,18 @@ func (st *ctlState) exec(line string) error {
 	}
 	switch cmd {
 	case "help":
-		st.host.Out("commands: load update activate switch rollback run acquire release drain retire hold drop unload list status route call live echo sleep quit exit\n")
+		st.host.Out("commands: load update activate switch rollback run acquire release drain retire hold drop unload list status route call live output echo sleep quit exit\n")
+		st.host.Out("module output: every run/call/route run/live call captures the module's own stdout/stderr/log output and prints it as '[gen N output] ...'; 'output' shows the last captured output\n")
 	case "quit", "exit":
 		return errCtlQuit
 	case "echo":
 		st.host.Out("%s\n", strings.TrimSpace(strings.TrimPrefix(line, "echo")))
+	case "output":
+		if st.lastOutput == "" {
+			st.host.Out("(no module output captured yet)\n")
+		} else {
+			st.host.Out("%s", st.lastOutput)
+		}
 	case "sleep":
 		ms, _ := strconv.Atoi(arg(1))
 		time.Sleep(time.Duration(ms) * time.Millisecond)
@@ -393,7 +478,10 @@ func (st *ctlState) exec(line string) error {
 		if cg.unmapped {
 			return fmt.Errorf("generation %d is unmapped", id)
 		}
-		r := st.host.Call(cg.entryAddr, 0, 0)
+		r, callErr := st.callModule(id, cg.entryAddr, 0, 0)
+		if callErr != nil {
+			return callErr
+		}
 		st.host.Out("run gen %d: %s() = %d\n", id, cg.entryName, r)
 	case "acquire":
 		id, err := idArg(1, st.mgr.Current())
@@ -558,7 +646,10 @@ func (st *ctlState) exec(line string) error {
 		}
 		a, _ := strconv.Atoi(arg(3))
 		b, _ := strconv.Atoi(arg(4))
-		r := st.host.Call(addr, a, b)
+		r, callErr := st.callModule(id, addr, a, b)
+		if callErr != nil {
+			return callErr
+		}
 		st.host.Out("call gen %d %s(%d,%d) = %d\n", id, fields[2], a, b, r)
 	default:
 		return fmt.Errorf("unknown command %q (try help)", cmd)
@@ -646,7 +737,10 @@ func (st *ctlState) execRoute(fields []string) error {
 		if cg.unmapped {
 			return fmt.Errorf("generation %d is unmapped", id)
 		}
-		r := st.host.Call(cg.entryAddr, 0, 0)
+		r, callErr := st.callModule(id, cg.entryAddr, 0, 0)
+		if callErr != nil {
+			return callErr
+		}
 		st.host.Out("run route %s -> gen %d: %s() = %d\n", fields[2], id, cg.entryName, r)
 	default:
 		return fmt.Errorf("unknown route subcommand %q", sub)

@@ -37,9 +37,41 @@ func tryCall(env HarnessEnv, fn uintptr) (r int, err any) {
 	return
 }
 
+// RunTestsSafe runs RunTests and recovers module-originated panics (a module
+// panic or an os.Exit request from module code) so that a faulty module cannot
+// take the host down. Scripted test modes call RunTests directly so failures
+// still fail the test process; normal host runs use RunTestsSafe and keep the
+// host alive to load/run other modules.
+func RunTestsSafe(env HarnessEnv) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			if me, ok := r.(ModuleExitPanic); ok {
+				err = fmt.Errorf("module requested exit (code %d): ignored, host keeps running", me.Code)
+				return
+			}
+			err = fmt.Errorf("module panic: %v", r)
+		}
+	}()
+	RunTests(env)
+	return nil
+}
+
 // RunTests runs the shared module conformance harness for the entry selected
 // by the loader. It returns after printing the module-specific marker.
+//
+// A module calling os.Exit while the harness runs is reported and ignored (the
+// host keeps running); other module panics are re-raised so scripted test modes
+// still fail the process.
 func RunTests(env HarnessEnv) {
+	defer func() {
+		if r := recover(); r != nil {
+			if me, ok := r.(ModuleExitPanic); ok {
+				fmt.Printf("module requested exit (code %d): ignored; host keeps running\n", me.Code)
+				return
+			}
+			panic(r)
+		}
+	}()
 	entryName := env.EntryName()
 	entryAddr := env.EntryAddr()
 	fmt.Printf("FuncForPC=%q\n", runtime.FuncForPC(entryAddr).Name())
@@ -495,6 +527,26 @@ func RunTests(env HarnessEnv) {
 			panic("mod94 crypto/rand/base64 failed")
 		}
 		fmt.Println("module-rand-base64-ok")
+	} else if entryName == "myos/mod95.Run" {
+		// Module output: in this scripted mode the lines the module prints go
+		// straight to the host console; interactive/HTTP modes capture them
+		// through myoscore.InvokeModule instead.
+		r := env.Call(entryAddr, 0, 0)
+		fmt.Printf("Run()=%d (want 42)\n", r)
+		if r != 42 {
+			panic("mod95 output module failed")
+		}
+		fmt.Println("module-output-ok")
+	} else if entryName == "myos/mod96.Run" {
+		// os.Exit from module code must be intercepted: the host stays alive
+		// and sees a ModuleExitPanic with the requested code.
+		_, perr := tryCall(env, entryAddr)
+		me, ok := perr.(ModuleExitPanic)
+		if !ok || me.Code != 7 {
+			panic(fmt.Sprintf("mod96 os.Exit not intercepted: %v", perr))
+		}
+		fmt.Printf("module exit request code=%d intercepted\n", me.Code)
+		fmt.Println("module-exit-intercepted-ok")
 	} else {
 		want := 5
 		if entryName == "myos/mod32.Run" {

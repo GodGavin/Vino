@@ -1,0 +1,33 @@
+# MyOS module output / fault-containment / host-stays-alive command demo.
+# Run: research/verify/bin/myosmeta.exe ctl research/verify/module-ctl-output-demo.txt
+# (Linux: research/verify/bin/myosmetalinux ctl research/verify/module-ctl-output-demo.txt)
+#
+# Shows three things:
+#   1. module output: what the module itself prints (stdout, stderr, log) while
+#      it runs is captured and shown by the host attributed to its generation.
+#   2. os.Exit in module code is intercepted: the host does NOT exit, it reports
+#      the request and keeps running.
+#   3. a module panic is contained: the host reports it and keeps running.
+
+echo === 1. module output capture (mod95: prints stdout/stderr/log, returns 42) ===
+load research/proto/build/mod95-meta.myx
+activate 1
+run
+output
+
+echo === 2. module calls os.Exit(7): host stays alive (mod96) ===
+load research/proto/build/mod96-meta.myx
+activate 2
+run
+echo --- host still alive: run gen 1 again ---
+run 1
+list
+
+echo === 3. module panics: host stays alive (mod97) ===
+load research/proto/build/mod97-meta.myx
+activate 3
+run
+echo --- host still alive: run gen 1 again ---
+run 1
+list
+quit
