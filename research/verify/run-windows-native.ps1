@@ -5,6 +5,9 @@ $images = @(
   'mod8', 'mod30', 'mod31', 'mod32', 'mod14', 'mod33', 'mod35', 'mod36', 'mod37', 'mod38',
   'mod39', 'mod40', 'mod41', 'mod42', 'mod44', 'mod45', 'mod46', 'mod47', 'mod51', 'mod52', 'mod53', 'mod54', 'mod55', 'mod56', 'mod57', 'mod58', 'mod59', 'mod60', 'mod61', 'mod62', 'mod63', 'mod64', 'mod65', 'mod66', 'mod67', 'mod68', 'mod69', 'mod70', 'mod71', 'mod72', 'mod73', 'mod74', 'mod75', 'mod76', 'mod77', 'mod78', 'mod80', 'mod81', 'mod84', 'mod86', 'mod87', 'mod88', 'mod89', 'mod90', 'mod91', 'mod92', 'mod93', 'mod94', 'mod95', 'mod96'
 )
+# The image loop runs the scripted .myx conformance harness: it needs the
+# test-mode variable even before the later sections set it explicitly.
+$env:MYOS_TEST = '1'
 $failed = @()
 foreach ($m in $images) {
   $img = Join-Path $root "research\proto\build\$m-meta.myx"
@@ -326,7 +329,7 @@ $abiOut = & $loader (Join-Path $root 'research/proto/build/mod14-abi-bad.myx') 2
 $abiRc = $LASTEXITCODE
 $abiText = ($abiOut | Out-String)
 Write-Host ($abiText.Trim())
-if ($abiRc -eq 0 -or $abiText -notmatch 'ABI mismatch: image go1\.25\.0/amd64 host go1\.27\.5/amd64') {
+if ($abiRc -eq 0 -or $abiText -notmatch 'ABI mismatch: image go1\.25\.0/amd64 host go1\.26\.0/amd64') {
   Write-Host 'FAIL abi-mismatch'
   exit 1
 }
