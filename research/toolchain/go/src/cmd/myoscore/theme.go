@@ -194,3 +194,57 @@ func (r *tuiRow) padToStyled(cols int, sgr string) {
 }
 
 func (r *tuiRow) String() string { return r.b.String() }
+
+// wrapWidth splits s into display rows of at most width cells (soft wrap at a
+// cell boundary; wide runes never straddle a row). A blank line yields one
+// empty row.
+func wrapWidth(s string, width int) []string {
+	if width <= 0 {
+		return []string{""}
+	}
+	if s == "" {
+		return []string{""}
+	}
+	out := make([]string, 0, textWidth(s)/width+1)
+	var cur []rune
+	w := 0
+	for _, r := range s {
+		rw := runeWidth(r)
+		if rw == 0 {
+			cur = append(cur, r)
+			continue
+		}
+		if w+rw > width && len(cur) > 0 {
+			out = append(out, string(cur))
+			cur = cur[:0]
+			w = 0
+		}
+		cur = append(cur, r)
+		w += rw
+	}
+	if len(cur) > 0 || len(out) == 0 {
+		out = append(out, string(cur))
+	}
+	return out
+}
+
+// wrapRowCount returns how many display rows s occupies at the given width.
+func wrapRowCount(s string, width int) int {
+	if width <= 0 || s == "" {
+		return 1
+	}
+	w := 0
+	rows := 1
+	for _, r := range s {
+		rw := runeWidth(r)
+		if rw == 0 {
+			continue
+		}
+		if w+rw > width && w > 0 {
+			rows++
+			w = 0
+		}
+		w += rw
+	}
+	return rows
+}

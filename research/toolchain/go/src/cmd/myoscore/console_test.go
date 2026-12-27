@@ -62,6 +62,13 @@ func (h *fakeHost) Call(addr uintptr, a, b int) int {
 			fmt.Printf("chatty-line-%02d\n", i)
 		}
 		return 0
+	case "fake/long":
+		fmt.Println("LONGSTART:" + strings.Repeat("0123456789", 20) + ":LONGEND")
+		return 0
+	case "fake/cjk":
+		fmt.Println("CJKSTART" + strings.Repeat("汉字测试", 12) + "CJKEND")
+		fmt.Println("mixed ascii 与 中文 mixed end")
+		return 0
 	case "fake/exit":
 		fmt.Println("before-exit")
 		os.Exit(5)
@@ -277,6 +284,25 @@ func (f *fakeTerm) click(x, y int) {
 	f.send(Event{Kind: EvMouse, Mouse: MouseEvent{Action: MouseRelease, Button: 0, X: x, Y: y}})
 }
 
+func (f *fakeTerm) press(x, y int) {
+	f.send(Event{Kind: EvMouse, Mouse: MouseEvent{Action: MousePress, Button: 0, X: x, Y: y}})
+}
+
+func (f *fakeTerm) drag(x, y int) {
+	f.send(Event{Kind: EvMouse, Mouse: MouseEvent{Action: MouseDrag, Button: 0, X: x, Y: y}})
+}
+
+func (f *fakeTerm) release(x, y int) {
+	f.send(Event{Kind: EvMouse, Mouse: MouseEvent{Action: MouseRelease, Button: 0, X: x, Y: y}})
+}
+
+func (f *fakeTerm) dblclick(x, y int) {
+	f.press(x, y)
+	f.release(x, y)
+	f.press(x, y)
+	f.release(x, y)
+}
+
 func (f *fakeTerm) wheel(x, y int, up bool) {
 	action := MouseWheelDown
 	if up {
@@ -425,7 +451,11 @@ func newTUITest(t *testing.T, cols, rows int) (*fakeHost, *Manager, *fakeTerm, *
 	// initialisation.
 	oldColors := tuiColors
 	tuiColors = true
-	t.Cleanup(func() { tuiColors = oldColors })
+	setStdioCaptureHost(false)
+	t.Cleanup(func() {
+		tuiColors = oldColors
+		setStdioCaptureHost(true)
+	})
 	m := newManager(h)
 	var lineBuf bytes.Buffer
 	m.lineWriter = &lineBuf
@@ -451,12 +481,50 @@ func initFrame(t *testing.T, tui *tuiState, term *fakeTerm) []string {
 	return lastFrame(term.text())
 }
 
+// flattenPane removes wrapping/padding so assertions can match text that was
+// soft-wrapped across rows.
+func flattenPane(txt string) string {
+	r := strings.NewReplacer("\n", "", " ", "", "\u2502", "", "\u256d", "", "\u256e", "", "\u2570", "", "\u256f", "", "\u2500", "")
+	return r.Replace(txt)
+}
+
+// checkFrameGeometry asserts every row has exactly cols cells and every pane's
+// vertical borders sit in the expected columns.
+func checkFrameGeometry(t *testing.T, rows []string, cols int, l layout) {
+	t.Helper()
+	if len(rows) != l.rows {
+		t.Errorf("frame has %d rows, want %d", len(rows), l.rows)
+	}
+	for i, row := range rows {
+		if got := textWidth(stripANSI(row)); got != cols {
+			t.Errorf("row %d width = %d, want %d: %q", i, got, cols, stripANSI(row))
+		}
+	}
+	checkBorders := func(r rect) {
+		for y := r.y0 + 1; y < r.y1; y++ {
+			line := []rune(stripANSI(rows[y]))
+			if r.x0 < len(line) && line[r.x0] != '\u2502' {
+				t.Errorf("row %d: left border of pane at x=%d is %q, want │", y, r.x0, line[r.x0])
+			}
+			if r.x1 < len(line) && line[r.x1] != '\u2502' {
+				t.Errorf("row %d: right border of pane at x=%d is %q, want │", y, r.x1, line[r.x1])
+			}
+		}
+	}
+	if l.console.w() > 0 {
+		checkBorders(l.console)
+	}
+	for _, mg := range l.modules {
+		checkBorders(mg.r)
+	}
+}
+
 // TestFullScreenConsoleMultiplexer drives the full-screen console directly
 // (Render + injected events): colored panels, click a pane/tab to focus, keys
 // go only to the focused module's stdin, console commands run, keyboard Tab
 // cycling, cursor editing and history.
 func TestFullScreenConsoleMultiplexer(t *testing.T) {
-	_, m, term, tui := newTUITest(t, 110, 32)
+	_, m, term, tui := newTUITest(t, 120, 32)
 	for _, cmd := range []string{"load printer", "load echo", "start 1", "start 2"} {
 		if err := m.exec(cmd); err != nil {
 			t.Fatalf("%s: %v", cmd, err)
@@ -480,7 +548,7 @@ func TestFullScreenConsoleMultiplexer(t *testing.T) {
 	}
 
 	// ---- header, tabs, footer ----
-	for _, want := range []string{"Vino", "native module host", "0 console", "1 fake/printer", "2 fake/echo"} {
+	for _, want := range []string{"Vino", "native module host", "keyboard ▸ console", "0 console", "1 fake/printer", "2 fake/echo"} {
 		if !strings.Contains(plain, want) {
 			t.Errorf("frame missing %q", want)
 		}
@@ -626,15 +694,15 @@ func TestFullScreenConsoleMultiplexer(t *testing.T) {
 
 	// ---- history: Up recalls the last command, Down clears it ----
 	term.key(keyUp)
-	tui.Render()
-	if got := string(tui.input); got != "echo aXb" {
-		t.Errorf("history Up gave input %q, want %q", got, "echo aXb")
-	}
+	waitFor(t, "history Up recalls the last command", func() bool {
+		tui.Render()
+		return string(tui.input) == "echo aXb"
+	})
 	term.key(keyDown)
-	tui.Render()
-	if got := string(tui.input); got != "" {
-		t.Errorf("history Down left input %q, want empty", got)
-	}
+	waitFor(t, "history Down clears the input", func() bool {
+		tui.Render()
+		return string(tui.input) == ""
+	})
 
 	// ---- keyboard: Tab / Shift+Tab cycle focus console -> gen1 -> gen2 -> console ----
 	if f := tui.focus(); f != 0 {
@@ -757,6 +825,8 @@ func TestFullScreenConsoleQuitCommand(t *testing.T) {
 	h := setupTestHost(t)
 	term := newFakeTerm(110, 32)
 	lastTerm = term
+	setStdioCaptureHost(false)
+	t.Cleanup(func() { setStdioCaptureHost(true) })
 	var lineBuf bytes.Buffer
 	m := newManager(h)
 	m.lineWriter = &lineBuf
@@ -794,5 +864,530 @@ func TestFullScreenConsoleQuitCommand(t *testing.T) {
 	close(term.events)
 	if lineBuf.Len() != 0 {
 		t.Errorf("full-screen console wrote to raw stdout: %q", lineBuf.String())
+	}
+}
+
+// TestFullScreenConsoleSoftWrap checks that long lines in both the console pane
+// and a module pane wrap instead of being cut off at the pane edge.
+func TestFullScreenConsoleSoftWrap(t *testing.T) {
+	_, m, term, tui := newTUITest(t, 100, 32)
+	// Console pane: a long `echo` line (wider than the console pane) wraps so
+	// both its head and its tail are visible.
+	long := "WRAPSTART" + strings.Repeat("z", 80) + "WRAPEND"
+	term.typeText("echo " + long + "\n")
+	select {
+	case line := <-tui.cmdCh:
+		if err := m.exec(line); err != nil {
+			t.Fatalf("exec echo: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("console did not submit the long echo command")
+	}
+	waitFor(t, "long console line wrapped (tail visible)", func() bool {
+		rows := initFrame(t, tui, term)
+		txt := paneText(rows, tui.lastLayout.console)
+		return strings.Contains(txt, "WRAPSTART") && strings.Contains(txt, "WRAPEND")
+	})
+	// Module pane: a 200-char output line wraps so its tail is visible too.
+	if err := m.exec("load long"); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.exec("run 1"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "long module line wrapped (tail visible)", func() bool {
+		rows := initFrame(t, tui, term)
+		r, ok := findPane(tui.lastLayout, 1)
+		if !ok {
+			return false
+		}
+		txt := paneText(rows, r)
+		return strings.Contains(txt, "LONGSTART:") && strings.Contains(txt, ":LONGEND")
+	})
+	rows := initFrame(t, tui, term)
+	r, _ := findPane(tui.lastLayout, 1)
+	txt := paneText(rows, r)
+	if n := strings.Count(txt, "0123456789"); n < 10 {
+		t.Errorf("wrapped module line split into only %d chunks, want >= 10:\n%s", n, txt)
+	}
+	// Every rendered row still has exactly the terminal width (no overflow).
+	for i, row := range rows {
+		if got := textWidth(stripANSI(row)); got != 100 {
+			t.Errorf("row %d has width %d, want 100: %q", i, got, stripANSI(row))
+		}
+	}
+}
+
+// TestFullScreenConsoleDragResize checks dragging the console|modules divider,
+// a divider between two module panes, and the stacked-layout divider.
+func TestFullScreenConsoleDragResize(t *testing.T) {
+	_, m, term, tui := newTUITest(t, 110, 32)
+	for _, cmd := range []string{"load printer", "load echo", "start 1", "start 2"} {
+		if err := m.exec(cmd); err != nil {
+			t.Fatalf("%s: %v", cmd, err)
+		}
+	}
+	waitFor(t, "module panes ready", func() bool {
+		initFrame(t, tui, term)
+		return len(tui.lastLayout.modules) == 2
+	})
+	initFrame(t, tui, term)
+	l := tui.lastLayout
+	w0 := l.console.w()
+	vd := l.vDivX
+	if vd <= 0 {
+		t.Fatalf("no vertical divider in split layout: %+v", l)
+	}
+	// Drag the console|modules divider 8 cells to the right.
+	term.press(vd, l.rows/2)
+	term.drag(vd+4, l.rows/2)
+	term.drag(vd+8, l.rows/2)
+	term.release(vd+8, l.rows/2)
+	waitFor(t, "console pane widened by divider drag", func() bool {
+		initFrame(t, tui, term)
+		return tui.lastLayout.console.w() >= w0+6
+	})
+	// Drag the divider between gen 1 and gen 2 down by 2 rows.
+	initFrame(t, tui, term)
+	l = tui.lastLayout
+	if len(l.modDivs) != 1 {
+		t.Fatalf("expected one module divider, got %v", l.modDivs)
+	}
+	h0, h1 := l.modules[0].r.h(), l.modules[1].r.h()
+	bx, by := l.modules[0].r.x0+4, l.modDivs[0]
+	term.press(bx, by)
+	term.drag(bx, by+1)
+	term.drag(bx, by+2)
+	term.release(bx, by+2)
+	waitFor(t, "module panes resized by divider drag", func() bool {
+		initFrame(t, tui, term)
+		mm := tui.lastLayout.modules
+		if len(mm) != 2 {
+			return false
+		}
+		return mm[0].r.h() >= h0+1 && mm[1].r.h() <= h1-1
+	})
+	// Stacked layout: drag the console|modules divider down by 2 rows.
+	term.resize(70, 24)
+	waitFor(t, "stacked layout active", func() bool {
+		initFrame(t, tui, term)
+		l := tui.lastLayout
+		return l.cols == 70 && l.hDivTop >= 0 && len(l.modules) == 2
+	})
+	initFrame(t, tui, term)
+	l = tui.lastLayout
+	c0 := l.console.h()
+	term.press(5, l.hDivTop)
+	term.drag(5, l.hDivTop+2)
+	term.release(5, l.hDivTop+2)
+	waitFor(t, "stacked console pane resized by divider drag", func() bool {
+		initFrame(t, tui, term)
+		return tui.lastLayout.console.h() >= c0+1
+	})
+}
+
+// TestFullScreenConsoleZoom checks double-click zoom: a pane fills the body,
+// keys keep going to the right place, Esc restores the split layout, and
+// clicking another tab leaves zoom and focuses that pane.
+func TestFullScreenConsoleZoom(t *testing.T) {
+	_, m, term, tui := newTUITest(t, 110, 32)
+	for _, cmd := range []string{"load printer", "load echo", "start 1", "start 2"} {
+		if err := m.exec(cmd); err != nil {
+			t.Fatalf("%s: %v", cmd, err)
+		}
+	}
+	waitFor(t, "gen 2 pane ready", func() bool {
+		rows := initFrame(t, tui, term)
+		r, ok := findPane(tui.lastLayout, 2)
+		return ok && strings.Contains(paneText(rows, r), "no output yet")
+	})
+	initFrame(t, tui, term)
+	r2, _ := findPane(tui.lastLayout, 2)
+	// Double-click the gen 2 pane -> zoom; keys now go to gen 2's stdin.
+	term.dblclick((r2.x0+r2.x1)/2, (r2.y0+r2.y1)/2)
+	waitFor(t, "gen 2 pane zoomed to full body", func() bool {
+		rows := initFrame(t, tui, term)
+		l := tui.lastLayout
+		if len(l.modules) != 1 || l.modules[0].gen != 2 {
+			return false
+		}
+		return l.modules[0].r.w() == 110 && strings.Contains(paneText(rows, l.modules[0].r), "typing")
+	})
+	term.typeText("hi\n")
+	waitFor(t, "zoomed gen 2 echoes input", func() bool {
+		rows := initFrame(t, tui, term)
+		return strings.Contains(paneText(rows, tui.lastLayout.modules[0].r), "echo:hi")
+	})
+	// Esc restores the split layout.
+	term.key(keyEsc)
+	waitFor(t, "Esc restores split layout", func() bool {
+		initFrame(t, tui, term)
+		l := tui.lastLayout
+		return len(l.modules) == 2 && l.console.w() > 0
+	})
+	// Double-click the console tab: zoom the console, then click the gen 1 tab
+	// to leave zoom and focus gen 1.
+	initFrame(t, tui, term)
+	tab0, ok := findTab(tui.lastLayout, 0)
+	if !ok {
+		t.Fatal("no console tab")
+	}
+	term.dblclick(tab0.x0+1, tui.lastLayout.tabY)
+	waitFor(t, "console pane zoomed", func() bool {
+		rows := initFrame(t, tui, term)
+		l := tui.lastLayout
+		return len(l.modules) == 0 && l.console.w() == 110 && strings.Contains(paneText(rows, l.console), "console")
+	})
+	tab1, ok := findTab(tui.lastLayout, 1)
+	if !ok {
+		t.Fatal("no gen 1 tab while zoomed")
+	}
+	term.click(tab1.x0+1, tui.lastLayout.tabY)
+	waitFor(t, "tab click leaves zoom and focuses gen 1", func() bool {
+		initFrame(t, tui, term)
+		l := tui.lastLayout
+		return len(l.modules) == 2 && tui.focus() == 1
+	})
+}
+
+// TestConsoleHelp checks `help`, `help <command>` and unknown topics: the guide
+// must carry real usage instructions, not just a list of names.
+func TestConsoleHelp(t *testing.T) {
+	_, m, term, tui := newTUITest(t, 110, 32)
+	initFrame(t, tui, term)
+	// Run `help` through the console pane (typed + Enter).
+	term.typeText("help\n")
+	select {
+	case line := <-tui.cmdCh:
+		if line != "help" {
+			t.Fatalf("submitted %q, want help", line)
+		}
+		if err := m.exec(line); err != nil {
+			t.Fatalf("exec help: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("console did not submit help")
+	}
+	// The overview ends with the demo-script/topic lines; scroll up to reach the top.
+	// Long lines are soft-wrapped, so compare on a flattened view of the pane text
+	// (box borders / padding / newlines removed).
+	flat := func(txt string) string {
+		r := strings.NewReplacer("\n", "", " ", "", "│", "", "╭", "", "╮", "", "╰", "", "╯", "", "─", "")
+		return r.Replace(txt)
+	}
+	waitFor(t, "help overview tail in console", func() bool {
+		rows := initFrame(t, tui, term)
+		txt := flat(paneText(rows, tui.lastLayout.console))
+		return strings.Contains(txt, "module-ctl-demo.txt") && strings.Contains(txt, "module-ctl-output-demo.txt")
+	})
+	conRect := tui.lastLayout.console
+	for i := 0; i < 40; i++ {
+		term.wheel((conRect.x0+conRect.x1)/2, (conRect.y0+conRect.y1)/2, true)
+	}
+	waitFor(t, "help overview top in console", func() bool {
+		rows := initFrame(t, tui, term)
+		txt := flat(paneText(rows, tui.lastLayout.console))
+		return strings.Contains(txt, "quickguide") && strings.Contains(txt, "Mouse") && strings.Contains(txt, "Screen")
+	})
+	// `help input`: a detailed page with usage, description and example.
+	term.typeText("help input\n")
+	select {
+	case line := <-tui.cmdCh:
+		if line != "help input" {
+			t.Fatalf("submitted %q, want help input", line)
+		}
+		if err := m.exec(line); err != nil {
+			t.Fatalf("exec help input: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("console did not submit help input")
+	}
+	waitFor(t, "help input page in console", func() bool {
+		rows := initFrame(t, tui, term)
+		txt := flat(paneText(rows, tui.lastLayout.console))
+		return strings.Contains(txt, "usage:") && strings.Contains(txt, "example:") && strings.Contains(txt, "stdin")
+	})
+	// Unknown topic is an error that lists the available topics.
+	err := m.exec("help nosuchtopic")
+	if err == nil || !strings.Contains(err.Error(), "unknown help topic") || !strings.Contains(err.Error(), "input") {
+		t.Errorf("help unknown topic error = %v, want unknown-topic error listing topics", err)
+	}
+	// Every command in the overview has a detailed page.
+	for _, cmd := range []string{"load", "update", "activate", "rollback", "start", "run", "wait", "input", "eof",
+		"list", "status", "acquire", "drain", "retire", "hold", "unload", "route", "call", "focus", "echo", "sleep", "quit", "help",
+		"keys", "mouse", "layout", "io", "modules", "routes", "refs", "faults"} {
+		if _, ok := helpPages[cmd]; !ok {
+			t.Errorf("help page missing for %q", cmd)
+		}
+	}
+}
+
+// TestFullScreenConsoleCommandsAndEcho types a sequence of management commands
+// into the console pane and checks that each submitted command is echoed in the
+// log exactly as typed, in order, followed by its result - never a different or
+// stale command.
+func TestFullScreenConsoleCommandsAndEcho(t *testing.T) {
+	_, m, term, tui := newTUITest(t, 110, 32)
+	initFrame(t, tui, term)
+	type step struct {
+		cmd  string
+		want string
+	}
+	steps := []step{
+		{"echo one-e2e", "one-e2e"},
+		{"load printer", "gen 1 loaded: fake/printer"},
+		{"start 1", "started gen 1: fake/printer"},
+		{"wait 1", "wait gen 1: fake/printer() = 7"},
+		{"list", "1   fake/printer"},
+		{"help route", "usage:   route"},
+	}
+	for _, st := range steps {
+		term.typeText(st.cmd + "\n")
+		select {
+		case line := <-tui.cmdCh:
+			if line != st.cmd {
+				t.Fatalf("console submitted %q, want %q", line, st.cmd)
+			}
+			if err := m.exec(line); err != nil {
+				t.Fatalf("exec %q: %v", line, err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("console did not submit %q", st.cmd)
+		}
+		waitFor(t, "result of "+st.cmd, func() bool {
+			rows := initFrame(t, tui, term)
+			return strings.Contains(flattenPane(paneText(rows, tui.lastLayout.console)), strings.ReplaceAll(st.want, " ", ""))
+		})
+	}
+	// The console log must contain the echoed commands in the submitted order,
+	// exactly as typed (never a different or reordered command).
+	tui.mu.Lock()
+	logLines := append([]string(nil), tui.console...)
+	tui.mu.Unlock()
+	joined := strings.Join(logLines, "\n")
+	flatLog := strings.NewReplacer(" ", "").Replace(joined)
+	idx := 0
+	for _, st := range steps {
+		needle := "❯" + strings.ReplaceAll(st.cmd, " ", "")
+		k := strings.Index(flatLog[idx:], needle)
+		if k < 0 {
+			t.Fatalf("console log missing echo of %q after index %d; full log:\n%s", st.cmd, idx, joined)
+		}
+		idx += k + len(needle)
+	}
+	// The command line is empty again after each submit.
+	if got := string(tui.input); got != "" {
+		t.Errorf("input after submits = %q, want empty", got)
+	}
+}
+
+// TestFullScreenConsoleKeyboardAndEOF drives the TUI with the keyboard only:
+// Tab switches panes, keys in a module pane reach only that module's stdin, and
+// Ctrl+D closes its stdin so the module reads EOF and finishes.
+func TestFullScreenConsoleKeyboardAndEOF(t *testing.T) {
+	_, m, term, tui := newTUITest(t, 110, 32)
+	for _, cmd := range []string{"load printer", "load echo", "start 2"} {
+		if err := m.exec(cmd); err != nil {
+			t.Fatalf("%s: %v", cmd, err)
+		}
+	}
+	initFrame(t, tui, term)
+	if f := tui.focus(); f != 0 {
+		t.Fatalf("initial focus = %d, want console", f)
+	}
+	// Tab -> gen 1 -> gen 2 (echo).
+	tui.handleEvent(Event{Kind: EvKey, Key: []byte(keyTab)})
+	tui.handleEvent(Event{Kind: EvKey, Key: []byte(keyTab)})
+	if f := tui.focus(); f != 2 {
+		t.Fatalf("focus after 2x Tab = %d, want 2", f)
+	}
+	waitFor(t, "gen 2 focused", func() bool {
+		rows := initFrame(t, tui, term)
+		return strings.Contains(framePlainText(rows), "keyboard ▸ gen 2 fake/echo")
+	})
+	// A literal Tab while a module pane is focused switches panes instead of
+	// reaching the module: type "a", Tab, "b" -> only "a" reaches gen 2.
+	term.typeText("a")
+	term.key(keyTab) // -> console (focus leaves gen 2)
+	waitFor(t, "Tab left gen 2 for console", func() bool {
+		initFrame(t, tui, term)
+		return tui.focus() == 0
+	})
+	term.key(keyShiftTab) // -> back to gen 2
+	waitFor(t, "Shift+Tab back to gen 2", func() bool {
+		initFrame(t, tui, term)
+		return tui.focus() == 2
+	})
+	term.typeText("b\n")
+	waitFor(t, "gen 2 echoes the typed line", func() bool {
+		rows := initFrame(t, tui, term)
+		r, ok := findPane(tui.lastLayout, 2)
+		if !ok {
+			return false
+		}
+		txt := paneText(rows, r)
+		return strings.Contains(txt, "echo:ab") && !strings.Contains(txt, "echo:b")
+	})
+	// Console pane must not contain the module's echo output.
+	rows := initFrame(t, tui, term)
+	conTxt := paneText(rows, tui.lastLayout.console)
+	for _, bad := range []string{"echo:ab", "printer-line"} {
+		if strings.Contains(conTxt, bad) {
+			t.Errorf("console pane contains module output %q:\n%s", bad, conTxt)
+		}
+	}
+	// Ctrl+D in the module pane closes its stdin -> module reads EOF, returns 42.
+	term.key("\x04")
+	waitFor(t, "gen 2 finished after Ctrl+D EOF", func() bool {
+		rows := initFrame(t, tui, term)
+		r, ok := findPane(tui.lastLayout, 2)
+		if !ok {
+			return false
+		}
+		return strings.Contains(paneText(rows, r), "exited 42") && strings.Contains(framePlainText(rows), "✔ 1 exited")
+	})
+	// Typing more keys after the module exited does not resurrect it.
+	term.typeText("zzz\n")
+	time.Sleep(50 * time.Millisecond)
+	rows = initFrame(t, tui, term)
+	if txt := paneText(rows, func() rect { r, _ := findPane(tui.lastLayout, 2); return r }()); strings.Contains(txt, "echo:zzz") {
+		t.Errorf("exited module still echoed input:\n%s", txt)
+	}
+}
+
+// TestFullScreenConsoleLayoutSweep renders a populated state at many terminal
+// sizes: no panic, every row is exactly cols cells, and pane borders stay in
+// their columns (including the stacked narrow layout).
+func TestFullScreenConsoleLayoutSweep(t *testing.T) {
+	_, m, term, tui := newTUITest(t, 110, 32)
+	for _, cmd := range []string{"load printer", "load echo", "load chatty", "load long", "load cjk", "start 3", "start 4", "start 5"} {
+		if err := m.exec(cmd); err != nil {
+			t.Fatalf("%s: %v", cmd, err)
+		}
+	}
+	for i := 0; i < 30; i++ {
+		term.typeText("echo sweep-" + strings.Repeat("x", 20) + "\n")
+		select {
+		case line := <-tui.cmdCh:
+			if err := m.exec(line); err != nil {
+				t.Fatalf("exec: %v", err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("console did not submit sweep echo")
+		}
+	}
+	for _, cols := range []int{40, 55, 70, 87, 88, 99, 110, 130, 160} {
+		for _, rows := range []int{12, 14, 18, 24, 32, 44} {
+			term.mu.Lock()
+			term.cols, term.rows = cols, rows
+			term.mu.Unlock()
+			term.send(Event{Kind: EvResize})
+			waitFor(t, "resize applied", func() bool {
+				initFrame(t, tui, term)
+				return tui.lastLayout.cols == cols && tui.lastLayout.rows == rows
+			})
+			gotRows := initFrame(t, tui, term)
+			checkFrameGeometry(t, gotRows, cols, tui.lastLayout)
+			// The top row always carries the brand and the focus pill.
+			top := stripANSI(gotRows[0])
+			if !strings.Contains(top, "Vino") || !strings.Contains(top, "keyboard") {
+				t.Errorf("%dx%d: header missing brand/focus: %q", cols, rows, top)
+			}
+		}
+	}
+}
+
+// TestFullScreenConsoleHiddenModules checks that when there are more modules
+// than fit, a "+N more" row is shown and focusing a hidden module via its tab
+// brings it into view.
+func TestFullScreenConsoleHiddenModules(t *testing.T) {
+	_, m, term, tui := newTUITest(t, 110, 16)
+	for _, cmd := range []string{"load printer", "load echo", "load chatty", "load long", "load cjk"} {
+		if err := m.exec(cmd); err != nil {
+			t.Fatalf("%s: %v", cmd, err)
+		}
+	}
+	initFrame(t, tui, term)
+	l := tui.lastLayout
+	if len(l.modules) >= 5 {
+		t.Fatalf("expected hidden modules at rows=16, got %d visible", len(l.modules))
+	}
+	plain := framePlainText(initFrame(t, tui, term))
+	if !strings.Contains(plain, "more module(s)") {
+		t.Errorf("frame missing '+N more' hint:\n%s", plain)
+	}
+	// Tab to the last module: it must be swapped into the visible pane list.
+	tab5, ok := findTab(l, 5)
+	if !ok {
+		t.Fatalf("no tab for gen 5; tabs=%v", l.tabHits)
+	}
+	term.click(tab5.x0+1, l.tabY)
+	waitFor(t, "hidden gen 5 becomes visible when focused", func() bool {
+		initFrame(t, tui, term)
+		_, ok := findPane(tui.lastLayout, 5)
+		return ok && tui.focus() == 5
+	})
+}
+
+// TestFullScreenConsoleCJKAndBorders checks wide (CJK) module output wrapping:
+// borders stay aligned, the full line (head and tail) is shown, and every row
+// keeps the terminal width.
+func TestFullScreenConsoleCJKAndBorders(t *testing.T) {
+	_, m, term, tui := newTUITest(t, 110, 32)
+	for _, cmd := range []string{"load cjk", "run 1"} {
+		if err := m.exec(cmd); err != nil {
+			t.Fatalf("%s: %v", cmd, err)
+		}
+	}
+	waitFor(t, "CJK output wrapped in pane", func() bool {
+		rows := initFrame(t, tui, term)
+		r, ok := findPane(tui.lastLayout, 1)
+		if !ok {
+			return false
+		}
+		txt := flattenPane(paneText(rows, r))
+		return strings.Contains(txt, "CJKSTART") && strings.Contains(txt, "CJKEND") && strings.Contains(txt, "mixedascii与中文mixedend")
+	})
+	rows := initFrame(t, tui, term)
+	checkFrameGeometry(t, rows, 110, tui.lastLayout)
+	// The CJK line must occupy several rows (wide runes count 2 cells).
+	r, _ := findPane(tui.lastLayout, 1)
+	if txt := paneText(rows, r); !strings.Contains(txt, "汉字测试") {
+		t.Errorf("CJK content missing:\n%s", txt)
+	}
+}
+
+// TestFullScreenConsoleNoColor checks the NO_COLOR path: no 256-color SGR is
+// emitted, but the layout, focus pill and text remain readable.
+func TestFullScreenConsoleNoColor(t *testing.T) {
+	_, m, term, tui := newTUITest(t, 110, 32)
+	for _, cmd := range []string{"load printer", "start 1"} {
+		if err := m.exec(cmd); err != nil {
+			t.Fatalf("%s: %v", cmd, err)
+		}
+	}
+	waitFor(t, "printer output", func() bool {
+		rows := initFrame(t, tui, term)
+		r, ok := findPane(tui.lastLayout, 1)
+		return ok && strings.Contains(paneText(rows, r), "printer-line-1")
+	})
+	old := tuiColors
+	tuiColors = false
+	defer func() { tuiColors = old }()
+	tui.Render()
+	rows := lastFrame(term.text())
+	raw := strings.Join(rows, "\n")
+	if strings.Contains(raw, "\x1b[38;5;") || strings.Contains(raw, "\x1b[48;5;") {
+		t.Errorf("NO_COLOR path still emitted 256-color SGR in the last frame")
+	}
+	plain := framePlainText(rows)
+	for _, want := range []string{"Vino", "keyboard ▸ console", "0 console", "printer-line-1", "╭", "│"} {
+		if !strings.Contains(plain, want) {
+			t.Errorf("NO_COLOR frame missing %q:\n%s", want, plain)
+		}
+	}
+	// Focus is still marked with reverse video (or bold) without colors.
+	if !strings.Contains(raw, "\x1b[7m") && !strings.Contains(raw, "\x1b[1m") {
+		t.Errorf("NO_COLOR frame lost focus emphasis (no reverse/bold SGR)")
 	}
 }

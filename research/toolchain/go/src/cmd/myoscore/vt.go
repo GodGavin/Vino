@@ -176,9 +176,20 @@ func (v *moduleVT) stdinPending() int {
 // ---------------- stdio hook ----------------
 
 var (
-	activeMu      sync.RWMutex
-	activeManager *Manager
+	activeMu         sync.RWMutex
+	activeManager    *Manager
+	stdioCaptureHost = true // host writes go to the console pane while a TUI is active
 )
+
+// setStdioCaptureHost controls whether host (non-module) writes on os.Stdout /
+// os.Stderr are routed into the full-screen console pane. Unit tests disable it
+// so that testing's own output (including failure messages) goes to the real
+// stdout while a fake TUI is still attached.
+func setStdioCaptureHost(on bool) {
+	activeMu.Lock()
+	stdioCaptureHost = on
+	activeMu.Unlock()
+}
 
 // InstallStdioHook installs the os.MyOSStdioHook that routes a module
 // goroutine's os.Stdin/os.Stdout/os.Stderr to that module's own virtual
@@ -229,9 +240,14 @@ func stdioHook(which int, buf uintptr, n int, write bool) (int, error, bool) {
 	}
 	// Host goroutine: in the full-screen console, host prints go to the
 	// management console pane (the renderer owns the real terminal).
-	if tui := m.getTUI(); tui != nil && write {
-		tui.appendConsoleBytes(b)
-		return n, nil, true
+	activeMu.RLock()
+	capture := stdioCaptureHost
+	activeMu.RUnlock()
+	if capture && write {
+		if tui := m.getTUI(); tui != nil {
+			tui.appendConsoleBytes(b)
+			return n, nil, true
+		}
 	}
 	return 0, nil, false
 }

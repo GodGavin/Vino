@@ -50,7 +50,7 @@ func (t *unixTerminal) EnterRaw() error {
 	}
 	t.raw = true
 	// alternate screen, hide cursor, enable SGR mouse reporting, clear, home
-	t.writeRaw([]byte("\x1b[?1049h\x1b[?25l\x1b[?1000h\x1b[?1006h\x1b[2J\x1b[H"))
+	t.writeRaw([]byte("\x1b[?1049h\x1b[?25l\x1b[?1000h\x1b[?1002h\x1b[?1006h\x1b[2J\x1b[H"))
 	return nil
 }
 
@@ -59,7 +59,7 @@ func (t *unixTerminal) LeaveRaw() {
 		_ = ioctlSetTermios(t.inFd, &t.orig)
 		t.raw = false
 	}
-	t.writeRaw([]byte("\x1b[?1006l\x1b[?1000l\x1b[?25h\x1b[?1049l"))
+	t.writeRaw([]byte("\x1b[?1006l\x1b[?1002l\x1b[?1000l\x1b[?25h\x1b[?1049l"))
 }
 
 func (t *unixTerminal) writeRaw(p []byte) {
@@ -247,9 +247,6 @@ func parseSGRMouse(body string, press bool) (mev MouseEvent, emit bool, ok bool)
 	mev.X = x - 1
 	mev.Y = y - 1
 	switch {
-	case code&32 != 0:
-		// Motion/drag: ignored (no hover effects).
-		return mev, false, true
 	case code&64 != 0:
 		// Wheel: only the press event matters.
 		if !press {
@@ -260,6 +257,16 @@ func parseSGRMouse(body string, press bool) (mev MouseEvent, emit bool, ok bool)
 		} else {
 			mev.Action = MouseWheelDown
 		}
+		return mev, true, true
+	case code&32 != 0:
+		// Motion while a button is held (mode 1002): report a drag so the UI
+		// can move pane dividers. Motion with no button (code 35) is ignored.
+		btn := code & 3
+		if btn == 3 {
+			return mev, false, true
+		}
+		mev.Button = btn
+		mev.Action = MouseDrag
 		return mev, true, true
 	default:
 		mev.Button = code & 3

@@ -359,10 +359,10 @@ func (t *realTerminal) translate(rec *inputRecord) []Event {
 				action = MouseWheelDown
 			}
 			return []Event{{Kind: EvMouse, Mouse: MouseEvent{Action: action, X: x, Y: y}}}
-		case flags&mouseMoved != 0:
-			return nil
 		}
-		// Button press/release. Decide by the change in the button-state bits.
+		// Button press/release/drag. Decide by the change in the button-state
+		// bits: a new bit press, all bits cleared release, same held bits while
+		// moving a drag (used to move pane dividers).
 		changed := buttons &^ t.lastButtons
 		if buttons != 0 && changed != 0 {
 			btn := 0
@@ -382,6 +382,20 @@ func (t *realTerminal) translate(rec *inputRecord) []Event {
 			btn := t.lastButton
 			t.lastButtons = 0
 			return []Event{{Kind: EvMouse, Mouse: MouseEvent{Action: MouseRelease, Button: btn, X: x, Y: y}}}
+		}
+		if buttons != 0 && flags&mouseMoved != 0 {
+			btn := 0
+			switch {
+			case buttons&fromLeft1st != 0:
+				btn = 0
+			case buttons&fromLeft2nd != 0:
+				btn = 1
+			case buttons&rightmostBtn != 0:
+				btn = 2
+			}
+			t.lastButtons = buttons
+			t.lastButton = btn
+			return []Event{{Kind: EvMouse, Mouse: MouseEvent{Action: MouseDrag, Button: btn, X: x, Y: y}}}
 		}
 		t.lastButtons = buttons
 		return nil

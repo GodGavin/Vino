@@ -699,6 +699,10 @@ UnloadModule(handle) -> status
 
 
 182. **全屏管理控制台 TUI 重做与 os 钩子逃逸修复**：`cmd/myoscore` 新增 `theme.go`/`term.go`/`term_unix.go` 并重写 `ui.go`、`term_linux.go`/`term_darwin.go`/`term_windows.go`：256 色 dark 主题（`NO_COLOR`/`TERM=dumb` 关闭颜色）、品牌顶栏+实时统计、可点击标签栏、圆角彩色面板、状态徽标、上下文提示栏、欢迎卡；鼠标点击面板/标签切焦点、滚轮滚动（Windows `ReadConsoleInputW` 的 `MOUSE_EVENT`；unix SGR 鼠标 `?1000h/?1006h`）、`Tab`/`Shift+Tab`/`Ctrl+]` 循环焦点、控制台行编辑/历史、模块面板按键只进该模块 stdin、`PageUp/PageDown` 滚动、尺寸变化重排（窄屏上下堆叠）；宽度感知（CJK/emoji=2 列）与窄字形集合保证中文控制台与 xterm 对齐；`os.MyOSStdioHook` 改为不泄漏指针的 `(which int, buf uintptr, size int, write bool)`（Linux 目标 `drbg.Read` 的 `new([48]byte)` 恢复不逃逸，修复 FIPS 默认开启下 `crypto/rand`/`crypto/mldsa` `TestAllocations` 在 Linux 的 +1/+2 分配）；`MyOSModuleInUse` 跳过 `_Gdead`/`_Gidle` goroutine 修复已退出模块 goroutine 缓存栈造成的卸载误拒；`startModule` 先输出 finished 再 close(done)；`cmd/myoscore` 单测覆盖多路复用/滚动缩放/欢迎卡/退出流程；`research/verify/img/fullscreen-console*.png` 预览图。
+> 注：随后按评审反馈继续完善 TUI（软换行、拖拽调整区域、双击放大、焦点药丸、完整 `help` 指南、真实控制台 E2E），见 183。
+
+
+183. **TUI 体验完善（软换行/拖拽缩放/双击放大/焦点药丸/完整 help）**：`theme.go` 显示宽度感知软换行（`wrapWidth/wrapRowCount`）；`ui.go` 新增拖拽分隔线（`MouseDrag`、`tryStartDrag/dragTo`、`consoleFrac/stackFrac/modHeights`、`layout.vDivX/hDivTop/hDivBot/modDivs`）、双击放大/`Esc` 还原（`setMaximized/unmaximize/maximized`）、顶栏 `keyboard ▸ console|gen N name` 焦点药丸、未聚焦 console 提示 `click or Tab: commands | keys -> gen N stdin`、`submit()` 滚回尾部；`term.go` 增 `MouseDrag`，Windows `MOUSE_MOVED`+按键→拖拽，unix SGR `?1002h` 拖拽跟踪；新 `help.go`：`help` 完整指南、`help <command>` 22 个详细页（usage/说明/example）、`help <topic>` 9 个专题页、未知主题报错；`unload` 对瞬态 `references` 拒绝重试 5 次（GC+10ms），脚本开启 `MYOS_UNLOAD_DEBUG` 诊断；`cmd/myoscore` 单测 14 项全屏 + 2 项行模式（新增 SoftWrap/DragResize/Zoom/CommandsAndEcho/KeyboardAndEOF/LayoutSweep/HiddenModules/CJKAndBorders/NoColor/Help），修复 `history Up/Down` 竞态；真实 Windows 控制台 E2E（注入真实鼠标/键盘，100+ 断言）通过；6 张预览图（overview/chat/help/drag/zoom/welcome）。
 
 
 ### 7.2 尚未验证/下一步门禁

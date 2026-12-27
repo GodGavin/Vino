@@ -2769,6 +2769,8 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 
 ### 1.172 全屏管理控制台重做（witr 风格彩色 TUI：可点击标签页/圆角面板/状态徽标/鼠标与滚轮）与 Linux crypto 分配测试根因修复
 
+> 注：随后按评审反馈继续完善 TUI（软换行、拖拽调整区域、双击放大、焦点药丸、完整 `help` 指南、真实控制台 E2E），见 1.173。
+
 - **背景**：初版全屏控制台只有黑白字符面板、焦点只能靠 `Ctrl+]`/`focus` 命令切换，评审判定"不酷、不实用"。参考 witr（`pranshuparmar/witr`：Go 编写、bubbletea/lipgloss 的现代 TUI——品牌顶栏、可点击标签页、紫色高亮选中、状态色、底部提示栏、鼠标点击/滚轮）与 lazygit/k9s 的布局习惯，在**保持宿主纯标准库**（不引入任何第三方依赖）的前提下重写了 `cmd/myoscore` 的 TUI 层。
 - **新界面**（`theme.go`、`ui.go`、`term.go`、`term_unix.go`、`term_linux.go`、`term_darwin.go`、`term_windows.go`）：
   - 256 色 dark 主题（`NO_COLOR`/`TERM=dumb` 关闭颜色，仅用粗体/反色标记焦点）；顶栏品牌徽标 + Go 版本 + 实时统计（模块/运行/退出/失败）+ 时钟；可点击标签栏（`0 console ❯`、`1 mod95 ✔`、`2 mod98 ◉`，当前标签蓝底白字、状态色徽标）；圆角边框面板（聚焦面板蓝色边框 + `▸ typing`，非聚焦暗灰）；管理面板彩色语法（命令回显紫、loaded 青、started 绿、finished 琥珀、error 红）；模块面板只显示自身输出且独立滚动；底部上下文提示栏 + 右侧 `vino` 徽标/错误摘要；无模块时显示渐变 `VINO` ASCII 欢迎卡 + QUICK START。
@@ -2782,6 +2784,22 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
   - 修复：钩子改为不泄漏指针的签名 `MyOSStdioHook(which int, buf uintptr, size int, write bool)`（`os/file_posix.go` 仅在 `f==Stdin` 读 / `f==Stdout|Stderr` 写且 `len(b)>0` 时调用，缓冲区以 `uintptr(unsafe.Pointer(unsafe.SliceData(b)))` 传入；`cmd/myoscore/vt.go` 在钩子内 `unsafe.Slice` 恢复并同步拷贝）。`-gcflags=-m` 在 1.27 与 1.26 的 Linux 目标均恢复 `new([48]byte) does not escape`（与上游/Windows 一致）；Windows 上 `go test cmd/myoscore` 与 `go vet cmd/myoscore` 通过；`run-go-tests.sh` 中临时的 crypto 重试/诊断已移除。
 - **卸载竞态修复（macOS）**：`MyOSModuleInUse` 跳过 `_Gdead`/`_Gidle` goroutine（模块运行结束后 goroutine 缓存在 `gFree`，栈上残留的模块返回地址会被误判为引用 → macOS `unload gen 2` 被拒）；`Manager.startModule` 改为先输出 `gen N (...) finished` 再 `close(run.done)`，使 `run`/`wait` 返回时模块已收尾。
 - **CI**：见 README“最近一次三端全绿（含 Go 自带测试）”。
+
+### 1.173 TUI 体验完善：软换行、拖拽调整区域、双击放大、焦点药丸与完整 help 指南（含真实控制台 E2E 验证）
+
+- **背景（评审反馈）**：① console 区域长行显示不全；② 希望拖拽调整区域大小；③ `help` 不能只列命令，需要完整具体的使用指导；④ 之前窗口里"命令不对/错乱"——复核为旧窗口焦点停留在 gen 2 模块面板（此前自动化点击留下的焦点），键入的命令进入了该模块 stdin 而非管理控制台；界面当时缺少足够醒目的焦点提示。
+- **改进**：
+  - **软换行**：管理面板与模块面板一律按面板内宽（显示宽度感知，CJK/emoji=2 列）换行；`image-sha256=`/`entry name=`/`help` 等超宽内容完整可见；滚动偏移以"换行后的显示行"计，`▴ N` 指示、滚回底部恢复跟随；`submit()` 提交命令时滚回尾部，保证结果可见。
+  - **拖拽调整区域**：终端新增拖拽事件（Windows `MOUSE_EVENT` 的 `MOUSE_MOVED`+按键保持 → `MouseDrag`；unix 开启 `?1002h` 拖拽跟踪并解析 SGR motion 码）；UI 支持拖动 `console|modules` 竖直分隔线（`consoleFrac`）、堆叠布局的水平分隔线（`stackFrac`）、两模块面板之间的分隔线（`modHeights`）；`tryStartDrag`/`dragTo` 命中并更新布局，焦点不变；窗口缩放时对存储高度做一致性校验并回落均分。
+  - **双击放大 / Esc 还原**：`setMaximized/unmaximize`、`layout` 放大态只渲染该面板（全宽主体）；双击面板或标签切换，`Esc` 或聚焦其它面板还原；放大状态下仍可滚动/输入/切标签。
+  - **焦点提示**：顶栏新增醒目的 `keyboard ▸ console` / 绿色 `keyboard ▸ gen N name` 药丸；未聚焦的管理面板输入行显示 `click or Tab: commands | keys -> gen N stdin`；底部提示栏与面板标题 `▸ typing` 同步。
+  - **完整 `help`**（新文件 `cmd/myoscore/help.go`）：`help` 输出完整指南（屏幕布局/鼠标/键盘/行模式/全部命令索引/示例/主题列表）；`help <command>` 为每个命令提供详细页（用途、`usage:`、行为、注意事项、`example:`）；`help <topic>` 提供 `keys/mouse/layout/io/modules/routes/refs/unload/faults` 专题；未知主题报错并列出可用主题。帮助文本按 `▸` 标题/`usage:`/`example:` 着色，并享受软换行。
+  - **欢迎卡**：QUICK START 增加 `drag a divider`、`double-click a pane`、`help` 提示。
+  - **卸载瞬态拒绝**：`unload` 命令在 loader 报 `references` 时最多重试 5 次（每次 `runtime.GC()`+10ms；仅当 `MYOS_UNLOAD_DEBUG` 设置时打印重试行），以容忍刚结束的模块 goroutine 在运行时 gFree 缓存中的短暂窗口；脚本在 `module-ctl-demo` 循环中开启 `MYOS_UNLOAD_DEBUG=1` 并在失败时打印 `myosUnload|unload gen|retry` 诊断行（macOS rep5 曾偶发 `unload gen 2` 被拒；`MyOSModuleInUse` 跳过 `_Gdead/_Gidle` 与 finished 先行保证已推出）。
+- **测试**：
+  - `cmd/myoscore` 全屏单元测试扩到 14 项 + 行模式 2 项全部通过：新增 `TestFullScreenConsoleSoftWrap`（console/模块长行换行、尾标记可见、每行宽度精确、chunk 数）、`TestFullScreenConsoleDragResize`（竖直/模块间/堆叠三个分隔线拖拽）、`TestFullScreenConsoleZoom`（双击放大、放大下输入仍进该模块、Esc 还原、点标签退出放大并聚焦）、`TestFullScreenConsoleCommandsAndEcho`（逐条比对"输入命令=控制台回显"与顺序，防错乱）、`TestFullScreenConsoleKeyboardAndEOF`（Tab/Shift+Tab 切换、焦点模块只收自己的按键、Ctrl+D→EOF→exited 42、退出后不再回显）、`TestFullScreenConsoleLayoutSweep`（40..160 列 × 12..44 行 54 种尺寸渲染：无 panic、每行恰为 cols、边框列对齐）、`TestFullScreenConsoleHiddenModules`（模块过多时 `+N more`，点标签把隐藏面板换入可视区）、`TestFullScreenConsoleCJKAndBorders`（CJK 输出换行后边框对齐、首尾完整）、`TestFullScreenConsoleNoColor`（无 256 色 SGR、保留粗体/反色焦点）、`TestConsoleHelp`（总览/单命令页/未知主题/全部帮助页存在）；另修复 Linux/macOS 上 `history Up/Down` 断言与输入循环的竞态（改用 `waitFor`），并为假终端测试增加 `setStdioCaptureHost(false)` 以免 testing 的失败信息被假控制台吞掉。
+  - **真实 Windows 控制台端到端验证**（`research/verify/tmp/tui_e2e.py`：启动真实窗口，经 `CONIN$` 注入真实 `INPUT_RECORD`（鼠标按下/拖动/双击/滚轮、键盘），读回控制台缓冲区逐项断言，共 100+ 检查全部通过）：初始状态/配色/徽标/提示栏；`list`、`echo`、`help input`、`help` 等命令的**回显与输入完全一致**；`help` 长行换行与滚动（`▴ 93` 到顶部）；点击 gen 2 仅其面板回显 `echo:hello`/`echo:second line`（console/gen1 无泄漏）；滚轮上下；`Ctrl+D` 使 gen 2 `exited 42`、统计 `0 running / 2 exited`；拖拽分隔线到 58 列（边框列逐一核对）；双击 gen 1 放大到全宽、`Esc` 还原；`quit` 后回到 shell 提示符。预览图更新：`fullscreen-console.png`、`-chat.png`、`-help.png`、`-drag.png`、`-zoom.png`、`-welcome.png`。
+- **CI 相关**：上一轮 CI 的 Go 自测失败均为 `TestFullScreenConsoleMultiplexer` 的 `history Up` 测试竞态（Windows/Linux/macOS 同因），已修复；`crypto/rand`、`crypto/mldsa` 分配测试在 Linux 已通过（1.172 的逃逸修复生效）；main-darwin `.myx` 已通过；126-darwin 偶发 `unload gen 2` 由本轮的重试+诊断覆盖。另修复本地 1.26 工作树被误覆盖的 `myoscore` 核心文件（`itablinks.go` 等 1.27 专有文件不得进入 1.26 分支）。
 
 ## 2. 跨 OS 与宿主机制验证
 
