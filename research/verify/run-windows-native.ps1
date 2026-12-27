@@ -377,6 +377,9 @@ if ($targetRc -eq 0 -or $targetText -notmatch 'target mismatch: linux/amd64') {
   exit 1
 }
 Write-Host "=== module-ctl-demo (5 repeats)"
+# Capture unload diagnostics if the macOS/heap reference scan ever rejects a
+# real unload (transient reference) - the console itself retries first.
+$env:MYOS_UNLOAD_DEBUG = '1'
 foreach ($rep in 1..5) {
   $ctlOut = & $loader ctl (Join-Path $root 'research/verify/module-ctl-demo.txt') 2>&1
   $ctlRc = $LASTEXITCODE
@@ -395,17 +398,22 @@ foreach ($rep in 1..5) {
     'release route api: gen 3 refs=0'
   )
   foreach ($pat in $ctlChecks) {
-    if ($ctlText -notmatch $pat) { Write-Host "FAIL module-ctl-demo (rep $rep) missing: $pat"; exit 1 }
+    if ($ctlText -notmatch $pat) {
+      $ctlOut | Where-Object { $_ -match 'myosUnload|unload gen|retry' } | Select-Object -Last 20 | ForEach-Object { Write-Host $_ }
+      Write-Host "FAIL module-ctl-demo (rep $rep) missing: $pat"; exit 1
+    }
   }
   $t5 = if ($ctlText -match 'call gen 5 myos/mod85\.Type\(0,0\) = (\d+)') { $Matches[1] } else { '' }
   $t6 = if ($ctlText -match 'call gen 6 myos/mod85\.Type\(0,0\) = (\d+)') { $Matches[1] } else { '' }
   $i5 = if ($ctlText -match 'call gen 5 myos/mod85\.Itab\(0,0\) = (\d+)') { $Matches[1] } else { '' }
   $i6 = if ($ctlText -match 'call gen 6 myos/mod85\.Itab\(0,0\) = (\d+)') { $Matches[1] } else { '' }
   if ($ctlRc -ne 0 -or $t5 -eq '' -or $t5 -ne $t6 -or $i5 -eq '' -or $i5 -ne $i6) {
+    $ctlOut | Where-Object { $_ -match 'myosUnload|unload gen|retry' } | Select-Object -Last 20 | ForEach-Object { Write-Host $_ }
     Write-Host "FAIL module-ctl-demo (rep $rep) type/itab t5=$t5 t6=$t6 i5=$i5 i6=$i6"
     exit 1
   }
 }
+Remove-Item Env:MYOS_UNLOAD_DEBUG -ErrorAction SilentlyContinue
 Write-Host 'module-ctl-demo-ok'
 foreach ($v in @('MYOS_TEST','MYOS_BENCH','MYOS_IMAGES','MYOS_IMAGE','MYOS_DYNAMIC_LOAD','MYOS_UNLOAD_TYPED_TEST','MYOS_UNLOAD_REFUSE_TEST','MYOS_ROUTE_TEST','MYOS_UNLOAD_TEST','MYOS_BAD_SIG','MYOS_WINDOWS_CANCEL_TEST','MYOS_URING_CANCEL_TEST','MYOS_URING_READ_CANCEL_TEST','MYOS_URING_FILE_CANCEL_TEST')) {
   Remove-Item "Env:$v" -ErrorAction SilentlyContinue

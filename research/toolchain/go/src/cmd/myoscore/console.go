@@ -437,10 +437,8 @@ func (st *Manager) exec(line string) error {
 		return v, nil
 	}
 	switch cmd {
-	case "help":
-		m.out("commands: load update activate switch rollback start run wait input eof acquire release drain retire hold drop unload list status route call focus echo sleep quit exit\n")
-		m.out("module I/O: each generation has its own terminal: its stdout/stderr print as '[gen N] ...' lines (or its own pane in the full-screen console); feed its stdin with `input <gen> <text>` / `eof <gen>` (pane keys when its pane is focused)\n")
-		m.out("execution: `start [gen]` runs the module entry in its own goroutine and returns; the module keeps running until it returns/panics/os.Exit; `run [gen]` = start + wait; `wait [gen]` waits for a started run\n")
+	case "help", "?":
+		return m.printHelp(arg(1))
 	case "quit", "exit":
 		return errCtlQuit
 	case "echo":
@@ -693,9 +691,24 @@ func (st *Manager) exec(line string) error {
 		}
 		addr := cg.entryAddr
 		cg.entryAddr = 0
-		if err := m.host.Unload(cg.token); err != nil {
+		// A module goroutine that has just finished can still be cached in the
+		// runtime's gFree list for a moment; give a transient "still has
+		// references" refusal a few GC+scheduling cycles before rejecting.
+		var unloadErr error
+		for attempt := 0; attempt < 5; attempt++ {
+			unloadErr = m.host.Unload(cg.token)
+			if unloadErr == nil || !strings.Contains(unloadErr.Error(), "references") {
+				break
+			}
+			if os.Getenv("MYOS_UNLOAD_DEBUG") != "" {
+				m.out("unload gen %d: refused on attempt %d (%v); retrying after GC\n", id, attempt+1, unloadErr)
+			}
+			runtime.GC()
+			time.Sleep(10 * time.Millisecond)
+		}
+		if unloadErr != nil {
 			cg.entryAddr = addr
-			return fmt.Errorf("unload refused: %w", err)
+			return fmt.Errorf("unload refused: %w", unloadErr)
 		}
 		cg.unmapped = true
 		m.vtMu.Lock()

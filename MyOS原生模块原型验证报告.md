@@ -2736,8 +2736,17 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 
 ### 1.170 全屏管理控制台重做（witr 风格彩色 TUI）与 Linux crypto 分配测试修复（go1.26.0 分支）
 
+> 注：随后按评审反馈继续完善 TUI（软换行、拖拽调整区域、双击放大、焦点药丸、完整 `help` 指南、真实控制台 E2E），见 1.171。
+
 - **与 main 同步**：`cmd/myoscore` 新 TUI（`theme.go`、`term.go`、`term_unix.go`、重写的 `ui.go` 与 `term_{linux,darwin,windows}.go`、`console_test.go` 事件式假终端与 4 项全屏测试）；`os/file_posix.go` 钩子改为不泄漏指针的 `(which int, buf uintptr, size int, write bool)` 签名、`os/myos_alias.go` 同步声明、`vt.go` 用 `unsafe.Slice` 同步拷贝——1.26 Linux 目标 `drbg.Read` 的 `new([48]byte)` 恢复 `does not escape`（修复 `crypto/rand`、`crypto/internal/fips140test TestMLDSAAllocations` 在 Linux 的 +1/+2 分配）；`MyOSModuleInUse` 跳过 `_Gdead`/`_Gidle` goroutine、`startModule` 先输出 finished 再 close(done)（修复 macOS `unload gen 2` 竞态）；`run-go-tests.sh` 移除临时 crypto 重试/诊断；指南 4.1、README、预览图与 main 一致。
 - **本地验证**：1.26.0 工作树 `go test cmd/myoscore`（行模式 2 项 + 全屏 4 项）通过；`GOOS=linux`/`darwin` 交叉编译通过；Windows 控制台真实路径与 main 相同验证方式。
+- **CI**：见 README“最近一次三端全绿（含 Go 自带测试）”。
+
+### 1.171 TUI 体验完善（软换行/拖拽缩放/双击放大/焦点药丸/完整 help）与 1.26 分支同步
+
+- **与 main 同步**：`theme.go` 软换行与显示宽度工具、`ui.go` 拖拽/双击放大/焦点药丸/console 提示/`submit` 回尾、`term.go` `MouseDrag`、`term_unix.go`/`term_windows.go` 拖拽事件、新 `help.go`（完整指南 + 命令页 + 专题页）、`unload` 瞬态拒绝重试与脚本 `MYOS_UNLOAD_DEBUG` 诊断、`vt.go` `setStdioCaptureHost`；`console_test.go` 扩到 14 项全屏 + 2 项行模式并修复 `history Up/Down` 竞态（Linux/macOS 同因失败已消除）。
+- **1.26 分支注意**：`cmd/myoscore` 的 `moduledata.go`/`itablinks.go`/`layout.go`/`reloc.go` 等核心文件有 1.26/1.27 版本差异（`itablinks.go` 仅 1.27 有）；已恢复 1.26 分支专属版本，仅同步版本无关文件（console/ui/vt/theme/term*/help/console_test/harness）。
+- **验证**：1.26 工作树 `cmd/myoscore` 16 项测试通过；Linux/Darwin 交叉编译宿主与测试通过；真实 Windows 控制台 E2E 与 main 相同验证方式通过（i18n... 同一脚本）。
 - **CI**：见 README“最近一次三端全绿（含 Go 自带测试）”。
 
 ## 2. 跨 OS 与宿主机制验证

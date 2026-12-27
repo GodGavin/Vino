@@ -689,6 +689,10 @@ UnloadModule(handle) -> status
 
 
 180. **全屏管理控制台 TUI 重做与 os 钩子逃逸修复（go1.26.0 分支）**：与 main 同步的 witr 风格 256 色 TUI（顶栏统计、可点击标签页、圆角彩色面板、状态徽标、提示栏、欢迎卡；鼠标点击面板/标签切焦点、滚轮滚动（Windows `ReadConsoleInputW`/unix SGR）、`Tab`/`Shift+Tab`/`Ctrl+]`、行编辑/历史、`PageUp/PageDown`、缩放重排、宽度感知与窄字形集合）；`os.MyOSStdioHook(which int, buf uintptr, size int, write bool)` 不泄漏指针使 1.26 Linux 的 `drbg.Read` `new([48]byte)` 恢复不逃逸（修复 `crypto/rand`、`crypto/internal/fips140test TestMLDSAAllocations`）；`MyOSModuleInUse` 跳过死/空闲 goroutine、`startModule` 先 finished 后 close(done)；`cmd/myoscore` 事件式假终端单测；`research/verify/img/fullscreen-console*.png`。
+> 注：随后按评审反馈继续完善 TUI（软换行、拖拽调整区域、双击放大、焦点药丸、完整 `help` 指南、真实控制台 E2E），见 181。
+
+
+181. **TUI 体验完善（go1.26.0 分支）**：与 main 同步的软换行、拖拽缩放、双击放大、焦点药丸、完整 `help`（`help.go`）、`MouseDrag` 终端事件、`unload` 重试/诊断、`setStdioCaptureHost`；`cmd/myoscore` 16 项测试通过；恢复 1.26 专属核心文件（无 `itablinks.go`）；Linux/Darwin 交叉编译通过；6 张预览图。
 
 
 ### 7.2 尚未验证/下一步门禁

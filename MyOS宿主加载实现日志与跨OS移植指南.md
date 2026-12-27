@@ -2086,10 +2086,18 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 
 ### 2.114 彩色 TUI 重做与 os 钩子逃逸修复（go1.26.0 分支）
 
+> 注：随后按评审反馈继续完善 TUI（软换行、拖拽调整区域、双击放大、焦点药丸、完整 `help` 指南、真实控制台 E2E），见 2.115。
+
 1. 与 main 同步：`theme.go`/`term.go`/`term_unix.go`/`ui.go`/`term_{linux,darwin,windows}.go`/`console_test.go`（witr 风格 256 色 TUI：顶栏统计、可点击标签页、圆角面板、状态徽标、提示栏、欢迎卡；鼠标点击/滚轮（Windows `ReadConsoleInputW`/unix SGR 鼠标）、`Tab`/`Shift+Tab`、行编辑与历史、`PageUp/PageDown`、缩放重排；宽度感知与窄字形集合）。
 2. `os.MyOSStdioHook(which int, buf uintptr, size int, write bool)` 不泄漏指针；`GOOS=linux -gcflags=-m crypto/internal/fips140/drbg` 恢复 `new([48]byte) does not escape`（1.26 的 `crypto/internal/fips140test TestMLDSAAllocations` 与 `crypto/rand TestAllocations` 不再多分配）。
 3. `MyOSModuleInUse` 跳过 `_Gdead`/`_Gidle`；`startModule` 先 finished 后 `close(done)`；`run-go-tests.sh` 清理临时 crypto 重试/诊断。
 4. 文档同 main（指南 4.1 新界面+预览图、README、报告 1.170/日志 2.114/规格书 180）。
+
+### 2.115 TUI 体验完善与 1.26 核心文件恢复（go1.26.0 分支）
+
+1. 同步 main 的 TUI 改进：软换行、拖拽分隔线、双击放大/`Esc`、焦点药丸、未聚焦 console 提示、`submit` 回尾、`help` 完整指南（`help.go`）、`MouseDrag` 终端事件、`unload` 重试与 `MYOS_UNLOAD_DEBUG` 诊断、`setStdioCaptureHost`、14+2 单测与竞态修复。
+2. 恢复 1.26 专属 `myoscore` 核心文件（`bench.go/generation.go/image.go/imageparse.go/initorder.go/layout.go/manifest.go/moduledata.go/reloc.go/typecanon.go/types.go`），移除误入的 1.27 文件 `itablinks.go`/`generation_test.go`；交叉编译 Linux/Darwin 宿主与测试通过。
+3. 文档同 main（指南 4.1、README、报告 1.171/本日志 2.115/规格书 181、6 张预览图）。
 
 ## 3. 关键设计判断（给未来 OS 移植）
 

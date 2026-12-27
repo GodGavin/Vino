@@ -63,6 +63,12 @@ type layout struct {
 	consoleLogRows int
 	modules        []paneGeom
 	tabHits        []tabHit
+
+	// Drag hit boxes (all -1 / empty when not applicable, e.g. maximized).
+	vDivX   int   // split layout: gap column between console and modules
+	hDivTop int   // stacked layout: bottom border row of the console pane
+	hDivBot int   // stacked layout: top border row of the module area
+	modDivs []int // bottom border row of each visible module pane except the last
 }
 
 // seg is one styled text run inside a pane line.
@@ -104,6 +110,20 @@ type tuiState struct {
 	lastLayout     layout
 	lastCols       int
 	lastRows       int
+
+	// Layout tuning (changed by dragging dividers / double-click zoom).
+	consoleFrac  float64 // console width fraction in the split layout (0 = default)
+	stackFrac    float64 // console height fraction in the stacked layout (0 = default)
+	modHeights   []int   // explicit heights of the visible module panes (nil = auto)
+	maximizedOn  bool    // a pane is zoomed to the whole body
+	maximizedGen uint64  // pane that is zoomed (0 = console)
+	dragKind     int     // 0 none, 1 console|modules divider, 2 stacked divider, 3 module divider
+	dragIdx      int     // module divider index for dragKind 3
+	dragStartX   int
+	dragStartY   int
+	dragStartH   []int
+	lastClickAt  time.Time
+	lastClickGen uint64
 
 	cmdCh      chan string
 	stopCh     chan struct{}
@@ -176,8 +196,45 @@ func (t *tuiState) appendConsole(text string) {
 func (t *tuiState) setFocus(gen uint64) {
 	t.mu.Lock()
 	t.focusGen = gen
+	if t.maximizedOn && t.maximizedGen != gen {
+		t.maximizedOn = false
+	}
 	t.mu.Unlock()
 	t.notifyRender()
+}
+
+// setMaximized toggles "zoom" for a pane (0 = console, otherwise a generation
+// id): the pane fills the whole body, the tab strip stays usable. Double-click
+// a pane or its tab to toggle; focusing another pane restores the layout.
+func (t *tuiState) setMaximized(gen uint64) {
+	t.mu.Lock()
+	if t.maximizedOn && t.maximizedGen == gen {
+		t.maximizedOn = false
+	} else {
+		t.maximizedOn = true
+		t.maximizedGen = gen
+		t.focusGen = gen
+	}
+	t.mu.Unlock()
+	t.notifyRender()
+}
+
+// unmaximize restores the split layout if a pane is zoomed.
+func (t *tuiState) unmaximize() {
+	t.mu.Lock()
+	was := t.maximizedOn
+	t.maximizedOn = false
+	t.mu.Unlock()
+	if was {
+		t.notifyRender()
+	}
+}
+
+// maximized reports the zoomed pane: (on, generation) with 0 = console.
+func (t *tuiState) maximized() (bool, uint64) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.maximizedOn, t.maximizedGen
 }
 
 func (t *tuiState) focus() uint64 {
@@ -293,14 +350,148 @@ func (t *tuiState) handleMouse(me MouseEvent) {
 		if me.Button != 0 {
 			return
 		}
+		if t.tryStartDrag(me.X, me.Y) {
+			return
+		}
 		if gen, ok := t.paneAt(me.X, me.Y); ok {
+			t.mu.Lock()
+			now := time.Now()
+			dbl := !t.lastClickAt.IsZero() && now.Sub(t.lastClickAt) < 450*time.Millisecond && t.lastClickGen == gen
+			t.lastClickAt = now
+			t.lastClickGen = gen
+			t.mu.Unlock()
+			if dbl {
+				// Double-click a pane (or its tab) to zoom it.
+				t.setMaximized(gen)
+				return
+			}
 			t.setFocus(gen)
 		}
+	case MouseDrag:
+		t.dragTo(me.X, me.Y)
+	case MouseRelease:
+		t.mu.Lock()
+		t.dragKind = 0
+		t.dragStartH = nil
+		t.mu.Unlock()
 	case MouseWheelUp:
 		t.scrollAt(me.X, me.Y, 3) // scroll back (towards earlier lines)
 	case MouseWheelDown:
 		t.scrollAt(me.X, me.Y, -3)
 	}
+}
+
+// tryStartDrag checks whether (x, y) is on a pane divider; if so it starts a
+// resize drag and reports true.
+func (t *tuiState) tryStartDrag(x, y int) bool {
+	t.mu.Lock()
+	l := t.lastLayout
+	t.mu.Unlock()
+	if l.cols == 0 {
+		return false
+	}
+	// Vertical divider between the console pane and the module column.
+	if l.vDivX >= 0 && y >= 2 && y <= l.rows-2 && x >= l.vDivX-1 && x <= l.vDivX+1 {
+		t.mu.Lock()
+		t.dragKind = 1
+		t.dragStartX, t.dragStartY = x, y
+		t.mu.Unlock()
+		return true
+	}
+	// Stacked layout: horizontal divider between console and modules.
+	if l.hDivTop >= 0 && (y == l.hDivTop || y == l.hDivBot) {
+		t.mu.Lock()
+		t.dragKind = 2
+		t.dragStartX, t.dragStartY = x, y
+		t.mu.Unlock()
+		return true
+	}
+	// Dividers between stacked module panes.
+	for i, row := range l.modDivs {
+		if (y == row || y == row+1) && x >= l.modules[0].r.x0 && x <= l.modules[0].r.x1 {
+			hs := make([]int, len(l.modules))
+			for k, mg := range l.modules {
+				hs[k] = mg.r.h()
+			}
+			t.mu.Lock()
+			t.dragKind = 3
+			t.dragIdx = i
+			t.dragStartX, t.dragStartY = x, y
+			t.dragStartH = hs
+			t.mu.Unlock()
+			return true
+		}
+	}
+	return false
+}
+
+// dragTo updates the layout while a divider is being dragged.
+func (t *tuiState) dragTo(x, y int) {
+	t.mu.Lock()
+	kind, idx, startX, startY, startH := t.dragKind, t.dragIdx, t.dragStartX, t.dragStartY, t.dragStartH
+	maxOn, maxGen := t.maximizedOn, t.maximizedGen
+	l := t.lastLayout
+	t.mu.Unlock()
+	if maxOn && maxGen != 0 || maxOn && maxGen == 0 {
+		_ = maxOn
+		return // zoomed: no dividers
+	}
+	cols, rows := l.cols, l.rows
+	if cols == 0 {
+		return
+	}
+	bodyH := rows - 3
+	if bodyH < 3 {
+		bodyH = 3
+	}
+	clamp := func(v, lo, hi int) int {
+		if v < lo {
+			return lo
+		}
+		if v > hi {
+			return hi
+		}
+		return v
+	}
+	switch kind {
+	case 1: // vertical divider: console width
+		cw := clamp(x, 24, cols-24)
+		if cols < 48 {
+			return
+		}
+		t.mu.Lock()
+		t.consoleFrac = float64(cw) / float64(cols)
+		t.mu.Unlock()
+	case 2: // stacked divider: console height
+		bodyY := l.console.y0
+		ch := clamp(y-bodyY, 5, bodyH-6)
+		if bodyH < 11 {
+			return
+		}
+		t.mu.Lock()
+		t.stackFrac = float64(ch) / float64(bodyH)
+		t.mu.Unlock()
+	case 3: // divider between two module panes
+		if idx < 0 || idx+1 >= len(startH) {
+			return
+		}
+		combined := startH[idx] + startH[idx+1]
+		delta := y - startY
+		newHi := clamp(startH[idx]+delta, 4, combined-4)
+		if r, ok := t.moduleRect(l.modules[idx].gen); ok {
+			_ = r
+		}
+		hs := append([]int(nil), startH...)
+		hs[idx] = newHi
+		hs[idx+1] = combined - newHi
+		t.mu.Lock()
+		t.modHeights = hs
+		t.mu.Unlock()
+	default:
+		return
+	}
+	_ = startX
+	t.notifyRender()
 }
 
 // paneAt maps a cell to a pane: a tab hit, the console pane or a module pane.
@@ -361,8 +552,6 @@ func (t *tuiState) scrollAt(x, y, delta int) {
 	}
 }
 
-// scrollPane adjusts the scroll offset of a pane (gen 0 = console); the offset
-// counts lines hidden below the pane (0 follows the tail).
 func (t *tuiState) scrollPane(gen uint64, delta int) {
 	if gen == 0 {
 		t.mu.Lock()
@@ -372,7 +561,7 @@ func (t *tuiState) scrollPane(gen uint64, delta int) {
 		if rows < 1 {
 			rows = 1
 		}
-		maxScroll := t.consoleLineCount() - rows
+		maxScroll := t.consoleWrappedRows() - rows
 		if maxScroll < 0 {
 			maxScroll = 0
 		}
@@ -393,18 +582,18 @@ func (t *tuiState) scrollPane(gen uint64, delta int) {
 		return
 	}
 	rows := 8
+	width := 40
 	if r, ok := t.moduleRect(gen); ok {
 		rows = r.h() - 2
+		width = r.w() - 2
 	}
 	if rows < 1 {
 		rows = 1
 	}
-	lines, partial := cg.vt.Snapshot()
-	total := len(lines)
-	if partial != "" {
-		total++
+	if width < 1 {
+		width = 1
 	}
-	maxScroll := total - rows
+	maxScroll := moduleWrappedRows(cg, width) - rows
 	if maxScroll < 0 {
 		maxScroll = 0
 	}
@@ -421,19 +610,90 @@ func (t *tuiState) scrollPane(gen uint64, delta int) {
 	t.notifyRender()
 }
 
-func (t *tuiState) consoleLineCount() int {
+// consoleWrapWidth is the text width inside the console pane.
+func (t *tuiState) consoleWrapWidth() int {
 	t.mu.Lock()
-	defer t.mu.Unlock()
-	n := len(t.console)
-	if len(t.consolePartial) > 0 {
-		n++
+	l := t.lastLayout
+	t.mu.Unlock()
+	w := l.console.w() - 2
+	if w < 1 {
+		w = 40
+	}
+	return w
+}
+
+// consoleWrappedRows returns the number of display rows the console log takes
+// after soft-wrapping at the console pane width.
+func (t *tuiState) consoleWrappedRows() int {
+	lines, _, _, _ := t.consoleSnapshot()
+	width := t.consoleWrapWidth()
+	n := 0
+	for _, line := range lines {
+		n += wrapRowCount(sanitizeLine(line), width)
 	}
 	return n
+}
+
+// moduleWrappedRows returns the number of display rows a module's output takes
+// after soft-wrapping at the given inner width.
+func moduleWrappedRows(cg *ctlGen, width int) int {
+	if width < 1 {
+		width = 1
+	}
+	lines := moduleSnapshot(cg)
+	n := 0
+	for _, line := range lines {
+		n += wrapRowCount(sanitizeLine(line), width)
+	}
+	return n
+}
+
+// tailWrappedRows builds the wrapped display rows of lines, keeping only the
+// last rowsNeeded rows after skipping scroll rows from the tail.
+func tailWrappedRows(lines []string, width, rowsNeeded, scroll int, styleOf func(string) string) []paneLine {
+	if rowsNeeded < 0 {
+		rowsNeeded = 0
+	}
+	all := make([]paneLine, 0, len(lines)+8)
+	for _, line := range lines {
+		clean := sanitizeLine(line)
+		st := styleOf(line)
+		for _, chunk := range wrapWidth(clean, width) {
+			all = append(all, paneLine{{st, chunk}})
+		}
+	}
+	total := len(all)
+	maxScroll := total - rowsNeeded
+	if maxScroll < 0 {
+		maxScroll = 0
+	}
+	if scroll > maxScroll {
+		scroll = maxScroll
+	}
+	if scroll < 0 {
+		scroll = 0
+	}
+	end := total - scroll
+	if end < 0 {
+		end = 0
+	}
+	start := end - rowsNeeded
+	if start < 0 {
+		start = 0
+	}
+	return all[start:end]
 }
 
 func (t *tuiState) handleKey(k []byte) {
 	s := string(k)
 	focus := t.focus()
+	// Esc restores the split layout when a pane is zoomed (double-click).
+	if s == keyEsc {
+		if on, _ := t.maximized(); on {
+			t.unmaximize()
+			return
+		}
+	}
 	// Pane-independent focus switching.
 	switch s {
 	case keyTab, "\x1d":
@@ -592,6 +852,9 @@ func (t *tuiState) submit() {
 	t.input = nil
 	t.cursor = 0
 	t.flash = ""
+	// Running a command jumps the console log back to the tail so its result is
+	// visible even if the user had scrolled up to read earlier output.
+	t.consoleScroll = 0
 	t.mu.Unlock()
 	// Echo the command into the console log (styled via the "❯ " prefix).
 	t.appendConsoleBytes([]byte("❯ " + in + "\n"))
@@ -681,6 +944,12 @@ func consoleLineStyle(line string) string {
 		return style(pPurple, -1)
 	case strings.HasPrefix(line, "input gen "), strings.HasPrefix(line, "eof gen "):
 		return style(pPurple, -1)
+	case strings.HasPrefix(line, "▸ "):
+		return style(pPurple, -1, "b")
+	case strings.HasPrefix(line, "  usage:"):
+		return style(pCyan, -1)
+	case strings.HasPrefix(line, "  example:"):
+		return style(pGreen, -1)
 	default:
 		return style(pText, -1)
 	}
@@ -813,16 +1082,23 @@ func moduleSnapshot(cg *ctlGen) []string {
 	return lines
 }
 
-// renderConsolePane renders the management console pane and records its log
-// row count in lop.
 func (t *tuiState) renderConsolePane(r rect, focus uint64, lop *layout) []string {
 	logRows := r.h() - 3 // inner rows minus the input row
 	if logRows < 1 {
 		logRows = 1
 	}
 	lop.consoleLogRows = logRows
+	width := r.w() - 2
+	if width < 1 {
+		width = 1
+	}
 	lines, scroll, input, cursor := t.consoleSnapshot()
-	maxScroll := len(lines) - logRows
+	// Soft-wrap long lines (e.g. image-sha256=..., entry name=..., help text)
+	// so nothing is cut off at the pane edge.
+	content := tailWrappedRows(lines, width, logRows, scroll, consoleLineStyle)
+	// Clamp the stored scroll offset to the wrapped row count.
+	total := t.consoleWrappedRows()
+	maxScroll := total - logRows
 	if maxScroll < 0 {
 		maxScroll = 0
 	}
@@ -831,21 +1107,6 @@ func (t *tuiState) renderConsolePane(r rect, focus uint64, lop *layout) []string
 		t.mu.Lock()
 		t.consoleScroll = scroll
 		t.mu.Unlock()
-	}
-	if scroll < 0 {
-		scroll = 0
-	}
-	end := len(lines) - scroll
-	if end < 0 {
-		end = 0
-	}
-	start := end - logRows
-	if start < 0 {
-		start = 0
-	}
-	content := make([]paneLine, 0, logRows+1)
-	for _, line := range lines[start:end] {
-		content = append(content, paneLine{{consoleLineStyle(line), sanitizeLine(line)}})
 	}
 	for len(content) < logRows {
 		content = append(content, paneLine{})
@@ -868,7 +1129,11 @@ func (t *tuiState) renderConsolePane(r rect, focus uint64, lop *layout) []string
 		inLine = append(inLine, seg{style(pDim, -1), "❯ "})
 		inLine = append(inLine, seg{style(pMuted, -1), string(input)})
 		if len(input) == 0 {
-			inLine = append(inLine, seg{style(pDim, -1), "click here to type commands"})
+			hint := "click or Tab: commands"
+			if focus != 0 {
+				hint = fmt.Sprintf("click or Tab: commands | keys -> gen %d stdin", focus)
+			}
+			inLine = append(inLine, seg{style(pDim, -1), hint})
 		}
 	}
 	content = append(content, inLine)
@@ -887,18 +1152,21 @@ func (t *tuiState) renderConsolePane(r rect, focus uint64, lop *layout) []string
 	return drawPane(r.w(), r.h(), focus == 0, title, content)
 }
 
-// renderModulePane renders one module's pane: its own virtual terminal output
-// only, with its own scroll offset.
 func (t *tuiState) renderModulePane(cg *ctlGen, r rect, focus uint64) []string {
 	lines := moduleSnapshot(cg)
 	rows := r.h() - 2
 	if rows < 1 {
 		rows = 1
 	}
+	width := r.w() - 2
+	if width < 1 {
+		width = 1
+	}
 	t.mu.Lock()
 	scroll := t.moduleScroll[cg.id]
 	t.mu.Unlock()
-	maxScroll := len(lines) - rows
+	total := moduleWrappedRows(cg, width)
+	maxScroll := total - rows
 	if maxScroll < 0 {
 		maxScroll = 0
 	}
@@ -911,18 +1179,8 @@ func (t *tuiState) renderModulePane(cg *ctlGen, r rect, focus uint64) []string {
 	if scroll < 0 {
 		scroll = 0
 	}
-	end := len(lines) - scroll
-	if end < 0 {
-		end = 0
-	}
-	start := end - rows
-	if start < 0 {
-		start = 0
-	}
-	content := make([]paneLine, 0, rows)
-	for _, line := range lines[start:end] {
-		content = append(content, paneLine{{style(pText, -1), sanitizeLine(line)}})
-	}
+	// Soft-wrap the module's output at the pane width so long lines are not cut.
+	content := tailWrappedRows(lines, width, rows, scroll, func(string) string { return style(pText, -1) })
 	if len(content) == 0 {
 		glyph, label, _ := t.moduleState(cg)
 		hint := fmt.Sprintf("(%s - no output yet)", label)
@@ -998,6 +1256,8 @@ func (t *tuiState) renderWelcome(r rect, focus uint64) []string {
 		out = append(out, hint(accent("  start 1"), muted("   run it in its own goroutine")))
 		out = append(out, hint(accent("  click a pane"), muted("   type straight into that module's stdin")))
 		out = append(out, hint(accent("  Tab / click tab"), muted("   switch panels   •   "), accent("wheel"), muted("   scroll")))
+		out = append(out, hint(accent("  drag a divider"), muted("   resize panes   •   "), accent("double-click a pane"), muted("   zoom")))
+		out = append(out, hint(accent("  help"), muted("   full guide in the console; "), accent("help <command>"), muted("   details")))
 		out = append(out, hint(accent("  Ctrl+D"), muted("   exit on an empty command line")))
 		return out
 	}
@@ -1042,7 +1302,8 @@ func (t *tuiState) renderWelcome(r rect, focus uint64) []string {
 	return drawPane(r.w(), r.h(), false, title, content)
 }
 
-// buildHeader renders the top brand/stats row.
+// buildHeader renders the top brand/stats row, including a prominent pill that
+// says which pane currently receives keyboard input.
 func (t *tuiState) buildHeader(cols int, gens []*ctlGen, now time.Time) string {
 	var nRun, nExit, nErr int
 	for _, cg := range gens {
@@ -1056,14 +1317,28 @@ func (t *tuiState) buildHeader(cols int, gens []*ctlGen, now time.Time) string {
 			nErr++
 		}
 	}
+	focus := t.focus()
+	focusName := "console"
+	if focus != 0 {
+		for _, cg := range gens {
+			if cg.id == focus {
+				focusName = fmt.Sprintf("gen %d %s", cg.id, shortEntry(cg.entryName))
+				break
+			}
+		}
+	}
 	mkLeft := func(full bool) *tuiRow {
 		r := &tuiRow{}
 		r.add(style(pBrandFg, pBrandBg, "b"), " Vino ")
-		if full {
-			r.add(style(pText, -1, "b"), " native module host ")
-			r.add(style(pMuted, -1), "• "+runtime.Version()+" • MyOS prototype ")
+		if focus == 0 {
+			r.add(style(pAccentFg, pAccentBg, "b"), " keyboard ▸ console ")
 		} else {
-			r.add(style(pMuted, -1), " native module host ")
+			r.add(style(231, pGreenBg, "b"), " keyboard ▸ "+focusName+" ")
+		}
+		if full {
+			r.add(style(pMuted, -1), " native module host • "+runtime.Version()+" ")
+		} else {
+			r.add(style(pMuted, -1), " "+runtime.Version()+" ")
 		}
 		return r
 	}
@@ -1165,19 +1440,17 @@ func (t *tuiState) buildTabs(cols int, focus uint64, gens []*ctlGen) (string, []
 	return row.String(), hits
 }
 
-// buildFooter renders the contextual hint bar with the flash message or brand
-// on the right.
 func (t *tuiState) buildFooter(cols int, focus uint64, gens []*ctlGen, flash string) string {
 	var left paneLine
 	if focus == 0 {
 		left = paneLine{
-			{style(pAccent, -1, "b"), " Tab"}, {style(pMuted, -1), " switch pane  "},
-			{style(pAccent, -1, "b"), "click"}, {style(pMuted, -1), " focus pane/tab  "},
-			{style(pAccent, -1, "b"), "Up/Dn"}, {style(pMuted, -1), " history  "},
+			{style(pAccent, -1, "b"), " Tab/click"}, {style(pMuted, -1), " focus  "},
+			{style(pAccent, -1, "b"), "drag"}, {style(pMuted, -1), " resize  "},
+			{style(pAccent, -1, "b"), "dblclick"}, {style(pMuted, -1), " zoom  "},
 			{style(pAccent, -1, "b"), "Enter"}, {style(pMuted, -1), " run  "},
-			{style(pAccent, -1, "b"), "Ctrl+C"}, {style(pMuted, -1), " clear  "},
+			{style(pAccent, -1, "b"), "Up/Dn"}, {style(pMuted, -1), " history  "},
 			{style(pAccent, -1, "b"), "Ctrl+D"}, {style(pMuted, -1), " quit  "},
-			{style(pAccent, -1, "b"), "wheel"}, {style(pMuted, -1), " scroll  "},
+			{style(pAccent, -1, "b"), "wheel"}, {style(pMuted, -1), " scroll"},
 		}
 	} else {
 		name := ""
@@ -1192,9 +1465,10 @@ func (t *tuiState) buildFooter(cols int, focus uint64, gens []*ctlGen, flash str
 			{style(pMuted, -1), "  "},
 			{style(pAccent, -1, "b"), "Enter"}, {style(pMuted, -1), " newline  "},
 			{style(pAccent, -1, "b"), "Ctrl+D"}, {style(pMuted, -1), " EOF  "},
-			{style(pAccent, -1, "b"), "Tab"}, {style(pMuted, -1), " switch  "},
+			{style(pAccent, -1, "b"), "drag"}, {style(pMuted, -1), " resize  "},
+			{style(pAccent, -1, "b"), "dblclick"}, {style(pMuted, -1), " zoom  "},
 			{style(pAccent, -1, "b"), "wheel"}, {style(pMuted, -1), " scroll  "},
-			{style(pAccent, -1, "b"), "click"}, {style(pMuted, -1), " switch  "},
+			{style(pAccent, -1, "b"), "Tab"}, {style(pMuted, -1), " focus"},
 		}
 	}
 	right := paneLine{{style(pBrandFg, pBrandBg, "b"), " vino "}}
@@ -1240,8 +1514,6 @@ func rightSeg(right paneLine) string {
 	return b.String()
 }
 
-// buildFrame renders the complete screen as exactly rows strings of cols cells
-// each (ANSI styling included), and returns the layout for mouse hit-testing.
 func (t *tuiState) buildFrame(cols, rows int) ([]string, layout) {
 	now := time.Now()
 	focus := t.focus()
@@ -1257,9 +1529,12 @@ func (t *tuiState) buildFrame(cols, rows int) ([]string, layout) {
 	if flash != "" && now.After(t.flashUntil) {
 		flash = ""
 	}
+	maxOn, maxGen := t.maximizedOn, t.maximizedGen
+	conFrac, stackFrac := t.consoleFrac, t.stackFrac
+	stored := append([]int(nil), t.modHeights...)
 	t.mu.Unlock()
 
-	lop := layout{cols: cols, rows: rows, tabY: 1, footerY: rows - 1}
+	lop := layout{cols: cols, rows: rows, tabY: 1, footerY: rows - 1, vDivX: -1, hDivTop: -1, hDivBot: -1}
 	frame := make([]string, 0, rows)
 	frame = append(frame, t.buildHeader(cols, gens, now))
 	tabRow, tabHits := t.buildTabs(cols, focus, gens)
@@ -1271,134 +1546,193 @@ func (t *tuiState) buildFrame(cols, rows int) ([]string, layout) {
 	if bodyH < 3 {
 		bodyH = 3
 	}
-	split := cols >= 88
-	var consoleRect, rightRect rect
-	var consoleRows, rightRows []string
-	if split {
-		cw := cols * 42 / 100
-		if cw < 42 {
-			cw = 42
+	body := rect{0, bodyY, cols - 1, bodyY + bodyH - 1}
+
+	// ---- zoomed pane (double-click): it fills the whole body ----
+	if maxOn {
+		if maxGen == 0 {
+			lop.console = body
+			frame = append(frame, t.renderConsolePane(body, focus, &lop)...)
+		} else {
+			var cg *ctlGen
+			for _, g := range gens {
+				if g.id == maxGen {
+					cg = g
+					break
+				}
+			}
+			if cg == nil {
+				maxOn = false
+			} else {
+				lop.modules = []paneGeom{{gen: cg.id, r: body}}
+				frame = append(frame, t.renderModulePane(cg, body, focus)...)
+			}
 		}
-		if cw > 64 {
-			cw = 64
-		}
-		consoleRect = rect{0, bodyY, cw - 1, bodyY + bodyH - 1}
-		rightRect = rect{cw + 1, bodyY, cols - 1, bodyY + bodyH - 1}
-		lop.console = consoleRect
-		consoleRows = t.renderConsolePane(consoleRect, focus, &lop)
-	} else {
-		ch := bodyH / 3
-		if ch < 5 {
-			ch = 5
-		}
-		if ch > bodyH-3 {
-			ch = bodyH - 3
-		}
-		if ch < 3 {
-			ch = 3
-		}
-		consoleRect = rect{0, bodyY, cols - 1, bodyY + ch - 1}
-		rightRect = rect{0, bodyY + ch, cols - 1, bodyY + bodyH - 1}
-		lop.console = consoleRect
-		consoleRows = t.renderConsolePane(consoleRect, focus, &lop)
 	}
-	// right side
-	if len(gens) == 0 {
-		rightRows = t.renderWelcome(rightRect, focus)
-	} else if rightRect.h() >= 4 && rightRect.w() >= 8 {
-		rightH := rightRect.h()
-		areaH := rightH
-		maxPanes := rightH / 4
-		if maxPanes < 1 {
-			maxPanes = 1
+	if !maxOn {
+		// ---- split (wide) or stacked (narrow) layout ----
+		split := cols >= 88
+		var consoleRect, rightRect rect
+		if split {
+			frac := conFrac
+			if frac <= 0 {
+				frac = 0.42
+			}
+			cw := int(float64(cols) * frac)
+			if cw < 24 {
+				cw = 24
+			}
+			if cw > cols-24 {
+				cw = cols - 24
+			}
+			consoleRect = rect{0, bodyY, cw - 1, bodyY + bodyH - 1}
+			rightRect = rect{cw + 1, bodyY, cols - 1, bodyY + bodyH - 1}
+			lop.vDivX = cw
+		} else {
+			frac := stackFrac
+			if frac <= 0 {
+				frac = 1.0 / 3.0
+			}
+			ch := int(float64(bodyH) * frac)
+			if ch < 5 {
+				ch = 5
+			}
+			if ch > bodyH-6 {
+				ch = bodyH - 6
+			}
+			if ch < 3 {
+				ch = 3
+			}
+			consoleRect = rect{0, bodyY, cols - 1, bodyY + ch - 1}
+			rightRect = rect{0, bodyY + ch, cols - 1, bodyY + bodyH - 1}
+			lop.hDivTop = consoleRect.y1
+			lop.hDivBot = rightRect.y0
 		}
-		visible := gens
-		hiddenHint := 0
-		if len(gens) > maxPanes {
-			areaH = rightH - 1 // reserve the "+N more" row
-			maxPanes = areaH / 4
+		lop.console = consoleRect
+		consoleRows := t.renderConsolePane(consoleRect, focus, &lop)
+
+		var rightRows []string
+		if len(gens) == 0 {
+			rightRows = t.renderWelcome(rightRect, focus)
+		} else if rightRect.h() >= 4 && rightRect.w() >= 8 {
+			rightH := rightRect.h()
+			areaH := rightH
+			maxPanes := rightH / 4
 			if maxPanes < 1 {
 				maxPanes = 1
 			}
-			vis := append([]*ctlGen(nil), gens[:maxPanes]...)
-			hiddenHint = len(gens) - maxPanes
-			if focus != 0 {
-				found := false
-				for _, cg := range vis {
-					if cg.id == focus {
-						found = true
-						break
-					}
+			visible := gens
+			hiddenHint := 0
+			if len(gens) > maxPanes {
+				areaH = rightH - 1 // reserve the "+N more" row
+				maxPanes = areaH / 4
+				if maxPanes < 1 {
+					maxPanes = 1
 				}
-				if !found {
-					for _, cg := range gens {
+				vis := append([]*ctlGen(nil), gens[:maxPanes]...)
+				hiddenHint = len(gens) - maxPanes
+				if focus != 0 {
+					found := false
+					for _, cg := range vis {
 						if cg.id == focus {
-							vis[len(vis)-1] = cg
+							found = true
 							break
 						}
 					}
+					if !found {
+						for _, cg := range gens {
+							if cg.id == focus {
+								vis[len(vis)-1] = cg
+								break
+							}
+						}
+					}
+				}
+				visible = vis
+			}
+			n := len(visible)
+			// Heights: use the user's dragged heights when they still fit,
+			// otherwise split the area evenly.
+			var heights []int
+			useStored := len(stored) == n
+			if useStored {
+				sum := 0
+				for _, h := range stored {
+					if h < 4 {
+						useStored = false
+						break
+					}
+					sum += h
+				}
+				if sum != areaH {
+					useStored = false
 				}
 			}
-			visible = vis
-		}
-		n := len(visible)
-		base := areaH / n
-		rem := areaH - base*n
-		y := rightRect.y0
-		for i, cg := range visible {
-			h := base
-			if i < rem {
-				h++
+			if useStored {
+				heights = stored
+			} else {
+				heights = make([]int, n)
+				base := areaH / n
+				rem := areaH - base*n
+				for i := range heights {
+					heights[i] = base
+					if i < rem {
+						heights[i]++
+					}
+				}
+				if len(stored) != 0 {
+					t.mu.Lock()
+					t.modHeights = nil
+					t.mu.Unlock()
+				}
 			}
-			r := rect{rightRect.x0, y, rightRect.x1, y + h - 1}
-			lop.modules = append(lop.modules, paneGeom{gen: cg.id, r: r})
-			rightRows = append(rightRows, t.renderModulePane(cg, r, focus)...)
-			y += h
+			y := rightRect.y0
+			for i, cg := range visible {
+				h := heights[i]
+				r := rect{rightRect.x0, y, rightRect.x1, y + h - 1}
+				lop.modules = append(lop.modules, paneGeom{gen: cg.id, r: r})
+				rightRows = append(rightRows, t.renderModulePane(cg, r, focus)...)
+				y += h
+			}
+			for i := 0; i+1 < len(lop.modules); i++ {
+				lop.modDivs = append(lop.modDivs, lop.modules[i].r.y1)
+			}
+			if hiddenHint > 0 {
+				r := &tuiRow{}
+				r.add(style(pMuted, -1), fmt.Sprintf(" +%d more module(s) - click a tab above to focus one", hiddenHint))
+				r.padTo(cols)
+				rightRows = append(rightRows, r.String())
+			}
+		} else {
+			line := &tuiRow{}
+			line.add(style(pMuted, -1), " modules: click a tab to focus")
+			line.padTo(rightRect.w())
+			rightRows = []string{line.String()}
 		}
-		if hiddenHint > 0 {
-			r := &tuiRow{}
-			r.add(style(pMuted, -1), fmt.Sprintf(" +%d more module(s) - click a tab above to focus one", hiddenHint))
-			r.padTo(cols)
-			rightRows = append(rightRows, r.String())
+
+		// ---- compose body ----
+		if split {
+			rightW := rightRect.w()
+			blank := strings.Repeat(" ", rightW)
+			for i := 0; i < bodyH; i++ {
+				left := strings.Repeat(" ", consoleRect.w())
+				if i < len(consoleRows) {
+					left = consoleRows[i]
+				}
+				right := blank
+				if i < len(rightRows) {
+					right = rightRows[i]
+				}
+				frame = append(frame, left+" "+right)
+			}
+		} else {
+			frame = append(frame, consoleRows...)
+			frame = append(frame, rightRows...)
 		}
-	} else {
-		// Too small for a pane: show one dim line in the right area.
-		line := &tuiRow{}
-		line.add(style(pMuted, -1), " modules: click a tab to focus")
-		line.padTo(rightRect.w())
-		rightRows = []string{line.String()}
 	}
 
-	// ---- compose body ----
-	if split {
-		rightW := rightRect.w()
-		blank := strings.Repeat(" ", rightW)
-		for i := 0; i < bodyH; i++ {
-			left := strings.Repeat(" ", consoleRect.w())
-			if i < len(consoleRows) {
-				left = consoleRows[i]
-			}
-			right := blank
-			if i < len(rightRows) {
-				right = rightRows[i]
-			}
-			row := left + " " + right
-			frame = append(frame, row)
-		}
-	} else {
-		for i := range consoleRows {
-			frame = append(frame, consoleRows[i])
-		}
-		for _, l := range rightRows {
-			frame = append(frame, l)
-		}
-	}
-
-	// footer
 	frame = append(frame, t.buildFooter(cols, focus, gens, flash))
 
-	// Normalise: exactly rows lines, each exactly cols cells (plain), padding
-	// or truncating styled rows as needed.
 	out := make([]string, 0, rows)
 	for i := 0; i < rows; i++ {
 		if i < len(frame) {

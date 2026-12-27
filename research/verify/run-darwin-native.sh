@@ -394,14 +394,18 @@ echo "cross-gen-type-itab-ok"
 echo "=== module-ctl-demo (5 repeats)"
 for rep in 1 2 3 4 5; do
   set +e
-  out="$("$LOADER" ctl "$ROOT/research/verify/module-ctl-demo.txt" 2>&1)"
+  out="$(MYOS_UNLOAD_DEBUG=1 "$LOADER" ctl "$ROOT/research/verify/module-ctl-demo.txt" 2>&1)"
   rc=$?
   set -e
   if [ "$rep" = "1" ]; then
     echo "$out" | grep -E 'run gen|error:|unload gen|route |acquire|release|call gen' | tail -30
   fi
   for pat in 'run gen 2: myos/mod79.Run() = 2' 'error: generation busy' 'error: unload refused: module still has references' 'run gen 1: myos/mod79.Run() = 1' 'unload gen 2: ok (mapping released)' 'run route api -> gen 3: myos/mod79.Run() = 2' 'run route admin -> gen 4: myos/mod79.Run() = 1' 'route api rolled back -> gen 3' 'acquire route api: gen 3 refs=1' 'release route api: gen 3 refs=0'; do
-    if ! echo "$out" | grep -qF "$pat"; then echo "FAIL module-ctl-demo (rep $rep) missing: $pat" >&2; exit 1; fi
+    if ! echo "$out" | grep -qF "$pat"; then
+      echo "$out" | grep -E 'myosUnload|unload gen|retry' | tail -20 >&2 || true
+      echo "FAIL module-ctl-demo (rep $rep) missing: $pat" >&2
+      exit 1
+    fi
   done
   t5="$(echo "$out" | sed -n 's/^call gen 5 myos\/mod85\.Type(0,0) = //p' | head -1)"
   t6="$(echo "$out" | sed -n 's/^call gen 6 myos\/mod85\.Type(0,0) = //p' | head -1)"

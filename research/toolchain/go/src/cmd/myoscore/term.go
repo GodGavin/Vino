@@ -27,6 +27,9 @@ const (
 	MouseRelease
 	MouseWheelUp
 	MouseWheelDown
+	// MouseDrag is mouse motion while a button is held (used to drag the
+	// dividers between panes to resize them).
+	MouseDrag
 )
 
 // MouseEvent is one mouse event. Button is 0 = left, 1 = middle, 2 = right for
