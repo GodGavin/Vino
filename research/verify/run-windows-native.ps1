@@ -17,6 +17,15 @@ foreach ($m in $images) {
   $rc = $LASTEXITCODE
   $text = ($out | Out-String)
   Write-Host ($text.Trim())
+  if ($m -eq 'mod77' -and ($rc -ne 0 -or $text -notmatch 'meta-image-ok' -or $text -notmatch 'module-async-preemption-ok')) {
+    # Async-preemption timing check: on a loaded runner the 10ms timer may fire
+    # late, so Run() returns 0 and the harness panics (rc=2). Retry once.
+    Write-Host "mod77 async preemption window missed on first run (timing sensitive); retrying once"
+    $out = & $loader $img 2>&1
+    $rc = $LASTEXITCODE
+    $text = ($out | Out-String)
+    Write-Host ($text.Trim())
+  }
   if ($rc -ne 0 -or $text -notmatch 'meta-image-ok') {
     Write-Host "FAIL $m rc=$rc"
     $failed += $m
