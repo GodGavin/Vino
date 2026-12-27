@@ -51,11 +51,39 @@ do
   copydir "$d"
 done
 
+# Go issue #81238 / CL 828724: size the Windows exception stack reserve
+# from the host (AMX/AVX-512 CONTEXT size + dispatch overhead), so recovered
+# faults cannot write below stack.lo and corrupt the Go heap.
 for f in \
   runtime/myos_register.go \
   runtime/debug/stack.go \
   runtime/debug/stack_windows.go \
   runtime/debug/stack_other.go \
+  internal/runtime/syscall/windows/defs_windows.go \
+  internal/runtime/syscall/windows/defs_windows_386.go \
+  internal/runtime/syscall/windows/defs_windows_amd64.go \
+  internal/runtime/syscall/windows/defs_windows_arm64.go \
+  runtime/asm_386.s \
+  runtime/asm_amd64.s \
+  runtime/asm_arm.s \
+  runtime/asm_arm64.s \
+  runtime/asm_loong64.s \
+  runtime/asm_mips64x.s \
+  runtime/asm_mipsx.s \
+  runtime/asm_ppc64x.s \
+  runtime/asm_riscv64.s \
+  runtime/asm_s390x.s \
+  runtime/export_windows_test.go \
+  runtime/os_windows.go \
+  runtime/proc.go \
+  runtime/runtime1.go \
+  runtime/signal_windows_test.go \
+  runtime/stack.go \
+  runtime/sys_aix_ppc64.s \
+  runtime/sys_solaris_amd64.s \
+  runtime/sys_windows_386.s \
+  runtime/sys_windows_amd64.s \
+  runtime/traceallocfree.go \
   os/file_windows.go \
   os/myos_alias.go \
   internal/poll/myos_async.go \
