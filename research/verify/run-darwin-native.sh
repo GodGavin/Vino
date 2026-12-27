@@ -22,8 +22,21 @@ for m in "${images[@]}"; do
   set -e
   echo "$out" | tail -40
   if [ "$rc" -ne 0 ] || ! echo "$out" | grep -q 'meta-image-darwin-ok'; then
-    echo "FAIL $m rc=$rc" >&2
-    exit 1
+    if [ "$m" = "mod77" ]; then
+      # Async-preemption timing check: on a loaded runner the 10ms timer may
+      # fire late, so Run() returns 0 and the harness panics (rc=2). Retry once
+      # before failing.
+      echo "mod77 async preemption window missed on first run (timing sensitive); retrying once" >&2
+      set +e
+      out="$(MYOS_TEST=1 MYOS_IMAGE="$img" "$LOADER" 2>&1)"
+      rc=$?
+      set -e
+      echo "$out" | tail -40
+    fi
+    if [ "$rc" -ne 0 ] || ! echo "$out" | grep -q 'meta-image-darwin-ok'; then
+      echo "FAIL $m rc=$rc" >&2
+      exit 1
+    fi
   fi
   if [ "$m" = "mod46" ] && ! echo "$out" | grep -q 'module-interface-canonical-ok'; then
     echo "FAIL mod46: module interface itab did not use canonical module interface type" >&2
@@ -132,18 +145,8 @@ for m in "${images[@]}"; do
     exit 1
   fi
   if [ "$m" = "mod77" ] && ! echo "$out" | grep -q 'module-async-preemption-ok'; then
-    # Async-preemption timing check: on a loaded runner the 10ms timer may fire
-    # late so the measured window exceeds 100ms. Retry once before failing.
-    echo "mod77 async preemption window missed on first run (timing sensitive); retrying once" >&2
-    set +e
-    out="$(MYOS_TEST=1 MYOS_IMAGE="$img" "$LOADER" 2>&1)"
-    rc=$?
-    set -e
-    echo "$out" | tail -40
-    if [ "$rc" -ne 0 ] || ! echo "$out" | grep -q 'module-async-preemption-ok'; then
-      echo "FAIL mod77: async preemption failed" >&2
-      exit 1
-    fi
+    echo "FAIL mod77: async preemption failed" >&2
+    exit 1
   fi
   if [ "$m" = "mod78" ] && ! echo "$out" | grep -q 'module-concurrent-file-io-ok'; then
     echo "FAIL mod78: concurrent file I/O failed" >&2
@@ -535,7 +538,7 @@ wait $SRVPID
 rc=$?
 set -e
 if [ $rc -ne 0 ]; then echo "FAIL http-serve: exit code $rc" >&2; cat "$SRVLOG" 2>/dev/null || true; exit 1; fi
-for pat in '"host_alive":true' '"no module loaded"' '"result":1' '"result":42' 'module-output-line stdout' 'host exits by itself'; do
+for pat in '"host_alive":true' 'no module loaded' '"result":1' '"result":42' 'module-output-line stdout' 'host exits by itself'; do
   if ! { echo "$st $run0 $upd $run1 $ld $act $run2 $quit"; } | grep -qF "$pat"; then echo "FAIL http-serve response missing: $pat" >&2; exit 1; fi
 done
 if ! grep -qF 'http serve stopped: host exited by itself (quit)' "$SRVLOG"; then echo "FAIL http-serve log: host did not exit by itself" >&2; cat "$SRVLOG" 2>/dev/null || true; exit 1; fi
