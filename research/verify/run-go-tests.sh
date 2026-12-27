@@ -21,6 +21,10 @@
 # per sample set; on a virtualized CI runner all 10 can fail (observed once on
 # a Windows runner). When that is the ONLY failing package/test, this script
 # retries that one test (up to 3 more times) and records the retry in the log.
+# Likewise `net/http` `TestOptions/h1` in the `nethttpomithttp2` variant is a known
+# upstream flake (golang/go#79548, golang/go#69002: "http: CloseIdleConnections
+# called"); when that package is the only failure, the script retries just
+# `go test -count=1 -short -tags=nethttpomithttp2 net/http` up to 3 more times.
 # Any other failure fails the job as usual.
 #
 # Environment:
@@ -117,6 +121,28 @@ if [ "$rc" -ne 0 ]; then
     done
     if [ "$ok" -eq 1 ]; then
       echo "go-self-tests-flake-retried-ok (TestEntropySamples passed on retry; all other tests passed in the main run)"
+      rc=0
+    fi
+  fi
+  # Narrow retry for the known upstream flake in the `nethttpomithttp2`
+  # variant of the suite (golang/go#79548, golang/go#69002): TestOptions/h1
+  # intermittently fails with "http: CloseIdleConnections called". Only when
+  # it is the sole failure; all other tests already ran and passed in the
+  # same dist test invocation.
+  if [ "$rc" -ne 0 ] && [ "$failpkgs" -eq 1 ] \
+     && grep -q '^FAIL[[:space:]]net/http' "$log" \
+     && grep -q 'TestOptions' "$log"; then
+    echo "=== retrying flaky net/http TestOptions (nethttpomithttp2 variant), the only failure ==="
+    ok=0
+    for attempt in 1 2 3; do
+      echo "--- net/http retry $attempt/3"
+      if "$GOBIN" test -count=1 -short -tags=nethttpomithttp2 net/http; then
+        ok=1
+        break
+      fi
+    done
+    if [ "$ok" -eq 1 ]; then
+      echo "go-self-tests-flake-retried-ok (net/http TestOptions passed on retry; all other tests passed in the main run)"
       rc=0
     fi
   fi
