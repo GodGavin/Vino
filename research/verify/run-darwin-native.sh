@@ -424,6 +424,7 @@ if [ $rc -ne 0 ]; then echo "FAIL live-demo rc=$rc" >&2; exit 1; fi
 echo "live-demo-ok"
 
 
+unset MYOS_TEST MYOS_BENCH MYOS_IMAGES MYOS_IMAGE MYOS_DYNAMIC_LOAD MYOS_UNLOAD_TYPED_TEST MYOS_UNLOAD_REFUSE_TEST MYOS_ROUTE_TEST MYOS_UNLOAD_TEST MYOS_BAD_SIG MYOS_WINDOWS_CANCEL_TEST MYOS_URING_CANCEL_TEST MYOS_URING_READ_CANCEL_TEST MYOS_URING_FILE_CANCEL_TEST 2>/dev/null || true
 echo "=== module-output-and-faults (ctl)"
 set +e
 out="$("$LOADER" ctl "$ROOT/research/verify/module-ctl-output-demo.txt" 2>&1)"
@@ -450,7 +451,7 @@ echo "module-output-and-faults-ok"
 
 echo "=== host-stays-alive (default mode, piped commands)"
 set +e
-out="$(printf 'list\nrun\nrun\nquit\n' | "$LOADER" "$ROOT/research/proto/build/mod79a-meta.myx" 2>&1)"
+out="$(printf 'list\nrun\nrun\nquit\n' | MYOS_IMAGE="$ROOT/research/proto/build/mod79a-meta.myx" "$LOADER" 2>&1)"
 rc=$?
 set -e
 echo "$out" | tail -20
@@ -463,7 +464,7 @@ if [ "$(echo "$out" | grep -cF 'run gen 1: myos/mod79.Run() = 1')" -ne 2 ]; then
 fi
 if [ $rc -ne 0 ]; then echo "FAIL host-stays-alive rc=$rc" >&2; exit 1; fi
 set +e
-out="$(printf 'list\nquit\n' | "$LOADER" "$ROOT/research/proto/build/mod96-meta.myx" 2>&1)"
+out="$(printf 'list\nquit\n' | MYOS_IMAGE="$ROOT/research/proto/build/mod96-meta.myx" "$LOADER" 2>&1)"
 rc=$?
 set -e
 echo "$out" | tail -8
