@@ -2113,6 +2113,8 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 
 ### 2.120 模块运行与宿主管理重设计：无模式运行、每模块虚拟终端、管理控制台与模块 I/O 分离（main 1.27.5）
 
+> 注：初版全屏控制台随后按评审意见重做为 witr 风格彩色多面板 TUI（可点击标签页、圆角面板、鼠标点击切焦点、滚轮滚动、256 色），并修复 Linux crypto 分配测试与 macOS 卸载竞态，见 2.121。
+
 1. **移除的模式**：删除 `live`（ctl 命令与 loader 模式）、`serve`/`serve-selftest`（HTTP 服务）以及 `output` 命令/`RunCtlString`/`RunCtlWithImage`/`InvokeModule`/`RunHTTPServe*`（`cmd/myoscore/serve.go`、`output.go`、旧 `ctl.go`）；`module-ctl-live.txt` 删除。原因：模块运行状态不应由宿主“模式”改变——持续运行的模块就持续运行，返回的模块就结束；管理是管理，运行是运行。
 2. **模块标记与 stdio 钩子**：`runtime/runtime2.go` 给 `g` 增加 `myosModule int32`；`newproc1` 写入 `newg.myosModule = callergp.myosModule`（模块新建 goroutine 继承）；`runtime/myos_register.go` 导出 `MyOSSetModule(id int32)`/`MyOSCurrentModule() int32`；`os/myos_alias.go` 声明 `MyOSStdioHook`，`os/file_posix.go` 的 `(*File).read/write` 在真正 I/O 前调用它（`handled=true` 即返回）。`os/proc.go` 的 `os.Exit` 钩子（`MyOSExitHook`）保留。
 3. **虚拟终端与路由**（`cmd/myoscore/vt.go`）：每个代际一个 `moduleVT`（独立 stdin 队列 + 输出行缓冲，`Write/Read/Feed/CloseInput/Snapshot/FlushPartial`）；`stdioHook` 按 `runtime.MyOSCurrentModule()` 分流：模块 goroutine 的 `os.Stdout/os.Stderr` → 该模块 VT；`os.Stdin` ← 该模块 VT（阻塞等待 `Feed`，`CloseInput` 后 EOF）；宿主 goroutine 在全屏控制台下的写 → 管理面板；无控制台（测试模式）→ 原样落到真实 stdio。行模式下 `moduleVT` 的完整行经 `moduleLine` 打印为 `[gen N] <line>`（直接写 fd，绕过钩子，避免模块 goroutine 的输出被再次路由）。
@@ -2120,6 +2122,15 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 5. **全屏控制台**（`ui.go` + `term_{linux,darwin,windows}.go`）：`Terminal` 接口（Size/EnterRaw/LeaveRaw/Write/ReadInput），Linux/macOS 用 termios（TCGETS/TCSETS、TIOCGETA/TIOCSETA）+ TIOCGWINSZ + 交替屏/隐藏光标 ANSI；Windows 用 ConsoleMode（关闭行输入/回显/处理输入，开 VT 输入/输出）+ GetConsoleScreenBufferInfo + VT ANSI。布局：状态行（焦点/提示）、管理面板（历史 + `myos> ` 输入行）、每模块一个面板（标题含 `gen N entry [state]`、内容为该模块 VT 的尾行）；`Ctrl+]` 循环焦点、`focus <gen|console>` 直接切；控制台焦点下编辑命令行（Enter 提交、Ctrl+C 清行、Ctrl+D 空行退出、ESC 序列丢弃）；模块焦点下按键进该模块 stdin（Enter→LF、Ctrl+D→CloseInput）；渲染循环 100ms 或事件触发，终止时恢复终端。模块输出中的控制序列在面板内剥离显示。
 6. **加载器**：三端改为 `ctl [script]` → `RunConsole(host, script, nil, nil)`；`!myosHostTestMode()` → 收集命令行镜像并 `RunConsole(host, "", images, nil)`；其余保持原测试模式代码（不再有末尾 `RunCtlWithImage`）。`ctlHost.Out` 删除。`MYOS_ASYNC` 等原开关不变。
 7. **测试**：`console_test.go` 用假宿主（`fakeHost` 提供 printer/echo/exit/panic 四种“模块”）+ 假终端（`fakeTerm`）验证：行模式双模块 I/O 隔离（`[gen 1]`/`[gen 2]` 前缀、无串扰）、故障隔离（`os.Exit`/panic 只影响该代、宿主继续）、全屏多面板渲染（控制台/各模块面板内容分离、焦点状态、Ctrl+] 与 `focus` 命令、按键进入聚焦模块 stdin 并由模块回显）、`runInteractive` 的 `quit` 退出与"全屏期间不写裸 stdout"。三端脚本替换为 `module-output-and-faults` 与 `default-mode-console` 两项（含前缀隔离与 os.Exit 断言）。
+
+### 2.121 彩色 TUI 重做（witr 风格：标签页/圆角面板/鼠标/滚轮）与 os 钩子逃逸修复
+
+1. **TUI 重做**：`theme.go`（256 色 dark 调色板、`style/fg256/bg256`、`tuiRow`、`runeWidth/textWidth/truncateWidth/fit`，`NO_COLOR`/`TERM=dumb` 关闭颜色）、`ui.go`（`buildFrame`：顶栏/标签栏/左右或上下分栏/圆角 `drawPane`/管理面板彩色语法/模块面板/上下文提示栏/欢迎卡；布局 `layout` 记录面板与标签命中区；`handleEvent` 分发键/鼠标/缩放；`handleMouse` 点击聚焦、滚轮滚动；`handleConsoleKey` 行编辑/历史/`Ctrl+C/L/D`；`handleModuleKey` Enter→LF、`Ctrl+D`→CloseInput、其余原样 `Feed`）、`term.go`（`Event`/`EvKey|EvMouse|EvResize`、`MouseEvent`、新 `Terminal` 接口含 `ReadEvents`、规范键序列常量、`utf8SeqLen`）、`term_unix.go`（raw 模式 + `?1000h/?1006h` 鼠标 + 交替屏，输入字节流解析 SGR 鼠标/CSI 键/UTF-8 字符，`fdReadable` 用 `select` 给 ESC 序列 25ms 合包窗口；`parseOne`/`parseSGRMouse`）、`term_linux.go`/`term_darwin.go`（termios 读写、TIOCGWINSZ、`fdReadable`、`rawWriteFile`）、`term_windows.go`（`ReadConsoleInputW` 读 `INPUT_RECORD`：键→规范字节、鼠标按下/抬起/滚轮、窗口大小→`EvResize`；`ENABLE_MOUSE_INPUT|ENABLE_WINDOW_INPUT|ENABLE_EXTENDED_FLAGS` 并清 QuickEdit/LINE/ECHO/PROCESSED；UTF-8 代码页；VT 输出）。
+2. **字形宽度**：在真实 Windows 控制台（中文 locale）用 `WriteConsoleW`+游标 X 探测每个候选字形宽度，得到宽字形集合 `● ○ ▲ ▼ ↑ ↓ · — ◆ ◇ … ■ □ ◈ ★ ☆` 与窄字形 `◉ ✔ ✖ ❯ ▴ ▾ • ▸ ✦ ◊ ◦ ◌ ╭╮╰╯─│█▀▄▌` 等；界面全部改用窄字形，并按 `runeWidth` 做宽度感知的截断/补白。修复了宽字形造成整行折行 → 缓冲区上滚 3 行、边框错位的现象（真实控制台缓冲区逐行校验 30×120 无折行）。
+3. **前端行为**：`Manager` 对 TUI 的接口不变（`appendConsoleBytes/notifyRender/setFocus/cmdCh/stopCh`）；`submit()` 把 `❯ cmd` 回显进控制台日志并把命令送入 `cmdCh`；`scrollPane` 用"距尾部行数"偏移（滚轮上滚 +3、下滚 -3；PgUp/PgDn 按页）；滚动超限自动钳制；窗口尺寸变化时 `Render` 重查 `Size()` 并清屏重绘（窄于 88 列自动上下堆叠，过小则只显示提示）。
+4. **os 钩子逃逸修复**：`os/file_posix.go` 的 `read`/`write` 仅对 `Stdin`（读）/`Stdout`、`Stderr`（写）调用钩子，且缓冲区以 `uintptr(unsafe.Pointer(unsafe.SliceData(b)))` 传入、`which` 为 0/1/2 整数——不泄漏 `f`/`b` 的逃逸摘要；`os/myos_alias.go` 更新声明（`(which int, buf uintptr, size int, write bool)`）；`vt.go` 用 `unsafe.Slice` 还原并同步拷贝。验证：`GOOS=linux go build -gcflags=-m crypto/internal/fips140/drbg` 在 1.27/1.26 均输出 `new([48]byte) does not escape`；Windows `cmd/myoscore` 测试与 `go vet` 通过。`run-go-tests.sh` 删除 crypto 重试与诊断块，README 删除对应说明。
+5. **卸载竞态**：`MyOSModuleInUse` 跳过 `_Gdead`/`_Gidle` goroutine；`console.go` 的 `startModule` 先 `m.out(finished)` 再 `close(run.done)`。
+6. **文档**：指南 4.1 重写（新界面/鼠标/键盘/颜色与宽度/两张预览图），README 中英文控制台要点与单测列表更新；报告 1.172、本日志 2.121、规格书 182；`research/verify/img/` 新增 `fullscreen-console.png`、`fullscreen-console-welcome.png`（真实控制台缓冲区渲染的预览）。
 
 ## 3. 关键设计判断（给未来 OS 移植）
 

@@ -695,6 +695,10 @@ UnloadModule(handle) -> status
 
 
 181. **模块运行与宿主管理重设计**：移除 `live`、`serve`/`serve-selftest`（宿主没有“模块运行模式”：模块按自身语义运行，持续运行的一直运行、返回即结束）。新增：runtime `g.myosModule` 模块标记（`newproc1` 继承；`MyOSSetModule`/`MyOSCurrentModule`）；`os.MyOSStdioHook`（`os/file_posix.go` 的 `read/write` 调用）把模块 goroutine 的 stdin/stdout/stderr 路由到该代独立虚拟终端（`moduleVT`）；管理控制台（`cmd/myoscore/console.go`）命令 `start`（异步）/`run`（同步）/`wait`/`input`/`eof`/`focus` 等；终端上为全屏多路复用控制台（`ui.go` + `term_{linux,darwin,windows}.go`：状态行 + 管理面板 + 每模块面板，`Ctrl+]`/`focus` 切焦点，模块焦点按键只进该模块 stdin），脚本/管道下为行模式（管理输出原样、模块输出 `[gen N] ` 前缀）；`os.Exit`/panic 只作为该代错误上报、宿主继续运行，宿主只在 `quit`/`exit`/Ctrl+D 空行/EOF/Ctrl+C 时退出；新模块 `mod98`（读 stdin 回显）；`cmd/myoscore` 单元测试用假宿主+假终端验证隔离/多路复用；三端脚本 `module-output-and-faults`、`default-mode-console`；`apply-fork.sh` 增加 `runtime/runtime2.go`、`os/file_posix.go`；镜像哈希 66 条。
+> 注：初版全屏控制台随后按评审意见重做为 witr 风格彩色多面板 TUI（可点击标签页、圆角面板、鼠标点击切焦点、滚轮滚动、256 色），并修复 Linux crypto 分配测试与 macOS 卸载竞态，见 182。
+
+
+182. **全屏管理控制台 TUI 重做与 os 钩子逃逸修复**：`cmd/myoscore` 新增 `theme.go`/`term.go`/`term_unix.go` 并重写 `ui.go`、`term_linux.go`/`term_darwin.go`/`term_windows.go`：256 色 dark 主题（`NO_COLOR`/`TERM=dumb` 关闭颜色）、品牌顶栏+实时统计、可点击标签栏、圆角彩色面板、状态徽标、上下文提示栏、欢迎卡；鼠标点击面板/标签切焦点、滚轮滚动（Windows `ReadConsoleInputW` 的 `MOUSE_EVENT`；unix SGR 鼠标 `?1000h/?1006h`）、`Tab`/`Shift+Tab`/`Ctrl+]` 循环焦点、控制台行编辑/历史、模块面板按键只进该模块 stdin、`PageUp/PageDown` 滚动、尺寸变化重排（窄屏上下堆叠）；宽度感知（CJK/emoji=2 列）与窄字形集合保证中文控制台与 xterm 对齐；`os.MyOSStdioHook` 改为不泄漏指针的 `(which int, buf uintptr, size int, write bool)`（Linux 目标 `drbg.Read` 的 `new([48]byte)` 恢复不逃逸，修复 FIPS 默认开启下 `crypto/rand`/`crypto/mldsa` `TestAllocations` 在 Linux 的 +1/+2 分配）；`MyOSModuleInUse` 跳过 `_Gdead`/`_Gidle` goroutine 修复已退出模块 goroutine 缓存栈造成的卸载误拒；`startModule` 先输出 finished 再 close(done)；`cmd/myoscore` 单测覆盖多路复用/滚动缩放/欢迎卡/退出流程；`research/verify/img/fullscreen-console*.png` 预览图。
 
 
 ### 7.2 尚未验证/下一步门禁

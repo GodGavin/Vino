@@ -9,6 +9,7 @@ import (
 	"os"
 	"runtime"
 	"sync"
+	"unsafe"
 )
 
 // ModuleExitPanic is the sentinel panic value raised by the host loader's
@@ -194,20 +195,24 @@ func setActiveManager(m *Manager) {
 	activeMu.Unlock()
 }
 
-// stdioHook is called by os.File.read/write (os/file_posix.go) for every read
-// or write on an *os.File. It only intercepts os.Stdin/os.Stdout/os.Stderr.
-func stdioHook(f *os.File, b []byte, write bool) (int, error, bool) {
+// stdioHook is called by os.File.read/write (os/file_posix.go) for reads on
+// os.Stdin and writes on os.Stdout/os.Stderr. which is 0 for stdin, 1 for
+// stdout, 2 for stderr; buf is the uintptr-encoded address of the n-byte buffer
+// (a uintptr so that escape analysis in the os package stays exactly as
+// upstream; see file_posix.go). The bytes are copied synchronously before
+// returning.
+func stdioHook(which int, buf uintptr, n int, write bool) (int, error, bool) {
 	activeMu.RLock()
 	m := activeManager
 	activeMu.RUnlock()
-	if m == nil {
+	if m == nil || n <= 0 {
 		return 0, nil, false
 	}
-	isIn := f == os.Stdin
-	isOut := f == os.Stdout || f == os.Stderr
-	if !isIn && !isOut {
+	if (which == 0) == write {
+		// reads from stdin, writes to stdout/stderr only
 		return 0, nil, false
 	}
+	b := unsafe.Slice((*byte)(unsafe.Pointer(buf)), n)
 	// Module goroutine (tagged by the console while it runs module code): its
 	// terminal I/O belongs to that generation's own VT.
 	if id := runtime.MyOSCurrentModule(); id != 0 {
@@ -217,16 +222,16 @@ func stdioHook(f *os.File, b []byte, write bool) (int, error, bool) {
 		}
 		if write {
 			vt.Write(b)
-			return len(b), nil, true
+			return n, nil, true
 		}
-		n, err := vt.Read(b)
-		return n, err, true
+		rn, err := vt.Read(b)
+		return rn, err, true
 	}
 	// Host goroutine: in the full-screen console, host prints go to the
 	// management console pane (the renderer owns the real terminal).
 	if tui := m.getTUI(); tui != nil && write {
 		tui.appendConsoleBytes(b)
-		return len(b), nil, true
+		return n, nil, true
 	}
 	return 0, nil, false
 }

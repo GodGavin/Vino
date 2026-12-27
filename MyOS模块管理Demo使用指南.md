@@ -13,7 +13,7 @@
 
 ## 1. Demo 能证明什么
 
-管理控制台是宿主 loader 的**单进程模块管理界面**：所有命令和所有模块都在同一个进程、同一个 Go Runtime、同一个堆内运行；代际、引用计数、路由由 `cmd/myoscore.GenerationManager` 管理，镜像映射、调用、物理卸载由各 OS 的 loader 完成，模块自身的 stdin/stdout/stderr 由每个代际独立的虚拟终端承载。控制台有两种显示形态：终端上的**全屏多路复用控制台**（管理面板 + 每个模块各自的面板，同屏并行、I/O 分离）与脚本/管道下的**行模式**（管理输出原样、模块输出 `[gen N] ` 前缀）。
+管理控制台是宿主 loader 的**单进程模块管理界面**：所有命令和所有模块都在同一个进程、同一个 Go Runtime、同一个堆内运行；代际、引用计数、路由由 `cmd/myoscore.GenerationManager` 管理，镜像映射、调用、物理卸载由各 OS 的 loader 完成，模块自身的 stdin/stdout/stderr 由每个代际独立的虚拟终端承载。控制台有两种显示形态：终端上的**全屏多路复用控制台**（witr 风格彩色 TUI：顶栏/可点击标签页/管理面板 + 每个模块各自的面板/提示栏，鼠标点击切焦点、滚轮滚动，同屏并行、I/O 分离）与脚本/管道下的**行模式**（管理输出原样、模块输出 `[gen N] ` 前缀）。
 
 Demo 覆盖：
 
@@ -30,7 +30,7 @@ Demo 覆盖：
 | 跨代类型/itab 身份 | `call <id> myos/mod85.Type`、`call <id> myos/mod85.Itab` 两代地址相等 |
 | 状态观察 | `list`、`status` |
 | **模块 I/O 隔离** | 每个代际有独立虚拟终端：`mod95` 的 stdout/stderr 只出现在 `[gen 1]` 下、`mod98` 只读到自己 stdin 的输入并只在 `[gen 2]` 下回显，管理输出不混入模块输出（行模式前缀 / 全屏控制台各自面板） |
-| **键盘输入与并行显示** | 全屏控制台：`Ctrl+]` 切换焦点，焦点在某模块面板时按键只进该模块 stdin；多模块同时运行、各自等待输入互不影响 |
+| **鼠标/键盘输入与并行显示** | 全屏控制台：点击面板或标签（或 `Tab`/`Ctrl+]`）切焦点、滚轮滚动；焦点在某模块面板时按键只进该模块 stdin；多模块同时运行、各自等待输入互不影响 |
 | **模块故障隔离与宿主生命周期** | `mod96` 调 `os.Exit(7)`、`mod97` panic 都只作为该代错误上报，宿主继续运行；模块结束不退出宿主，只有 `quit`/`exit`/Ctrl+D 空行/EOF/Ctrl+C 才退出 |
 
 > 物理卸载是**受限能力**：只有运行时能证明没有 goroutine、堆对象、全局变量引用时才允许解除映射；否则返回 `Busy`/拒绝，保留映射（安全退役）。
@@ -373,43 +373,40 @@ bash research/verify/run-go-tests.sh -run '^runtime$'
 
 在仓库根目录执行（`<loader>` 在 Windows 为 `research\verify\bin\myosmeta.exe`，Linux 为 `research/verify/bin/myosmetalinux`，macOS 为 `research/verify/bin/myosmetadarwin`；下文以 `<loader>` 表示）。
 
-### 4.1 全屏管理控制台（交互终端：管理面板 + 每个模块各自的面板）
+### 4.1 全屏管理控制台（交互终端：彩色多面板 + 可点击标签页 + 鼠标操作）
 
 ```bat
-rem Windows：运行一个模块并打开全屏管理控制台
-research\verify\bin\myosmeta.exe research\proto\build\mod98-meta.myx
+rem Windows：运行两个模块并打开全屏管理控制台（可点击/滚轮/键盘操作）
+research\verify\bin\myosmeta.exe research\proto\build\mod95-meta.myx research\proto\build\mod98-meta.myx
 ```
 
 ```bash
 # Linux / macOS
-research/verify/bin/myosmetalinux research/proto/build/mod98-meta.myx
-research/verify/bin/myosmetadarwin research/proto/build/mod98-meta.myx
+research/verify/bin/myosmetalinux research/proto/build/mod95-meta.myx research/proto/build/mod98-meta.myx
+research/verify/bin/myosmetadarwin research/proto/build/mod95-meta.myx research/proto/build/mod98-meta.myx
 ```
 
-（也可以不带镜像直接运行 `<loader>`：先得到空控制台，再用 `load <image.myx>`/`start` 加载并启动模块；`<loader> ctl` 在终端上同样是全屏控制台。）
+（也可以不带镜像运行 `<loader> ctl`：终端上即全屏控制台，先显示欢迎卡，再用 `load <image.myx>`/`start` 加载并启动模块。）
 
-启动后镜像里的模块立即按自身语义运行（`mod98` 会一直读自己的 stdin 行并回显 `echo:<行>`，直到它的 stdin 被关闭），同时屏幕是**一个终端里的多面板**：
+界面参考 witr（[github.com/pranshuparmar/witr](https://github.com/pranshuparmar/witr)）、lazygit、k9s 等现代 Go TUI 的布局与配色（256 色 dark 主题：紫/蓝品牌与聚焦色、绿=运行、黄=已退出、红=错误、灰=提示），并支持**真实鼠标**（点击切换焦点、滚轮滚动）：
 
-```text
- Vino | focus: console | Ctrl+] next pane | Ctrl+D on empty line exits | panes have independent stdin/stdout/stderr
- ── ▶ console ────────────── management commands & results ──────────────
- gen 1 loaded: myos/mod98.Run
- started gen 1: myos/mod98.Run
- myos> _
- ── gen 1 myos/mod98.Run [running] ────────
- echo:hello
-```
+![全屏管理控制台：两个模块 + 鼠标点击 gen 2 面板后输入 hello 的界面](<research/verify/img/fullscreen-console.png>)
 
-- 顶部状态行显示当前焦点；`── ▶ console` 是**管理控制台面板**（命令历史 + `myos> ` 命令输入行）；每个模块各有一个面板（标题 `── gen N <entry> [state] ──`，`state` 为 `running`/`exited=N`/`error`）。
-- 按键与焦点：
-  - `Ctrl+]` 循环切换焦点：管理控制台 → gen 1 → gen 2 → … → 管理控制台；也可在控制台输入 `focus <gen>` / `focus console` 直接切换。
-  - 焦点在**管理控制台**：输入字符编辑命令行，`Enter` 执行命令，`Ctrl+C` 清空当前行，`Ctrl+D`（空行）退出宿主。
-  - 焦点在**某模块面板**：按键**只**送进该模块自己的 stdin（`Enter` 发送换行 `\n`，`Ctrl+D` 关闭该模块 stdin 即 EOF）；该模块读 stdin 的输出只出现在它自己的面板里。
-- **I/O 分离与并行显示**：每个模块的 stdout/stderr 只进入自己的面板；管理命令的输出只进入管理控制台面板；键盘输入只进入当前聚焦的模块。多个模块可同时运行、各自等待自己的输入，互不串扰。面板显示最近若干行输出（自动滚到末尾）；模块输出中的终端控制序列会被剥离后显示。
-- **宿主生命周期**：模块运行/结束不改变宿主状态。模块 `return` 后其面板状态变 `exited=<返回值>`，宿主控制台继续可用（可再 `run`/`start`、`load` 新模块）；模块调用 `os.Exit` 被拦截，面板/控制台显示 `module requested exit (code N): ignored, host keeps running`；模块 panic 被隔离为 `module panic: ...`。宿主只在用户退出（控制台 `quit`/`exit`、`Ctrl+D` 空行）或 Ctrl+C 时退出。
-- 例：演示两个模块各自 I/O 隔离——先 `load research/proto/build/mod95-meta.myx` + `start 1`，再 `load research/proto/build/mod98-meta.myx` + `start 2`：`mod95` 打印三行后结束（`[exited=42]`），`mod98` 持续运行；用 `focus 2`（或 `Ctrl+]`）把焦点切到 gen 2 后输入 `hello` + Enter → gen 2 面板出现 `echo:hello`；再 `Ctrl+]` 回到 console，输入 `eof 2` 关闭其 stdin（或再聚焦后按 `Ctrl+D`），gen 2 读完后返回 `exited=42`；输入 `quit` 退出。
+- **顶栏**：`Vino` 品牌徽标 + `native module host • go1.27.5 • MyOS prototype`，右侧实时统计 `◉ 2 modules  ▸ 1 running  ✔ 1 exited  ✖ 0 failed` 与时钟。
+- **标签栏**（可点击）：`0 console ❯`、`1 mod95 ✔`、`2 mod98 ◉`——点任意标签即把键盘焦点切到对应面板；当前聚焦标签高亮（蓝底白字），模块标签带状态徽标（`◉` 运行中 / `✔` 已退出 / `✖` 出错 / `◦` 空闲 / `◌` 已卸载）。
+- **管理面板**（左，标题 `❯ console • management • typing`）：命令历史按类型着色（命令回显紫、`gen N loaded` 青、`started` 绿、`finished` 琥珀、`error:` 红）+ 底部输入行 `❯ `（聚焦显示光标块；未聚焦变暗并提示 `click here to type commands`）。
+- **模块面板**（右，纵向排列，每个模块一个圆角边框面板）：标题 `◉ gen 2 • mod98 • running`（聚焦时追加 `• ▸ typing`，边框/标题高亮蓝色）；内容**只显示该模块自己的 stdout/stderr**，各自独立滚动；无输出时显示 `(running - no output yet)`。
+- **底部提示栏**：左侧按当前焦点显示可用操作——控制台焦点：`Tab switch pane  click focus pane/tab  Up/Dn history  Enter run  Ctrl+C clear  Ctrl+D quit  wheel scroll`；模块焦点：`typing ▸ gen 2 (mod98)  Enter newline  Ctrl+D EOF  Tab switch  wheel scroll  click switch`；右侧 `vino` 徽标，出错时短暂显示红色错误摘要。
+- **鼠标（推荐）**：**单击**任意面板或标签 → 聚焦该面板；**滚轮**在光标所在面板上下滚动其历史（滚动后标题显示 `• ▴ N` 表示已回看 N 行，滚回底部恢复跟随最新输出）。Windows 控制台用 `ReadConsoleInputW` 读取真实 `INPUT_RECORD`（鼠标/键盘/窗口大小）；Linux/macOS 用 xterm SGR 鼠标协议（`?1000h` + `?1006h`）。
+- **键盘**（与鼠标等价）：`Tab` / `Shift+Tab` 在 管理面板 → gen1 → gen2 → … → 管理面板 间循环（`Ctrl+]` 同样循环，保留给无鼠标终端）；控制台焦点：`Enter` 执行、`Backspace`/`Delete`/`←`/`→`/`Home`/`End` 行内编辑、`↑`/`↓` 命令历史、`Ctrl+C` 清空当前行、`Ctrl+L` 清屏、`Ctrl+D`（空行）退出；模块焦点：可打印字符、方向键、`Ctrl+C` 等**原样送入该模块自己的 stdin**（`Enter` 发送换行、`Ctrl+D` 关闭其 stdin 使其读到 EOF）；`PageUp`/`PageDown` 滚动聚焦面板。
+- **I/O 分离**：管理输出只进管理面板；每个模块输出只进自己的面板；键盘输入只进当前聚焦面板（管理面板→命令行；模块面板→该模块 stdin）。多模块同时运行、各自等待输入、各自滚动，互不影响。
+- **宿主生命周期**：模块 `return` 后其面板变 `✔ exited N`，宿主继续可用；`os.Exit` 被拦截并显示 `module requested exit (code N): ignored, host keeps running`；模块 panic 隔离为 `module panic: ...`；宿主只在用户退出（`quit`/`exit`、空行 `Ctrl+D`）或 Ctrl+C 时退出。
+- **颜色与宽度**：`NO_COLOR`（非空）或 `TERM=dumb` 时关闭颜色（仍用粗体/反色标记焦点与选中的标签）；界面符号全部选为在 Windows 中文控制台与 xterm 中都占 1 列的窄字形，模块输出里的 CJK/emoji 按显示宽度（2 列）计算并据此截断/补白，保证各面板边框严格对齐、不会整行折行滚屏。
+- 未加载模块时显示欢迎卡：彩色 `VINO` ASCII 横幅 + `Vino is not an OS!` + QUICK START 操作提示：
 
-> 说明：全屏控制台需要终端（stdin/stdout 都是终端）；在管道/脚本/CI 中自动使用行模式（见 4.2）。全屏控制台的渲染/焦点/按键路由由 `cmd/myoscore` 的单元测试用假终端验证（`TestFullScreenConsoleMultiplexer` 等）；真实终端的 raw 模式后端在 Linux（termios/TCGETS）、macOS（termios/TIOCGETA）、Windows（ConsoleMode + VT 输出）各自实现。
+![欢迎界面（未加载模块）](<research/verify/img/fullscreen-console-welcome.png>)
+
+> 截图说明：两张图是运行中的 Windows 控制台**屏幕缓冲区**按真实字符与颜色渲染出的预览（自动化会话运行时桌面处于锁屏状态，无法直接截屏）；窗口内实际内容与之一致（真实终端另有字体/鼠标指针等）。全屏控制台的渲染、焦点、点击/滚轮/按键路由由 `cmd/myoscore` 单元测试（`TestFullScreenConsoleMultiplexer`、`TestFullScreenConsoleScrollAndResize`、`TestFullScreenConsoleWelcome`、`TestFullScreenConsoleQuitCommand`）用假终端覆盖；真实控制台路径另在 Windows 上通过向 `CONIN$` 注入真实鼠标/键盘记录验证（点击面板/标签、滚轮、输入 `echo`、`Ctrl+D` EOF 等）。
 
 ### 4.2 行模式（脚本 `ctl <script>`、管道、或非终端输入）
 

@@ -57,6 +57,11 @@ func (h *fakeHost) Call(addr uintptr, a, b int) int {
 			fmt.Println("echo:" + sc.Text())
 		}
 		return 42
+	case "fake/chatty":
+		for i := 0; i < 40; i++ {
+			fmt.Printf("chatty-line-%02d\n", i)
+		}
+		return 0
 	case "fake/exit":
 		fmt.Println("before-exit")
 		os.Exit(5)
@@ -86,6 +91,10 @@ func setupTestHost(t *testing.T) *fakeHost {
 	})
 	return h
 }
+
+// ---------------------------------------------------------------------------
+// Line mode
+// ---------------------------------------------------------------------------
 
 // TestConsoleLineModeIOIsolation drives the management console in line mode
 // with two modules: their stdin and stdout/stderr must stay fully separated
@@ -126,7 +135,6 @@ func TestConsoleLineModeIOIsolation(t *testing.T) {
 		"gen 1 (fake/printer) finished: result=7",
 		"wait gen 1: fake/printer() = 7",
 		"started gen 2: fake/echo",
-		"input gen 2: queued 6 bytes for its stdin",
 		"input gen 2: queued 6 bytes for its stdin",
 		"[gen 2] echo:hello",
 		"[gen 2] echo:world",
@@ -193,16 +201,106 @@ func TestConsoleFaultIsolation(t *testing.T) {
 	}
 }
 
+// ---------------------------------------------------------------------------
+// Full-screen console (TUI) fake terminal
+// ---------------------------------------------------------------------------
+
 // fakeTerm is a scripted Terminal for exercising the full-screen console
-// multiplexer without a real terminal.
+// without a real terminal: the test injects key / mouse / resize events and
+// inspects the rendered ANSI frames captured by Write.
 type fakeTerm struct {
-	mu   sync.Mutex
-	cols int
-	rows int
-	in   chan []byte
-	out  bytes.Buffer
-	raw  bool
+	mu     sync.Mutex
+	cols   int
+	rows   int
+	events chan Event
+	out    bytes.Buffer
+	raw    bool
 }
+
+func newFakeTerm(cols, rows int) *fakeTerm {
+	return &fakeTerm{cols: cols, rows: rows, events: make(chan Event, 512)}
+}
+
+func (f *fakeTerm) Size() (int, int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.cols, f.rows
+}
+
+func (f *fakeTerm) EnterRaw() error {
+	f.mu.Lock()
+	f.raw = true
+	f.mu.Unlock()
+	return nil
+}
+
+func (f *fakeTerm) LeaveRaw() {
+	f.mu.Lock()
+	f.raw = false
+	f.mu.Unlock()
+}
+
+func (f *fakeTerm) Write(p []byte) (int, error) {
+	f.mu.Lock()
+	f.out.Write(p)
+	f.mu.Unlock()
+	return len(p), nil
+}
+
+func (f *fakeTerm) ReadEvents(dst []Event) (int, error) {
+	ev, ok := <-f.events
+	if !ok {
+		return 0, io.EOF
+	}
+	dst[0] = ev
+	return 1, nil
+}
+
+func (f *fakeTerm) send(ev Event) { f.events <- ev }
+
+// key sends one key event with canonical bytes (e.g. "\r", "\x1b[A", "a").
+func (f *fakeTerm) key(k string) { f.send(Event{Kind: EvKey, Key: []byte(k)}) }
+
+// typeText sends each rune of s as a key event; '\n' becomes the Enter key.
+func (f *fakeTerm) typeText(s string) {
+	for _, r := range s {
+		if r == '\n' {
+			f.key(keyEnter)
+		} else {
+			f.key(string(r))
+		}
+	}
+}
+
+func (f *fakeTerm) click(x, y int) {
+	f.send(Event{Kind: EvMouse, Mouse: MouseEvent{Action: MousePress, Button: 0, X: x, Y: y}})
+	f.send(Event{Kind: EvMouse, Mouse: MouseEvent{Action: MouseRelease, Button: 0, X: x, Y: y}})
+}
+
+func (f *fakeTerm) wheel(x, y int, up bool) {
+	action := MouseWheelDown
+	if up {
+		action = MouseWheelUp
+	}
+	f.send(Event{Kind: EvMouse, Mouse: MouseEvent{Action: action, X: x, Y: y}})
+}
+
+func (f *fakeTerm) resize(cols, rows int) {
+	f.mu.Lock()
+	f.cols, f.rows = cols, rows
+	f.mu.Unlock()
+	f.send(Event{Kind: EvResize})
+}
+
+func (f *fakeTerm) text() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.out.String()
+}
+
+// ---------------------------------------------------------------------------
+// Frame helpers
+// ---------------------------------------------------------------------------
 
 var lastTerm *fakeTerm
 
@@ -213,53 +311,46 @@ func lastTermText() string {
 	return lastTerm.text()
 }
 
-func newFakeTerm(cols, rows int) *fakeTerm {
-	f := &fakeTerm{cols: cols, rows: rows, in: make(chan []byte, 64)}
-	lastTerm = f
-	return f
-}
-
-func (f *fakeTerm) Size() (int, int) { return f.cols, f.rows }
-func (f *fakeTerm) EnterRaw() error  { f.mu.Lock(); f.raw = true; f.mu.Unlock(); return nil }
-func (f *fakeTerm) LeaveRaw()        { f.mu.Lock(); f.raw = false; f.mu.Unlock() }
-func (f *fakeTerm) Write(p []byte) (int, error) {
-	f.mu.Lock()
-	f.out.Write(p)
-	f.mu.Unlock()
-	return len(p), nil
-}
-func (f *fakeTerm) ReadInput(p []byte) (int, error) {
-	b, ok := <-f.in
-	if !ok {
-		return 0, io.EOF
+// stripANSI removes SGR/CSI escape sequences from s.
+func stripANSI(s string) string {
+	var b strings.Builder
+	for i := 0; i < len(s); {
+		if s[i] == 0x1b && i+1 < len(s) && s[i+1] == '[' {
+			j := i + 2
+			for j < len(s) && !(s[j] >= 0x40 && s[j] <= 0x7e) {
+				j++
+			}
+			if j < len(s) {
+				j++
+			}
+			i = j
+			continue
+		}
+		b.WriteByte(s[i])
+		i++
 	}
-	n := copy(p, b)
-	if n < len(b) {
-		// Very large chunks do not occur in these tests.
-		panic("fakeTerm input chunk too large")
-	}
-	return n, nil
+	return b.String()
 }
 
-func (f *fakeTerm) send(s string) { f.in <- []byte(s) }
-
-func (f *fakeTerm) text() string {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.out.String()
-}
-
-// lastFrame returns the rows of the most recent rendered frame.
+// lastFrame returns the rows (still ANSI-styled) of the most recent frame.
 func lastFrame(all string) []string {
 	i := strings.LastIndex(all, "\x1b[H")
 	if i < 0 {
 		return nil
 	}
-	frame := strings.ReplaceAll(all[i+3:], "\x1b[K", "")
-	return strings.Split(frame, "\r\n")
+	return strings.Split(all[i+3:], "\r\n")
 }
 
-func frameText(rows []string) string { return strings.Join(rows, "\n") }
+// plainRows strips ANSI from each frame row.
+func plainRows(rows []string) []string {
+	out := make([]string, len(rows))
+	for i, r := range rows {
+		out[i] = stripANSI(r)
+	}
+	return out
+}
+
+func framePlainText(rows []string) string { return strings.Join(plainRows(rows), "\n") }
 
 func waitFor(t *testing.T, what string, cond func() bool) {
 	t.Helper()
@@ -274,108 +365,227 @@ func waitFor(t *testing.T, what string, cond func() bool) {
 	// os.Stdout writes (including testing's failure output) into the fake
 	// console pane, so detach it before failing.
 	setActiveManager(nil)
-	t.Fatalf("timeout waiting for %s; last frame:\n%s", what, frameText(lastFrame(lastTermText())))
+	t.Fatalf("timeout waiting for %s; last frame:\n%s", what, framePlainText(lastFrame(lastTermText())))
 }
 
-// paneRows extracts the rows belonging to one pane: from the pane header
-// (matching headerSubstr) up to (not including) the next pane header.
-func paneRows(rows []string, headerSubstr string) []string {
-	start := -1
-	for i, r := range rows {
-		if strings.Contains(r, headerSubstr) {
-			start = i
-			break
+// paneText returns the plain text of the pane rectangle r from a styled frame.
+func paneText(rows []string, r rect) string {
+	var b strings.Builder
+	for y := r.y0; y <= r.y1 && y < len(rows); y++ {
+		line := []rune(stripANSI(rows[y]))
+		x0, x1 := r.x0, r.x1
+		if x0 < 0 {
+			x0 = 0
 		}
-	}
-	if start < 0 {
-		return nil
-	}
-	end := len(rows)
-	for i := start + 1; i < len(rows); i++ {
-		if strings.HasPrefix(rows[i], "── ") {
-			end = i
-			break
+		if x1 >= len(line) {
+			x1 = len(line) - 1
 		}
+		if x0 <= x1 {
+			b.WriteString(string(line[x0 : x1+1]))
+		}
+		b.WriteString("\n")
 	}
-	return rows[start:end]
+	return b.String()
 }
 
-// TestFullScreenConsoleMultiplexer drives the full-screen console with a fake
-// terminal: management console and each module pane must show only their own
-// output, Ctrl+] must switch which pane receives keys, keys typed in a module
-// pane must reach only that module's stdin, and the host must exit only when
-// the user quits (Ctrl+D on an empty command line here).
-func TestFullScreenConsoleMultiplexer(t *testing.T) {
+// findPane returns the rect of the module pane with the given generation id.
+func findPane(l layout, gen uint64) (rect, bool) {
+	for _, mg := range l.modules {
+		if mg.gen == gen {
+			return mg.r, true
+		}
+	}
+	return rect{}, false
+}
+
+// findTab returns the tab hit box for a generation (0 = console).
+func findTab(l layout, gen uint64) (tabHit, bool) {
+	for _, th := range l.tabHits {
+		if th.gen == gen {
+			return th, true
+		}
+	}
+	return tabHit{}, false
+}
+
+// ---------------------------------------------------------------------------
+// Full-screen console tests
+// ---------------------------------------------------------------------------
+
+// newTUITest sets up a Manager + TUI wired to a fake terminal, with two
+// finished/ready modules (printer and echo) loaded and started through the
+// manager, and the console focused.
+func newTUITest(t *testing.T, cols, rows int) (*fakeHost, *Manager, *fakeTerm, *tuiState) {
+	t.Helper()
 	h := setupTestHost(t)
-	term := newFakeTerm(110, 30)
-	var lineBuf bytes.Buffer
+	term := newFakeTerm(cols, rows)
+	lastTerm = term
+	// The frame-colour assertions need colors even when the test runner has
+	// NO_COLOR/TERM=dumb set; the production rule is covered by the palette
+	// initialisation.
+	oldColors := tuiColors
+	tuiColors = true
+	t.Cleanup(func() { tuiColors = oldColors })
 	m := newManager(h)
+	var lineBuf bytes.Buffer
 	m.lineWriter = &lineBuf
 	setActiveManager(m)
-
 	tui := newTUI(m, term)
 	m.setTUI(tui)
 	if err := term.EnterRaw(); err != nil {
 		t.Fatal(err)
 	}
-	tui.start()
+	// Deliver events to the UI like the real input loop does; tests call
+	// Render explicitly so frames are deterministic.
+	go tui.inputLoop()
+	t.Cleanup(func() {
+		close(term.events)
+		term.LeaveRaw()
+	})
+	return h, m, term, tui
+}
 
-	// Load and start both modules through the management command path.
+func initFrame(t *testing.T, tui *tuiState, term *fakeTerm) []string {
+	t.Helper()
+	tui.Render()
+	return lastFrame(term.text())
+}
+
+// TestFullScreenConsoleMultiplexer drives the full-screen console directly
+// (Render + injected events): colored panels, click a pane/tab to focus, keys
+// go only to the focused module's stdin, console commands run, keyboard Tab
+// cycling, cursor editing and history.
+func TestFullScreenConsoleMultiplexer(t *testing.T) {
+	_, m, term, tui := newTUITest(t, 110, 32)
 	for _, cmd := range []string{"load printer", "load echo", "start 1", "start 2"} {
 		if err := m.exec(cmd); err != nil {
 			t.Fatalf("%s: %v", cmd, err)
 		}
 	}
-	// printer finishes immediately; give the renderer a chance to paint.
+	// printer finishes immediately; wait for its output to reach its VT.
 	waitFor(t, "printer pane output", func() bool {
-		return strings.Contains(frameText(lastFrame(term.text())), "printer-line-1")
+		rows := initFrame(t, tui, term)
+		if r, ok := findPane(tui.lastLayout, 1); ok {
+			return strings.Contains(paneText(rows, r), "printer-line-1")
+		}
+		return false
 	})
+	rows := initFrame(t, tui, term)
+	plain := framePlainText(rows)
 
-	// Focus console -> gen 1 (printer) -> gen 2 (echo) with Ctrl+]; keys then
-	// go to gen 2's stdin only.
-	term.send("\x1d")
-	waitFor(t, "focus gen 1", func() bool {
-		return strings.Contains(frameText(lastFrame(term.text())), "focus: gen 1")
+	// ---- colors: brand badge, tab bar, pane borders use 256-color SGR ----
+	raw := term.text()
+	if !strings.Contains(raw, "\x1b[38;5;") || !strings.Contains(raw, "\x1b[48;5;") {
+		t.Errorf("rendered frames carry no 256-color styling")
+	}
+
+	// ---- header, tabs, footer ----
+	for _, want := range []string{"Vino", "native module host", "0 console", "1 fake/printer", "2 fake/echo"} {
+		if !strings.Contains(plain, want) {
+			t.Errorf("frame missing %q", want)
+		}
+	}
+	// Console pane + two module panes are all visible at once.
+	conRect := tui.lastLayout.console
+	r1, ok1 := findPane(tui.lastLayout, 1)
+	r2, ok2 := findPane(tui.lastLayout, 2)
+	if !ok1 || !ok2 {
+		t.Fatalf("expected panes for gen 1 and gen 2, layout=%+v", tui.lastLayout)
+	}
+	conText := paneText(rows, conRect)
+	p1 := paneText(rows, r1)
+	p2 := paneText(rows, r2)
+	if !strings.Contains(conText, "gen 1 loaded: fake/printer") || !strings.Contains(conText, "started gen 2: fake/echo") {
+		t.Errorf("console pane missing management output:\n%s", conText)
+	}
+	if !strings.Contains(p1, "printer-line-1") || strings.Contains(p1, "echo:") {
+		t.Errorf("gen 1 pane content wrong:\n%s", p1)
+	}
+	if strings.Contains(p2, "printer-line") || strings.Contains(conText, "printer-line-1") {
+		t.Errorf("module output leaked: console:\n%s\ngen2:\n%s", conText, p2)
+	}
+
+	// ---- mouse: click the gen 2 pane to focus it, then type into it ----
+	cx, cy := (r2.x0+r2.x1)/2, (r2.y0+r2.y1)/2
+	term.click(cx, cy)
+	waitFor(t, "focus gen 2 after click", func() bool {
+		rows := initFrame(t, tui, term)
+		return strings.Contains(framePlainText(rows), "typing ▸ gen 2")
 	})
-	term.send("\x1d")
-	waitFor(t, "focus gen 2", func() bool {
-		return strings.Contains(frameText(lastFrame(term.text())), "focus: gen 2")
-	})
-	term.send("hello\r")
+	term.typeText("hello\n")
 	waitFor(t, "echo module output in its pane", func() bool {
-		return strings.Contains(frameText(lastFrame(term.text())), "echo:hello")
+		rows := initFrame(t, tui, term)
+		return strings.Contains(paneText(rows, r2), "echo:hello")
 	})
-	rows := lastFrame(term.text())
-	gen1 := frameText(paneRows(rows, "gen 1 fake/printer"))
-	gen2 := frameText(paneRows(rows, "gen 2 fake/echo"))
-	console := frameText(paneRows(rows, "console"))
-	if gen1 == "" || gen2 == "" || console == "" {
-		t.Fatalf("missing panes; frame:\n%s", frameText(rows))
+	rows = initFrame(t, tui, term)
+	p2 = paneText(rows, r2)
+	p1 = paneText(rows, r1)
+	conText = paneText(rows, conRect)
+	if strings.Contains(conText, "echo:hello") || strings.Contains(p1, "echo:hello") {
+		t.Errorf("echo output leaked into another pane:\nconsole:\n%s\ngen1:\n%s", conText, p1)
 	}
-	if strings.Contains(gen1, "echo:hello") || strings.Contains(gen1, "started gen") {
-		t.Errorf("gen 1 pane contains output that is not its own:\n%s", gen1)
+	if strings.Contains(p2, "printer-line") {
+		t.Errorf("gen 2 pane contains gen 1 output:\n%s", p2)
 	}
-	if strings.Contains(gen2, "printer-line") || strings.Contains(gen2, "started gen") {
-		t.Errorf("gen 2 pane contains output that is not its own:\n%s", gen2)
-	}
-	if strings.Contains(console, "echo:hello") || strings.Contains(console, "printer-line") {
-		t.Errorf("console pane contains module output:\n%s", console)
-	}
-	if !strings.Contains(console, "started gen 1: fake/printer") || !strings.Contains(console, "started gen 2: fake/echo") {
-		t.Errorf("console pane missing management results:\n%s", console)
-	}
-	if strings.Contains(gen1, "before-exit") {
-		t.Errorf("unexpected content in gen 1 pane")
+	// The focused module's title marks typing; the console's does not.
+	if !strings.Contains(p2, "typing") || strings.Contains(conText, "• typing") {
+		t.Errorf("focus marker wrong: gen2=%q console=%q", p2, conText)
 	}
 
-	// Ctrl+] back to the console; type a management command (`focus 1`) and
-	// check it takes effect; then quit with Ctrl+D on an empty line (the host
-	// exits because the user asked it to).
-	term.send("\x1d")
-	waitFor(t, "focus console", func() bool {
-		return strings.Contains(frameText(lastFrame(term.text())), "focus: console")
+	// ---- mouse: click the gen 1 tab, then click the console pane ----
+	tab1, ok := findTab(tui.lastLayout, 1)
+	if !ok {
+		t.Fatalf("no tab for gen 1")
+	}
+	term.click(tab1.x0+1, tui.lastLayout.tabY)
+	waitFor(t, "focus gen 1 after tab click", func() bool {
+		rows := initFrame(t, tui, term)
+		return strings.Contains(framePlainText(rows), "typing ▸ gen 1")
 	})
-	term.send("focus 1\r")
+	term.click(conRect.x0+2, conRect.y0+2)
+	waitFor(t, "focus console after pane click", func() bool {
+		rows := initFrame(t, tui, term)
+		ft := framePlainText(rows)
+		return strings.Contains(ft, "Enter run") && !strings.Contains(ft, "typing ▸ gen")
+	})
+	// The console tab also focuses the console.
+	tab0, ok := findTab(tui.lastLayout, 0)
+	if !ok {
+		t.Fatalf("no console tab")
+	}
+	term.click(tab1.x0+1, tui.lastLayout.tabY)
+	waitFor(t, "focus gen 1 again", func() bool {
+		return tui.focus() == 1
+	})
+	term.click(tab0.x0+1, tui.lastLayout.tabY)
+	waitFor(t, "focus console via tab 0", func() bool {
+		return tui.focus() == 0
+	})
+
+	// ---- console command typed into the console pane ----
+	term.typeText("list\n")
+	select {
+	case line := <-tui.cmdCh:
+		if line != "list" {
+			t.Fatalf("console submitted %q, want %q", line, "list")
+		}
+		if err := m.exec(line); err != nil {
+			t.Fatalf("exec list: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("console did not submit the typed command")
+	}
+	waitFor(t, "list output in console pane", func() bool {
+		rows := initFrame(t, tui, term)
+		return strings.Contains(paneText(rows, conRect), "fake/echo")
+	})
+	rows = initFrame(t, tui, term)
+	if !strings.Contains(paneText(rows, conRect), "❯ list") {
+		t.Errorf("console pane did not echo the submitted command:\n%s", paneText(rows, conRect))
+	}
+
+	// ---- the `focus` management command still works ----
+	term.typeText("focus 1\n")
 	select {
 	case line := <-tui.cmdCh:
 		if line != "focus 1" {
@@ -385,40 +595,168 @@ func TestFullScreenConsoleMultiplexer(t *testing.T) {
 			t.Fatalf("exec focus 1: %v", err)
 		}
 	case <-time.After(5 * time.Second):
-		t.Fatal("console command line did not submit the typed command")
+		t.Fatal("console did not submit focus 1")
 	}
-	waitFor(t, "focus gen 1 via command", func() bool {
-		return strings.Contains(frameText(lastFrame(term.text())), "focus: gen 1")
+	waitFor(t, "focus gen 1 via focus command", func() bool {
+		return tui.focus() == 1
 	})
-	term.send("\x1d") // gen1 -> gen2
-	waitFor(t, "focus gen 2 again", func() bool {
-		return strings.Contains(frameText(lastFrame(term.text())), "focus: gen 2")
-	})
-	term.send("\x1d") // gen2 -> console
-	waitFor(t, "focus console again", func() bool {
-		return strings.Contains(frameText(lastFrame(term.text())), "focus: console")
-	})
-	term.send("\x04") // Ctrl+D on empty command line
+	tui.setFocus(0)
+	tui.Render()
+
+	// ---- line editing: cursor movement, insert, then run ----
+	term.typeText("echo ab")
+	term.key(keyLeft) // cursor before 'b'
+	term.typeText("X")
+	term.typeText("\n")
 	select {
-	case <-tui.stopCh:
+	case line := <-tui.cmdCh:
+		if line != "echo aXb" {
+			t.Fatalf("edited command = %q, want %q", line, "echo aXb")
+		}
+		if err := m.exec(line); err != nil {
+			t.Fatalf("exec echo: %v", err)
+		}
 	case <-time.After(5 * time.Second):
-		t.Fatal("console did not request quit after Ctrl+D on empty command line")
+		t.Fatal("console did not submit the edited command")
 	}
-	tui.stop()
-	close(term.in)
-	term.LeaveRaw()
-	if len(lineBuf.Bytes()) != 0 {
-		t.Errorf("full-screen console wrote to raw stdout: %q", lineBuf.String())
+	waitFor(t, "echo output in console", func() bool {
+		rows := initFrame(t, tui, term)
+		return strings.Contains(paneText(rows, conRect), "aXb")
+	})
+
+	// ---- history: Up recalls the last command, Down clears it ----
+	term.key(keyUp)
+	tui.Render()
+	if got := string(tui.input); got != "echo aXb" {
+		t.Errorf("history Up gave input %q, want %q", got, "echo aXb")
+	}
+	term.key(keyDown)
+	tui.Render()
+	if got := string(tui.input); got != "" {
+		t.Errorf("history Down left input %q, want empty", got)
+	}
+
+	// ---- keyboard: Tab / Shift+Tab cycle focus console -> gen1 -> gen2 -> console ----
+	if f := tui.focus(); f != 0 {
+		tui.setFocus(0)
+	}
+	var gotFocus []uint64
+	gotFocus = append(gotFocus, tui.focus())
+	for i := 0; i < 3; i++ {
+		tui.handleEvent(Event{Kind: EvKey, Key: []byte(keyTab)})
+		gotFocus = append(gotFocus, tui.focus())
+	}
+	if len(gotFocus) != 4 || gotFocus[0] != 0 || gotFocus[1] != 1 || gotFocus[2] != 2 || gotFocus[3] != 0 {
+		t.Errorf("Tab focus cycle = %v, want [0 1 2 0]", gotFocus)
+	}
+	tui.handleEvent(Event{Kind: EvKey, Key: []byte(keyShiftTab)})
+	if f := tui.focus(); f != 2 {
+		t.Errorf("Shift+Tab focus = %d, want 2", f)
+	}
+}
+
+// TestFullScreenConsoleScrollAndResize checks wheel/PageUp scrolling of module
+// output, the scroll indicator, and resize handling (including the stacked
+// narrow layout).
+func TestFullScreenConsoleScrollAndResize(t *testing.T) {
+	_, m, term, tui := newTUITest(t, 110, 32)
+	if err := m.exec("load chatty"); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.exec("run 1"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "chatty output tail in pane", func() bool {
+		rows := initFrame(t, tui, term)
+		r, ok := findPane(tui.lastLayout, 1)
+		return ok && strings.Contains(paneText(rows, r), "chatty-line-39")
+	})
+	rows := initFrame(t, tui, term)
+	r, _ := findPane(tui.lastLayout, 1)
+	if strings.Contains(paneText(rows, r), "chatty-line-00") {
+		t.Errorf("pane shows the first line without scrolling:\n%s", paneText(rows, r))
+	}
+	cx, cy := (r.x0+r.x1)/2, (r.y0+r.y1)/2
+	for i := 0; i < 20; i++ {
+		term.wheel(cx, cy, true)
+	}
+	waitFor(t, "scrolled-up pane shows first line", func() bool {
+		rows := initFrame(t, tui, term)
+		return strings.Contains(paneText(rows, r), "chatty-line-00")
+	})
+	rows = initFrame(t, tui, term)
+	if !strings.Contains(paneText(rows, r), "▴") {
+		t.Errorf("scrolled pane lacks the ▲ scroll indicator:\n%s", paneText(rows, r))
+	}
+	for i := 0; i < 30; i++ {
+		term.wheel(cx, cy, false)
+	}
+	waitFor(t, "scrolled back to tail", func() bool {
+		rows := initFrame(t, tui, term)
+		return strings.Contains(paneText(rows, r), "chatty-line-39") && !strings.Contains(paneText(rows, r), "▴")
+	})
+
+	// ---- resize: smaller terminal -> fewer rows, layout recomputed ----
+	term.resize(92, 22)
+	waitFor(t, "frame rows follow resize", func() bool {
+		rows := initFrame(t, tui, term)
+		return len(rows) == 22 && tui.lastLayout.cols == 92
+	})
+	// ---- narrow terminal -> stacked layout (console above modules) ----
+	term.resize(70, 24)
+	waitFor(t, "stacked layout on narrow terminal", func() bool {
+		initFrame(t, tui, term)
+		l := tui.lastLayout
+		return l.cols == 70 && len(l.modules) == 1 && l.console.y1 < l.modules[0].r.y0
+	})
+	rows = initFrame(t, tui, term)
+	plain := framePlainText(rows)
+	if !strings.Contains(plain, "chatty-line-39") || !strings.Contains(plain, "0 console") {
+		t.Errorf("narrow frame missing content:\n%s", plain)
+	}
+}
+
+// TestFullScreenConsoleWelcome checks the empty-state welcome card and that a
+// module loaded through the console gets its own pane.
+func TestFullScreenConsoleWelcome(t *testing.T) {
+	_, m, term, tui := newTUITest(t, 110, 32)
+	rows := initFrame(t, tui, term)
+	plain := framePlainText(rows)
+	for _, want := range []string{"welcome", "Vino is not an OS!", "QUICK START", "load", "start 1", "click a pane", "0 console"} {
+		if !strings.Contains(plain, want) {
+			t.Errorf("welcome frame missing %q:\n%s", want, plain)
+		}
+	}
+	// Type `load printer` into the console (focused by default) and run it.
+	term.typeText("load printer\n")
+	select {
+	case line := <-tui.cmdCh:
+		if err := m.exec(line); err != nil {
+			t.Fatalf("exec %q: %v", line, err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("console did not submit the load command")
+	}
+	waitFor(t, "module pane appears after load", func() bool {
+		rows := initFrame(t, tui, term)
+		_, ok := findPane(tui.lastLayout, 1)
+		return ok && strings.Contains(framePlainText(rows), "1 fake/printer")
+	})
+	plain = framePlainText(initFrame(t, tui, term))
+	if strings.Contains(plain, "QUICK START") {
+		t.Errorf("welcome card still visible after a module was loaded")
 	}
 }
 
 // TestFullScreenConsoleQuitCommand drives runInteractive end to end with a
-// fake terminal: startup images are loaded/started before the command loop,
-// management commands typed on the console run, and `quit` makes the host
-// exit while nothing was ever written to raw stdout (the renderer owns it).
+// fake terminal: startup images are loaded/started before the command loop, a
+// module's output reaches its pane, management commands typed on the console
+// run, and `quit` makes the host exit while nothing was ever written to raw
+// stdout (the renderer owns it).
 func TestFullScreenConsoleQuitCommand(t *testing.T) {
 	h := setupTestHost(t)
-	term := newFakeTerm(100, 24)
+	term := newFakeTerm(110, 32)
+	lastTerm = term
 	var lineBuf bytes.Buffer
 	m := newManager(h)
 	m.lineWriter = &lineBuf
@@ -426,21 +764,25 @@ func TestFullScreenConsoleQuitCommand(t *testing.T) {
 	done := make(chan error, 1)
 	go func() {
 		done <- m.runInteractive(term, func() error {
-			_, err := m.loadGen("printer", true)
+			cg, err := m.loadGen("printer", true)
 			if err != nil {
 				return err
 			}
-			return nil
+			_, err = m.startModule(cg)
+			return err
 		})
 	}()
+	waitFor(t, "startup module output rendered", func() bool {
+		return strings.Contains(term.text(), "printer-line-1")
+	})
 	waitFor(t, "console prompt rendered", func() bool {
-		return strings.Contains(term.text(), "myos> ")
+		return strings.Contains(stripANSI(term.text()), "❯")
 	})
-	term.send("load echo\r")
-	waitFor(t, "echo module loaded", func() bool {
-		return strings.Contains(frameText(lastFrame(term.text())), "gen 2 loaded: fake/echo")
+	term.typeText("list\n")
+	waitFor(t, "list output rendered", func() bool {
+		return strings.Contains(stripANSI(term.text()), "fake/printer")
 	})
-	term.send("quit\r")
+	term.typeText("quit\n")
 	select {
 	case err := <-done:
 		if err != nil {
@@ -449,7 +791,7 @@ func TestFullScreenConsoleQuitCommand(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("runInteractive did not exit after quit command")
 	}
-	close(term.in)
+	close(term.events)
 	if lineBuf.Len() != 0 {
 		t.Errorf("full-screen console wrote to raw stdout: %q", lineBuf.String())
 	}

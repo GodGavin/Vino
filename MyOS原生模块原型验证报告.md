@@ -2752,6 +2752,8 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 
 ### 1.171 模块运行与宿主管理的重设计：无“模块模式”、每模块独立虚拟终端、管理控制台与模块 I/O 分离并行显示
 
+> 注：初版全屏控制台随后按评审意见重做为 witr 风格彩色多面板 TUI（可点击标签页、圆角面板、鼠标点击切焦点、滚轮滚动、256 色），并修复 Linux crypto 分配测试与 macOS 卸载竞态，见 1.172。
+
 - **设计调整（按评审意见）**：移除 `live` 与 `serve`/`serve-selftest`——宿主不再有“模块运行模式”：模块按自身语义运行（持续运行的模块一直运行，返回的模块就结束），宿主不篡改模块行为。同时把模块管理界面重新设计为：
   - **管理控制台**（命令输入 + 结果/状态输出）与**每个模块自己的终端输入输出**完全分离；
   - 同一终端内**并行显示**：顶部状态行 + 管理控制台面板 + 每个模块各自的面板（`cmd/myoscore/ui.go` 全屏多路复用控制台，Linux/macOS/Windows 终端 raw 模式后端）；`Ctrl+]`/`focus` 切换键盘焦点，焦点在模块面板时按键只进该模块自己的 stdin（Enter→换行，Ctrl+D→EOF），管理面板与各模块面板输出互不串扰；多模块同时运行互不影响；
@@ -2763,6 +2765,22 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
   - loader（三端）：仅保留 `ctl [script]` 与正常模式（`!myosHostTestMode()`：把命令行镜像逐个加载并 `start`，随后 `RunConsole`；宿主只在控制台退出时退出）。`MYOS_TEST` 等测试模式保持原语料 harness 行为（`meta-image-*` 标记仍只在测试模式出现）。删除 Linux 默认路径的原型 reboot 逻辑。
   - 新模块 `mod98`（`bufio.Scanner` 读自己 stdin、回显 `echo:<line>`、EOF 后返回 42）；`module-ctl-output-demo.txt` 重写为：`mod95`（打印）+ `mod98`（stdin 回显）+ `mod96`（`os.Exit(7)`）+ `mod97`（panic）；三端脚本用 `module-output-and-faults`（行模式标记 + 前缀/串扰检查）与 `default-mode-console`（命令行镜像 + 管道管理命令 + 模块输出前缀 + `os.Exit` 隔离）替换旧 `live-demo`/`host-stays-alive`/`http-serve*` 检查；`portable-image-hashes.txt` 65→66 条（mod98）；`apply-fork.sh` 增加 `runtime/runtime2.go`、`os/file_posix.go`。
 - **本地验证（Windows/amd64，1.27.5 工作树重建）**：`go test cmd/myoscore` 4 项通过（`TestConsoleLineModeIOIsolation`、`TestConsoleFaultIsolation`、`TestFullScreenConsoleMultiplexer`、`TestFullScreenConsoleQuitCommand`，后者用假终端驱动 `runInteractive`）；真实宿主跑 `ctl module-ctl-output-demo.txt` 输出 `[gen 1] module-output-line *`、`[gen 2] echo:hello`、`error: gen 3 (myos/mod96.Run): module requested exit (code 7): ignored, host keeps running`、`error: gen 4 (myos/mod97.Run): module panic: mod97 boom`；`ctl module-ctl-demo.txt` 15 步标记齐全；默认模式 `printf 'list\nwait 1\nquit\n' | loader mod95` 与双镜像 `printf 'wait 1\nwait 2\nquit\n' | loader mod95 mod79ba` 行为符合预期（模块按自身运行、输出带 `[gen N]`、宿主只随 `quit` 退出）；`MYOS_TEST=1` 语料回归不受影响；`check-image-hashes.sh` 66 条通过。本地 1.26.0 工作树同样验证通过（见该分支条目）。
+- **CI**：见 README“最近一次三端全绿（含 Go 自带测试）”。
+
+### 1.172 全屏管理控制台重做（witr 风格彩色 TUI：可点击标签页/圆角面板/状态徽标/鼠标与滚轮）与 Linux crypto 分配测试根因修复
+
+- **背景**：初版全屏控制台只有黑白字符面板、焦点只能靠 `Ctrl+]`/`focus` 命令切换，评审判定"不酷、不实用"。参考 witr（`pranshuparmar/witr`：Go 编写、bubbletea/lipgloss 的现代 TUI——品牌顶栏、可点击标签页、紫色高亮选中、状态色、底部提示栏、鼠标点击/滚轮）与 lazygit/k9s 的布局习惯，在**保持宿主纯标准库**（不引入任何第三方依赖）的前提下重写了 `cmd/myoscore` 的 TUI 层。
+- **新界面**（`theme.go`、`ui.go`、`term.go`、`term_unix.go`、`term_linux.go`、`term_darwin.go`、`term_windows.go`）：
+  - 256 色 dark 主题（`NO_COLOR`/`TERM=dumb` 关闭颜色，仅用粗体/反色标记焦点）；顶栏品牌徽标 + Go 版本 + 实时统计（模块/运行/退出/失败）+ 时钟；可点击标签栏（`0 console ❯`、`1 mod95 ✔`、`2 mod98 ◉`，当前标签蓝底白字、状态色徽标）；圆角边框面板（聚焦面板蓝色边框 + `▸ typing`，非聚焦暗灰）；管理面板彩色语法（命令回显紫、loaded 青、started 绿、finished 琥珀、error 红）；模块面板只显示自身输出且独立滚动；底部上下文提示栏 + 右侧 `vino` 徽标/错误摘要；无模块时显示渐变 `VINO` ASCII 欢迎卡 + QUICK START。
+  - **鼠标**：单击面板/标签切焦点；滚轮在光标所在面板上下滚动（标题显示 `• ▴ N`）。Windows 用 `ReadConsoleInputW` 读真实 `INPUT_RECORD`（`KEY_EVENT`/`MOUSE_EVENT`/`WINDOW_BUFFER_SIZE_EVENT`，开 `ENABLE_MOUSE_INPUT|ENABLE_WINDOW_INPUT`、关 QuickEdit、UTF-8 代码页）；Linux/macOS 解析 xterm SGR 鼠标序列（`?1000h`+`?1006h`）与转义键序列。键盘：`Tab`/`Shift+Tab`/`Ctrl+]` 循环焦点；控制台行编辑（`←→ Home End Backspace Delete ↑↓` 历史、`Ctrl+C` 清行、`Ctrl+L` 清屏、`Ctrl+D` 空行退出）；模块面板按键原样进该模块 stdin（`Enter`→LF、`Ctrl+D`→EOF）；`PageUp/PageDown` 滚动；窗口缩放自动重排（窄终端自动改为上下堆叠）。
+  - **宽度对齐**：新增 `runeWidth/textWidth/truncateWidth`（CJK/emoji 宽 2、组合符 0），模块输出含中文/emoji 时按显示宽度截断与补白；界面符号改用经真实 Windows 控制台逐字形探测为**窄字形**的集合（`◉ ✔ ✖ ◦ ◌ ❯ ▴ ▾ • ▸ ✦ ⌘ ╭╮╰╯─│█▀▄`；避开在中文控制台为宽字形的 `● ○ · — ↑ ↓ ▲ ▼ ◆ ◇ … ■ □ ★ ☆`），并修复了此前宽字形导致整行折行、缓冲区上滚 3 行的错位。
+  - **真实控制台验证**（本机 Windows；桌面锁屏期间用 `ReadConsoleOutputCharacterW/Attribute` 读取运行中控制台缓冲区并渲染预览图，向 `CONIN$` 注入真实鼠标/键盘 `INPUT_RECORD`）：点击 gen 2 面板 → 焦点/标题/提示栏切换；键入 `hello⏎` → 仅 gen 2 面板回显 `echo:hello`（其余面板无泄漏）；滚轮上滚显示 `▴ 9` 与更早行、下滚回尾；点击管理面板键入 `list` → 控制台面板执行并显示列表；点击 `2 mod98` 标签切焦点后 `Ctrl+D` → gen 2 变 `✔ exited 42`、顶栏 `▸ 0 running ✔ 2 exited`。预览图：`research/verify/img/fullscreen-console.png`、`fullscreen-console-welcome.png`。
+- **单元测试**（`console_test.go` 重写）：假终端改为事件式 `Terminal`（`ReadEvents`：`EvKey`/`EvMouse`/`EvResize`）；`TestFullScreenConsoleMultiplexer`（256 色 SGR 存在、三面板内容隔离、点击面板/标签聚焦、键入只进聚焦模块、控制台命令与回显、行编辑/历史、Tab/Shift+Tab 循环、`focus` 命令）、`TestFullScreenConsoleScrollAndResize`（滚轮上/下、`▴` 指示、缩窄为单列堆叠布局）、`TestFullScreenConsoleWelcome`（欢迎卡 → 加载后出现面板）、`TestFullScreenConsoleQuitCommand`（`runInteractive` 全流程、全屏期间不写裸 stdout）；行模式两测试保持。
+- **Linux `crypto/rand`/`crypto/mldsa` `TestAllocations` 失败根因与修复**：
+  - 现象：两分支 Linux 自测 `crypto/rand TestAllocations: allocs = 1, want 0`、`crypto/mldsa: expected 7, got 9`（Windows/macOS 通过），`GOGC=off` 仍稳定复现（排除 GC/`sync.Pool`）。
+  - 根因：`crypto/internal/fips140/drbg.Read`（`rand.go:53`）的 `additionalInput := new([48]byte)` 在 Linux 目标逃逸到堆（`-gcflags=-m`：Linux `escapes to heap`，Windows `does not escape`）；`go test` 默认构建下 `fips140=on`（GOFIPS140 未设为 off），故每次 `Read` +1 分配。直接原因是初版 `os.MyOSStdioHook(f *File, b []byte, ...)` 使 `os.File.read/write` 的 `f`/`b` 逃逸，逃逸摘要经 `crypto/internal/sysrand`（Linux 的 `urandomRead` 调 `os.File.Read`）传播，改变了 `drbg.Read` 的逃逸/内联结果——恢复上游 `os/file_posix.go` 即恢复 `does not escape`，因果确认。
+  - 修复：钩子改为不泄漏指针的签名 `MyOSStdioHook(which int, buf uintptr, size int, write bool)`（`os/file_posix.go` 仅在 `f==Stdin` 读 / `f==Stdout|Stderr` 写且 `len(b)>0` 时调用，缓冲区以 `uintptr(unsafe.Pointer(unsafe.SliceData(b)))` 传入；`cmd/myoscore/vt.go` 在钩子内 `unsafe.Slice` 恢复并同步拷贝）。`-gcflags=-m` 在 1.27 与 1.26 的 Linux 目标均恢复 `new([48]byte) does not escape`（与上游/Windows 一致）；Windows 上 `go test cmd/myoscore` 与 `go vet cmd/myoscore` 通过；`run-go-tests.sh` 中临时的 crypto 重试/诊断已移除。
+- **卸载竞态修复（macOS）**：`MyOSModuleInUse` 跳过 `_Gdead`/`_Gidle` goroutine（模块运行结束后 goroutine 缓存在 `gFree`，栈上残留的模块返回地址会被误判为引用 → macOS `unload gen 2` 被拒）；`Manager.startModule` 改为先输出 `gen N (...) finished` 再 `close(run.done)`，使 `run`/`wait` 返回时模块已收尾。
 - **CI**：见 README“最近一次三端全绿（含 Go 自带测试）”。
 
 ## 2. 跨 OS 与宿主机制验证

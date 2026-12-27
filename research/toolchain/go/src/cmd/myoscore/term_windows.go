@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"syscall"
+	"unicode/utf16"
 	"unsafe"
 )
 
@@ -18,6 +19,11 @@ var (
 	kernel32                       = syscall.NewLazyDLL("kernel32.dll")
 	procSetConsoleMode             = kernel32.NewProc("SetConsoleMode")
 	procGetConsoleScreenBufferInfo = kernel32.NewProc("GetConsoleScreenBufferInfo")
+	procGetConsoleOutputCP         = kernel32.NewProc("GetConsoleOutputCP")
+	procSetConsoleOutputCP         = kernel32.NewProc("SetConsoleOutputCP")
+	procGetConsoleCP               = kernel32.NewProc("GetConsoleCP")
+	procSetConsoleCP               = kernel32.NewProc("SetConsoleCP")
+	procReadConsoleInputW          = kernel32.NewProc("ReadConsoleInputW")
 )
 
 const (
@@ -26,9 +32,44 @@ const (
 	enableEchoInput                 = 0x0004
 	enableWindowInput               = 0x0008
 	enableMouseInput                = 0x0010
+	enableInsertMode                = 0x0020
+	enableQuickEditMode             = 0x0040
+	enableExtendedFlags             = 0x0080
 	enableProcessedOutput           = 0x0001
 	enableVirtualTerminalProcessing = 0x0004
-	enableVirtualTerminalInput      = 0x0200
+	cpUTF8                          = 65001
+)
+
+// Virtual key codes used for special keys.
+const (
+	vkBack   = 0x08
+	vkTab    = 0x09
+	vkReturn = 0x0D
+	vkEscape = 0x1B
+	vkPrior  = 0x21 // PageUp
+	vkNext   = 0x22 // PageDown
+	vkEnd    = 0x23
+	vkHome   = 0x24
+	vkLeft   = 0x25
+	vkUp     = 0x26
+	vkRight  = 0x27
+	vkDown   = 0x28
+	vkDelete = 0x2E
+)
+
+const (
+	keyEventType              = 0x0001
+	mouseEventType            = 0x0002
+	windowBufferSizeEventType = 0x0004
+
+	mouseMoved     = 0x0001
+	mouseWheeled   = 0x0004
+	mouseHWheeled  = 0x0008
+	fromLeft1st    = 0x0001
+	fromLeft2nd    = 0x0004
+	rightmostBtn   = 0x0002
+	shiftPressed   = 0x0010
+	leftAltPressed = 0x0001
 )
 
 type coord struct{ X, Y int16 }
@@ -41,12 +82,50 @@ type consoleScreenBufferInfo struct {
 	MaximumWindowSize coord
 }
 
-// realTerminal is the Windows console backend for the full-screen console:
-// raw console input (line input/echo/processed input off), VT output
-// processing, and ANSI alternate-screen/cursor control.
+type keyEventRecord struct {
+	KeyDown         int32
+	RepeatCount     uint16
+	VirtualKeyCode  uint16
+	VirtualScanCode uint16
+	UnicodeChar     uint16
+	ControlKeyState uint32
+}
+
+type mouseEventRecord struct {
+	MousePosition   coord
+	ButtonState     uint32
+	ControlKeyState uint32
+	EventFlags      uint32
+}
+
+type windowBufferSizeRecord struct {
+	Size coord
+}
+
+// inputRecord mirrors the Win32 INPUT_RECORD: a 2-byte event type, 2 bytes of
+// padding, then a 16-byte event union.
+type inputRecord struct {
+	EventType uint16
+	_         uint16
+	Event     [16]byte
+}
+
+// realTerminal is the Windows console backend for the full-screen console.
+//
+// Input is read as console INPUT_RECORDs (ReadConsoleInputW) rather than a raw
+// byte stream, so real mouse clicks, wheel events and window resizes arrive as
+// structured events on both classic conhost and Windows Terminal. Output uses
+// VT sequences (alternate screen, 256 colors, UTF-8 code page).
 type realTerminal struct {
 	inH, outH       syscall.Handle
 	origIn, origOut uint32
+	origInCP        uint32
+	origOutCP       uint32
+	cols, rows      int
+	winLeft, winTop int
+	lastButtons     uint32
+	lastButton      int
+	highSurrogate   uint16
 	raw             bool
 }
 
@@ -74,14 +153,49 @@ func setConsoleMode(h syscall.Handle, mode uint32) error {
 	return nil
 }
 
+// screenInfo queries the visible window size and its origin in the buffer.
+func (t *realTerminal) screenInfo() (cols, rows, left, top int, ok bool) {
+	var info consoleScreenBufferInfo
+	r1, _, _ := procGetConsoleScreenBufferInfo.Call(uintptr(t.outH), uintptr(unsafe.Pointer(&info)))
+	if r1 == 0 {
+		return 0, 0, 0, 0, false
+	}
+	w := int(info.Window.Right-info.Window.Left) + 1
+	h := int(info.Window.Bottom-info.Window.Top) + 1
+	if w <= 0 || h <= 0 {
+		return 0, 0, 0, 0, false
+	}
+	return w, h, int(info.Window.Left), int(info.Window.Top), true
+}
+
+func (t *realTerminal) refreshSize() {
+	if c, r, l, tp, ok := t.screenInfo(); ok {
+		t.cols, t.rows, t.winLeft, t.winTop = c, r, l, tp
+	} else if t.cols == 0 {
+		t.cols, t.rows = 100, 30
+	}
+}
+
 func (t *realTerminal) EnterRaw() error {
-	newIn := t.origIn &^ (enableLineInput | enableEchoInput | enableProcessedInput | enableWindowInput | enableMouseInput)
-	if err := setConsoleMode(t.inH, newIn|enableVirtualTerminalInput); err != nil {
-		// Older conhost may reject VT input; keyboard bytes still arrive in
-		// raw mode without it.
-		if err2 := setConsoleMode(t.inH, newIn); err2 != nil {
-			return err2
-		}
+	// UTF-8 console code page: the rendered frames contain box-drawing and
+	// status glyphs; without this the console decodes the UTF-8 bytes with its
+	// legacy code page (GBK etc.) and shows mojibake.
+	r1, _, _ := procGetConsoleOutputCP.Call()
+	t.origOutCP = uint32(r1)
+	r2, _, _ := procGetConsoleCP.Call()
+	t.origInCP = uint32(r2)
+	_, _, _ = procSetConsoleOutputCP.Call(uintptr(cpUTF8))
+	_, _, _ = procSetConsoleCP.Call(uintptr(cpUTF8))
+
+	t.refreshSize()
+
+	// Raw input with mouse + window (resize) reports; quick-edit must be off or
+	// the console steals mouse clicks for text selection.
+	newIn := t.origIn &^ (enableLineInput | enableEchoInput | enableProcessedInput |
+		enableQuickEditMode | enableInsertMode | enableMouseInput | enableWindowInput)
+	newIn |= enableMouseInput | enableWindowInput | enableExtendedFlags
+	if err := setConsoleMode(t.inH, newIn); err != nil {
+		return err
 	}
 	newOut := t.origOut | enableProcessedOutput | enableVirtualTerminalProcessing
 	if err := setConsoleMode(t.outH, newOut); err != nil {
@@ -89,6 +203,7 @@ func (t *realTerminal) EnterRaw() error {
 	}
 	t.raw = true
 	_, _ = t.Write([]byte("\x1b[?1049h\x1b[?25l\x1b[2J\x1b[H"))
+	t.refreshSize()
 	return nil
 }
 
@@ -97,6 +212,8 @@ func (t *realTerminal) LeaveRaw() {
 		_, _ = t.Write([]byte("\x1b[?25h\x1b[?1049l"))
 		_ = setConsoleMode(t.inH, t.origIn)
 		_ = setConsoleMode(t.outH, t.origOut)
+		_, _, _ = procSetConsoleOutputCP.Call(uintptr(t.origOutCP))
+		_, _, _ = procSetConsoleCP.Call(uintptr(t.origInCP))
 		t.raw = false
 	}
 }
@@ -117,34 +234,162 @@ func (t *realTerminal) Write(p []byte) (int, error) {
 	return total, nil
 }
 
-func (t *realTerminal) ReadInput(p []byte) (int, error) {
-	for {
-		n, err := syscall.Read(t.inH, p)
-		if err != nil {
-			if err == syscall.EINTR {
-				continue
-			}
-			return 0, err
-		}
-		if n == 0 {
-			return 0, io.EOF
-		}
-		return n, nil
+func (t *realTerminal) Size() (int, int) {
+	if t.cols > 0 && t.rows > 0 {
+		return t.cols, t.rows
 	}
+	if c, r, l, tp, ok := t.screenInfo(); ok {
+		t.cols, t.rows, t.winLeft, t.winTop = c, r, l, tp
+		return c, r
+	}
+	return 100, 30
 }
 
-func (t *realTerminal) Size() (int, int) {
-	var info consoleScreenBufferInfo
-	r1, _, _ := procGetConsoleScreenBufferInfo.Call(uintptr(t.outH), uintptr(unsafe.Pointer(&info)))
-	if r1 == 0 {
-		return 80, 24
+// ReadEvents implements Terminal by reading console input records until at
+// least one event is produced.
+func (t *realTerminal) ReadEvents(dst []Event) (int, error) {
+	n := 0
+	for n == 0 {
+		var rec inputRecord
+		var got uint32
+		r1, _, e1 := procReadConsoleInputW.Call(uintptr(t.inH), uintptr(unsafe.Pointer(&rec)), 1, uintptr(unsafe.Pointer(&got)))
+		if r1 == 0 {
+			if e1 != syscall.Errno(0) {
+				return 0, e1
+			}
+			return 0, errors.New("ReadConsoleInputW failed")
+		}
+		if got == 0 {
+			continue
+		}
+		evs := t.translate(&rec)
+		for _, ev := range evs {
+			if n < len(dst) {
+				dst[n] = ev
+				n++
+			}
+		}
 	}
-	w := int(info.Window.Right-info.Window.Left) + 1
-	h := int(info.Window.Bottom-info.Window.Top) + 1
-	if w <= 0 || h <= 0 {
-		return 80, 24
+	return n, nil
+}
+
+func mouseX(x, winLeft int) int { return x - winLeft }
+
+// translate converts one INPUT_RECORD into zero or more Events.
+func (t *realTerminal) translate(rec *inputRecord) []Event {
+	switch rec.EventType {
+	case keyEventType:
+		k := (*keyEventRecord)(unsafe.Pointer(&rec.Event[0]))
+		if k.KeyDown == 0 {
+			return nil
+		}
+		var seq string
+		switch k.VirtualKeyCode {
+		case vkReturn:
+			seq = keyEnter
+		case vkBack:
+			seq = keyBack
+		case vkTab:
+			if k.ControlKeyState&shiftPressed != 0 {
+				seq = keyShiftTab
+			} else {
+				seq = keyTab
+			}
+		case vkEscape:
+			seq = keyEsc
+		case vkUp:
+			seq = keyUp
+		case vkDown:
+			seq = keyDown
+		case vkLeft:
+			seq = keyLeft
+		case vkRight:
+			seq = keyRight
+		case vkHome:
+			seq = keyHome
+		case vkEnd:
+			seq = keyEnd
+		case vkDelete:
+			seq = keyDelete
+		case vkPrior:
+			seq = keyPgUp
+		case vkNext:
+			seq = keyPgDn
+		default:
+			ch := k.UnicodeChar
+			if ch == 0 {
+				return nil
+			}
+			if ch >= 0xD800 && ch <= 0xDBFF {
+				t.highSurrogate = ch
+				return nil
+			}
+			if ch >= 0xDC00 && ch <= 0xDFFF {
+				if t.highSurrogate == 0 {
+					return nil
+				}
+				r := utf16.DecodeRune(rune(t.highSurrogate), rune(ch))
+				t.highSurrogate = 0
+				seq = string(r)
+			} else {
+				t.highSurrogate = 0
+				seq = string(rune(ch))
+			}
+		}
+		rep := int(k.RepeatCount)
+		if rep < 1 {
+			rep = 1
+		}
+		evs := make([]Event, 0, rep)
+		for i := 0; i < rep; i++ {
+			evs = append(evs, Event{Kind: EvKey, Key: []byte(seq)})
+		}
+		return evs
+	case mouseEventType:
+		m := (*mouseEventRecord)(unsafe.Pointer(&rec.Event[0]))
+		x := mouseX(int(m.MousePosition.X), t.winLeft)
+		y := int(m.MousePosition.Y) - t.winTop
+		flags := m.EventFlags
+		buttons := m.ButtonState
+		switch {
+		case flags&mouseWheeled != 0:
+			delta := int16(m.ControlKeyState >> 16)
+			action := MouseWheelUp
+			if delta < 0 {
+				action = MouseWheelDown
+			}
+			return []Event{{Kind: EvMouse, Mouse: MouseEvent{Action: action, X: x, Y: y}}}
+		case flags&mouseMoved != 0:
+			return nil
+		}
+		// Button press/release. Decide by the change in the button-state bits.
+		changed := buttons &^ t.lastButtons
+		if buttons != 0 && changed != 0 {
+			btn := 0
+			switch {
+			case buttons&fromLeft1st != 0:
+				btn = 0
+			case buttons&fromLeft2nd != 0:
+				btn = 1
+			case buttons&rightmostBtn != 0:
+				btn = 2
+			}
+			t.lastButtons = buttons
+			t.lastButton = btn
+			return []Event{{Kind: EvMouse, Mouse: MouseEvent{Action: MousePress, Button: btn, X: x, Y: y}}}
+		}
+		if buttons == 0 && t.lastButtons != 0 {
+			btn := t.lastButton
+			t.lastButtons = 0
+			return []Event{{Kind: EvMouse, Mouse: MouseEvent{Action: MouseRelease, Button: btn, X: x, Y: y}}}
+		}
+		t.lastButtons = buttons
+		return nil
+	case windowBufferSizeEventType:
+		t.refreshSize()
+		return []Event{{Kind: EvResize}}
 	}
-	return w, h
+	return nil
 }
 
 // rawWriteFile writes p to f's handle directly, bypassing os.MyOSStdioHook.
