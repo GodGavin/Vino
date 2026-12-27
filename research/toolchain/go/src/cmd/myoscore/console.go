@@ -694,13 +694,20 @@ func (st *Manager) exec(line string) error {
 		// A module goroutine that has just finished can still be cached in the
 		// runtime's gFree list for a moment; give a transient "still has
 		// references" refusal a few GC+scheduling cycles before rejecting.
+		m.mu.Lock()
+		heldRef := cg.held
+		m.mu.Unlock()
+		attempts := 4
+		if heldRef {
+			attempts = 1 // a deliberate host reference is a definitive refusal
+		}
 		var unloadErr error
-		for attempt := 0; attempt < 5; attempt++ {
+		for attempt := 0; attempt < attempts; attempt++ {
 			unloadErr = m.host.Unload(cg.token)
 			if unloadErr == nil || !strings.Contains(unloadErr.Error(), "references") {
 				break
 			}
-			if os.Getenv("MYOS_UNLOAD_DEBUG") != "" {
+			if attempt+1 < attempts && os.Getenv("MYOS_UNLOAD_DEBUG") != "" {
 				m.out("unload gen %d: refused on attempt %d (%v); retrying after GC\n", id, attempt+1, unloadErr)
 			}
 			runtime.GC()

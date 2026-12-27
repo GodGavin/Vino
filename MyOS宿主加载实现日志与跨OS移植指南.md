@@ -2136,14 +2136,23 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 
 ### 2.122 TUI 体验完善：软换行、拖拽缩放、双击放大、焦点药丸、完整 help
 
+> 注：随后修复了 macOS `unload gen 2` 偶发被拒（堆扫描跳过 noscan 数据对象），见 2.123。
+
 1. **软换行**（`theme.go`：`wrapWidth/wrapRowCount`；`ui.go`：`tailWrappedRows`、`consoleWrappedRows`、`moduleWrappedRows`、`consoleWrapWidth`）：console 与模块面板按内宽（`runeWidth` 显示宽度）换行；`renderConsolePane`/`renderModulePane` 基于换行后的显示行切片；`scrollPane`/`scrollAt`/`PaneUp/Down` 以显示行计滚动；`submit()` 归零 `consoleScroll`。
 2. **拖拽**：`term.go` 新增 `MouseDrag`；`term_unix.go` 启用 `?1002h` 并解析 SGR motion（`code&32`，button=code&3，`code&3==3` 忽略），`LeaveRaw` 关闭 `?1002l`；`term_windows.go` 在 `MOUSE_EVENT` 中：按键状态位变化→按下/释放，按键保持且 `MOUSE_MOVED`→`MouseDrag`。`ui.go`：`layout` 增 `vDivX/hDivTop/hDivBot/modDivs`；`tryStartDrag(x,y)` 命中分隔线（split: `vDivX±1`；stacked: `hDivTop/hDivBot`；模块间：`modDivs[i]` 行及其下一行）→ 记录 `dragKind/dragStartY/dragStartH`；`dragTo` 更新 `consoleFrac`（clamp 24..cols-24）、`stackFrac`（5..bodyH-6）、`modHeights`（两相邻面板联合高度内重分配，最小 4）；`buildFrame` 按比例/存储高度布局，不一致时回落均分并清空 `modHeights`；焦点不变。
 3. **双击放大**：`handleMouse` 记录 `lastClickAt/lastClickGen`（450ms 内同面板=双击）→ `setMaximized(gen)`（再次双击或 `Esc`/聚焦别的面板→`unmaximize`）；`buildFrame` 放大态以整个 body 渲染该面板（console 或模块），`layout` 只含该面板（鼠标/滚轮仍工作）。
 4. **焦点提示**：`buildHeader` 新增 `keyboard ▸ console`/`keyboard ▸ gen N name` 药丸（`buildHeader` 全量/紧凑两档：120 列显示 `native module host • go1.27.5`，更窄只留版本）；未聚焦 console 输入行提示 `click or Tab: commands | keys -> gen N stdin`；模块标题 `• ▸ typing`；底部提示栏加 `drag resize`/`dblclick zoom`。
 5. **help**（新 `help.go`）：`helpOverview` + `helpPages`（22 个命令页 + 9 个专题页：keys/mouse/layout/io/modules/routes/refs/faults/help）；`printHelp(topic)` 逐行 `m.out`；未知主题返回错误并列出主题；`consoleLineStyle` 增 `▸ ` 标题紫、`usage:` 青、`example:` 绿；`exec` 的 `help`/`?` 走 `printHelp`。帮助文本去掉宽字形（`—`→`-`、`·`→`•`、反引号改单引号）。
-6. **unload 重试**：`exec` 的 `unload` 对含 `references` 的拒绝最多重试 5 次（`runtime.GC()`+10ms）；`MYOS_UNLOAD_DEBUG` 时打印重试行；三端脚本的 `module-ctl-demo` 循环设 `MYOS_UNLOAD_DEBUG=1` 并在缺标记时打印 `myosUnload|unload gen|retry` 行。
+6. **unload 重试**：`exec` 的 `unload` 对含 `references` 的拒绝最多重试 4 次（`runtime.GC()`+10ms，`hold` 的显式引用不重试）；`MYOS_UNLOAD_DEBUG` 时仅在真正重试时打印诊断行；三端脚本的 `module-ctl-demo` 循环设 `MYOS_UNLOAD_DEBUG=1` 并在缺标记时打印 `myosUnload|unload gen|retry` 行。
 7. **测试/脚手架**：`vt.go` 增 `setStdioCaptureHost`（测试期让 host 写不进入假控制台，testing 失败信息可见）；`console_test.go` 新增 10 项测试（见报告 1.173），并把 `history Up/Down` 断言改为 `waitFor` 消除 Linux/macOS 竞态；`tui_e2e.py`/`inject.py`/`dump_console.py`/`render_buffer.py` 真机端到端验证；本地 1.26 树误覆盖文件已恢复（仅 1.26 版本的核心文件）。
 8. **文档**：指南 4.1 重写（换行/拖拽/双击放大/焦点药丸/help/6 张预览图/14+2 单测清单/真机 E2E 说明）；README 控制台要点、单测清单、预览图链接更新；报告 1.173/本日志 2.122/规格书 183。
+
+### 2.123 macOS 卸载误拒修复：堆扫描跳过 noscan 数据对象
+
+1. CI 诊断（`MYOS_UNLOAD_DEBUG=1`）：`unload gen 2` 拒绝来自 `heap obj ... size 64 off 48 val 1413829477 ... noscan true`——noscan 数据缓冲（字符串/[]byte）中的字节字恰好落入 macOS 低地址模块映射范围，被保守堆扫描误判为引用。
+2. `runtime/myos_register.go`：`myosHeapHasRef` 改为 `if noscan { continue }`（删除 noscan 全字扫描分支；GC 不把 noscan 字当引用）；`check` 去掉 `noscan` 参数；保留 goroutine/全局/指针槽位/`myosPinnedModules`/`hold`（`[]unsafe.Pointer`）检测。`-gcflags`/`go vet` 与本地 5/5 次 `module-ctl-demo` 验证：`hold 1` 仍被拒绝、`unload gen 2: ok` 每次出现、`MYOS_UNLOAD_DEBUG` 下零误报重试。
+3. `cmd/myoscore/console.go`：`unload` 重试仅对非 `held` 的 `references` 拒绝生效（最多 4 次，GC+10ms），`held` 直接最终拒绝；重试诊断行仅在真正重试时打印；报告 1.173/日志 2.122 中"重试 5 次"描述同步更新。
+4. 重新构建并提交两分支三端宿主与 manifest（`research/verify/bin/`，go1.27.5 与 go1.26.0 × windows/linux/darwin），使仓库自带二进制与最新 TUI/运行时修复一致。
 
 ## 3. 关键设计判断（给未来 OS 移植）
 

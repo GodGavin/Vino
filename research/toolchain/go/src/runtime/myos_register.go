@@ -181,13 +181,13 @@ func myosIsRuntimeObject(obj, objEnd uintptr) bool {
 func myosHeapHasRef(targetLo, targetHi, skipLo, skipHi uintptr, skips []uintptr) bool {
 	ptrSize := unsafe.Sizeof(uintptr(0))
 	found := false
-	check := func(obj, addr, elemsize uintptr, noscan bool) bool {
+	check := func(obj, addr, elemsize uintptr) bool {
 		v := *(*uintptr)(unsafe.Pointer(addr))
 		if !myosWordInRange(v, targetLo, targetHi) {
 			return false
 		}
 		if MyOSUnloadDebug {
-			println("myosUnload: heap obj", obj, "size", elemsize, "off", addr-obj, "val", v, "targetLo", targetLo, "targetHi", targetHi, "noscan", noscan)
+			println("myosUnload: heap obj", obj, "size", elemsize, "off", addr-obj, "val", v, "targetLo", targetLo, "targetHi", targetHi)
 			for k := uintptr(0); k < elemsize && k < 128; k += ptrSize {
 				println("  word", k, *(*uintptr)(unsafe.Pointer(obj + k)))
 			}
@@ -224,24 +224,15 @@ func myosHeapHasRef(targetLo, targetHi, skipLo, skipHi uintptr, skips []uintptr)
 				continue
 			}
 			if noscan {
-				// Scan non-pointer objects conservatively, but never the last
-				// word. For a noscan object whose requested size is smaller
-				// than its size class, the trailing padding word can retain a
-				// stale module address from a previous occupant of the slot;
-				// that word is not a live reference. (A one-word slot has no
-				// padding and is still scanned.)
-				limit := objEnd
-				if s.elemsize > ptrSize {
-					limit = objEnd - ptrSize
-				}
-				for addr := obj; addr < limit; addr += ptrSize {
-					if check(obj, addr, s.elemsize, true) {
-						if !MyOSUnloadDebug {
-							return true
-						}
-						found = true
-					}
-				}
+				// Non-pointer objects are pure data by construction (string
+				// bytes, []byte buffers, ...); the GC never treats their words
+				// as references. Scanning them for words that happen to fall
+				// inside the module range produced false positives on macOS,
+				// where module mappings are loaded at low addresses that
+				// coincide with ordinary text bytes (observed: a 64-byte
+				// buffer word 0x54xxxxx inside the mapping). Real references -
+				// including the `hold` demo, which keeps an []unsafe.Pointer
+				// (a pointer-containing object) - are found below.
 				continue
 			}
 			// Pointer-containing object: scan exactly the GC pointer slots
@@ -254,7 +245,7 @@ func myosHeapHasRef(targetLo, targetHi, skipLo, skipHi uintptr, skips []uintptr)
 						break
 					}
 				}
-				if check(obj, addr, s.elemsize, false) {
+				if check(obj, addr, s.elemsize) {
 					if !MyOSUnloadDebug {
 						return true
 					}

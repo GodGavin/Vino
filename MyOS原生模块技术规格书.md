@@ -703,6 +703,10 @@ UnloadModule(handle) -> status
 
 
 183. **TUI 体验完善（软换行/拖拽缩放/双击放大/焦点药丸/完整 help）**：`theme.go` 显示宽度感知软换行（`wrapWidth/wrapRowCount`）；`ui.go` 新增拖拽分隔线（`MouseDrag`、`tryStartDrag/dragTo`、`consoleFrac/stackFrac/modHeights`、`layout.vDivX/hDivTop/hDivBot/modDivs`）、双击放大/`Esc` 还原（`setMaximized/unmaximize/maximized`）、顶栏 `keyboard ▸ console|gen N name` 焦点药丸、未聚焦 console 提示 `click or Tab: commands | keys -> gen N stdin`、`submit()` 滚回尾部；`term.go` 增 `MouseDrag`，Windows `MOUSE_MOVED`+按键→拖拽，unix SGR `?1002h` 拖拽跟踪；新 `help.go`：`help` 完整指南、`help <command>` 22 个详细页（usage/说明/example）、`help <topic>` 9 个专题页、未知主题报错；`unload` 对瞬态 `references` 拒绝重试 5 次（GC+10ms），脚本开启 `MYOS_UNLOAD_DEBUG` 诊断；`cmd/myoscore` 单测 14 项全屏 + 2 项行模式（新增 SoftWrap/DragResize/Zoom/CommandsAndEcho/KeyboardAndEOF/LayoutSweep/HiddenModules/CJKAndBorders/NoColor/Help），修复 `history Up/Down` 竞态；真实 Windows 控制台 E2E（注入真实鼠标/键盘，100+ 断言）通过；6 张预览图（overview/chat/help/drag/zoom/welcome）。
+> 注：macOS 卸载误拒的根因修复见 184。
+
+
+184. **macOS 卸载误拒修复（堆扫描跳过 noscan 数据对象）**：`myosHeapHasRef` 跳过 noscan 堆对象，消除低地址模块映射与文本字节字重合导致的误报（macOS 偶发 `unload gen 2` 被拒的根因）；保留 goroutine PC/全局区/指针槽位/`hold`（`[]unsafe.Pointer`）引用检测；`unload` 重试仅针对非 held 瞬态拒绝（≤4 次，GC+10ms）；`MYOS_UNLOAD_DEBUG` 诊断保留；两分支 `research/verify/bin/` 三端宿主与 manifest 以最新源码重建并提交。
 
 
 ### 7.2 尚未验证/下一步门禁
