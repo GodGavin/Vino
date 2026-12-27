@@ -44,9 +44,11 @@ build mod85b prog85b myos/mod85 myos/mod85.Run
 #   mod95 prints to stdout/stderr/log (module output capture)
 #   mod96 calls os.Exit(7) (the host must intercept it and stay alive)
 #   mod97 panics (the host must contain it and stay alive)
+#   mod98 reads its own stdin (keyboard/console input) and echoes lines
 build mod95 prog95 myos/mod95 myos/mod95.Run
 build mod96 prog96 myos/mod96 myos/mod96.Run
 build mod97 prog97 myos/mod97 myos/mod97.Run
+build mod98 prog98 myos/mod98 myos/mod98.Run
 
-echo "done: research/proto/build/{mod79a,mod79b,mod85a,mod85b,mod95,mod96,mod97}-meta.myx"
+echo "done: research/proto/build/{mod79a,mod79b,mod85a,mod85b,mod95,mod96,mod97,mod98}-meta.myx"
 echo "verify with: MYOS_TEST=1 research/verify/bin/myosmeta.exe research/proto/build/mod79a-meta.myx"

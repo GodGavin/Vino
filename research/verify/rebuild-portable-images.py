@@ -34,7 +34,7 @@ PORTABLE = ('mod8 mod30 mod31 mod32 mod14 mod33 mod35 mod36 mod37 mod38 mod39 mo
             'mod57 mod58 mod59 mod60 mod61 mod62 mod63 mod64 mod65 mod66 mod67 mod68 '
             'mod69 mod70 mod71 mod72 mod73 mod74 mod75 mod76 mod77 mod78 mod79a mod79b '
             'mod80 mod81 mod84 mod86 mod87 mod88 mod89 mod90 mod91 mod92 mod93 mod94 '
-            'mod85a mod85b mod95 mod96 mod97').split()
+            'mod85a mod85b mod95 mod96 mod97 mod98').split()
 
 # name, prog dir, object, entry, target, metadata GOOS
 TARGETED = [

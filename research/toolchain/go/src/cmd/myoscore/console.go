@@ -1,0 +1,905 @@
+// Copyright 2026 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+
+package myoscore
+
+import (
+	"bufio"
+	"fmt"
+	"io"
+	"os"
+	"runtime"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+// CtlHost is the loader-side adapter used by the module-management console.
+// The console owns generation and route policy and all terminal I/O; the host
+// owns mapping images, calling module code and physically unmapping modules.
+type CtlHost interface {
+	// Load maps an image and registers it with the host, returning its entry
+	// name/address and an opaque token used by Sym/Unload.
+	Load(path string) (entryName string, entryAddr uintptr, token any, err error)
+	// Call invokes a module function with the host ABI wrapper.
+	Call(addr uintptr, a, b int) int
+	// Sym resolves a module symbol by name.
+	Sym(token any, name string) (uintptr, bool)
+	// Unload physically unmaps a retired module; it must refuse (error) when
+	// a goroutine, heap object or global still references the module.
+	Unload(token any) error
+	// Hold registers a host-side uintptr reference to addr; Drop removes it.
+	// Used to demonstrate conservative physical-unload refusal.
+	Hold(addr uintptr)
+	Drop(addr uintptr)
+}
+
+type ctlGen struct {
+	id        uint64
+	gen       *Generation
+	path      string
+	entryName string
+	entryAddr uintptr
+	token     any
+	unmapped  bool
+	held      bool
+
+	vt      *moduleVT  // this generation's own terminal
+	running *moduleRun // non-nil while its entry is executing
+	last    *moduleRun // most recent completed run
+}
+
+type moduleRun struct {
+	done   chan struct{}
+	result int
+	err    error
+}
+
+// Manager is the single-process module manager: it owns generations, routes,
+// module virtual terminals and the management console sink.
+//
+// Module execution model: starting a module calls its entry in its own
+// goroutine and returns; the module runs until it returns, panics, calls
+// os.Exit (intercepted), or its stdin is closed and it decides to exit.
+// Nothing about the module's behavior depends on a host "mode": a module that
+// keeps running keeps running, and a module that returns is simply finished.
+// While modules run, the management console stays available.
+type Manager struct {
+	host CtlHost
+	mgr  *GenerationManager
+
+	mu        sync.Mutex
+	gens      map[uint64]*ctlGen
+	order     []uint64
+	routeHeld map[string]uint64
+
+	vtMu sync.RWMutex
+	vts  map[uint64]*moduleVT
+
+	tuiMu sync.RWMutex
+	tui   *tuiState
+
+	outMu sync.Mutex
+	// lineWriter is where line-mode console and prefixed module output go
+	// (os.Stdout in production; a buffer in tests).
+	lineWriter io.Writer
+}
+
+func newManager(host CtlHost) *Manager {
+	return &Manager{
+		host:       host,
+		mgr:        NewGenerationManager(),
+		gens:       map[uint64]*ctlGen{},
+		routeHeld:  map[string]uint64{},
+		vts:        map[uint64]*moduleVT{},
+		lineWriter: os.Stdout,
+	}
+}
+
+func (m *Manager) setTUI(t *tuiState) {
+	m.tuiMu.Lock()
+	m.tui = t
+	m.tuiMu.Unlock()
+}
+
+func (m *Manager) getTUI() *tuiState {
+	m.tuiMu.RLock()
+	t := m.tui
+	m.tuiMu.RUnlock()
+	return t
+}
+
+func (m *Manager) vtOf(id uint64) *moduleVT {
+	m.vtMu.RLock()
+	v := m.vts[id]
+	m.vtMu.RUnlock()
+	return v
+}
+
+// out prints one management-console message: to the console pane in the
+// full-screen console, or to stdout in line mode.
+func (m *Manager) out(format string, args ...any) {
+	text := fmt.Sprintf(format, args...)
+	if t := m.getTUI(); t != nil {
+		t.appendConsole(text)
+		return
+	}
+	m.outMu.Lock()
+	writeOut(m.lineWriter, text)
+	m.outMu.Unlock()
+}
+
+// writeOut writes line-mode console/module output to w. When w is the real
+// stdout/stderr it writes the fd directly (bypassing os.MyOSStdioHook): module
+// output lines are printed from the module's own goroutine, which carries the
+// module tag, so a normal os.Stdout.Write would be routed back into the
+// module's virtual terminal.
+func writeOut(w io.Writer, s string) {
+	if f, ok := w.(*os.File); ok && (f == os.Stdout || f == os.Stderr) {
+		rawWriteFile(f, []byte(s))
+		return
+	}
+	_, _ = io.WriteString(w, s)
+}
+
+// moduleLine prints one module output line in line mode, prefixed with the
+// generation it came from so management output and every module's output stay
+// distinguishable; in the full-screen console module output only goes to its
+// own pane.
+func (m *Manager) moduleLine(id uint64, line string) {
+	if m.getTUI() != nil {
+		return
+	}
+	m.outMu.Lock()
+	writeOut(m.lineWriter, fmt.Sprintf("[gen %d] %s\n", id, line))
+	m.outMu.Unlock()
+}
+
+func (m *Manager) onVTChanged() {
+	if t := m.getTUI(); t != nil {
+		t.notifyRender()
+	}
+}
+
+// ---------------- module execution ----------------
+
+// invoke calls a module function with the module generation tag set on the
+// current goroutine (and inherited by goroutines the module creates, so their
+// stdout/stderr/stdin stay on the same module's virtual terminal), and turns
+// module panics and os.Exit requests into errors. Module code can therefore
+// never terminate the host.
+func (m *Manager) invoke(addr uintptr, tag uint64, a, b int) (r int, err error) {
+	if tag != 0 {
+		runtime.MyOSSetModule(int32(tag))
+		defer runtime.MyOSSetModule(0)
+	}
+	defer func() {
+		if rec := recover(); rec != nil {
+			if me, ok := rec.(ModuleExitPanic); ok {
+				err = fmt.Errorf("module requested exit (code %d): ignored, host keeps running", me.Code)
+				return
+			}
+			err = fmt.Errorf("module panic: %v", rec)
+		}
+	}()
+	r = m.host.Call(addr, a, b)
+	return r, nil
+}
+
+// startModule starts generation cg's entry in its own goroutine and returns
+// immediately with a run handle. The module keeps running for as long as it
+// wants; on return/panic/exit the run is marked finished. The host never
+// alters a module's own execution: a continuous module keeps running, a
+// module that returns is finished.
+func (m *Manager) startModule(cg *ctlGen) (*moduleRun, error) {
+	m.mu.Lock()
+	if cg.unmapped {
+		m.mu.Unlock()
+		return nil, fmt.Errorf("generation %d is unmapped", cg.id)
+	}
+	if cg.running != nil {
+		m.mu.Unlock()
+		return nil, fmt.Errorf("generation %d is already running", cg.id)
+	}
+	run := &moduleRun{done: make(chan struct{})}
+	cg.running = run
+	addr := cg.entryAddr
+	id := cg.id
+	name := cg.entryName
+	m.mu.Unlock()
+
+	go func() {
+		r, err := m.invoke(addr, id, 0, 0)
+		run.result, run.err = r, err
+		if cg.vt != nil {
+			cg.vt.FlushPartial()
+		}
+		m.mu.Lock()
+		if cg.running == run {
+			cg.running = nil
+		}
+		cg.last = run
+		m.mu.Unlock()
+		close(run.done)
+		if err != nil {
+			m.out("gen %d (%s) finished with error: %v\n", id, name, err)
+		} else {
+			m.out("gen %d (%s) finished: result=%d\n", id, name, r)
+		}
+	}()
+	return run, nil
+}
+
+// ---------------- console entry point ----------------
+
+// errCtlQuit stops the command interpreter.
+var errCtlQuit = fmt.Errorf("quit")
+
+func stdinIsTerminal() bool {
+	fi, err := os.Stdin.Stat()
+	if err != nil {
+		return false
+	}
+	return fi.Mode()&os.ModeCharDevice != 0
+}
+
+func stdoutIsTerminal() bool {
+	fi, err := os.Stdout.Stat()
+	if err != nil {
+		return false
+	}
+	return fi.Mode()&os.ModeCharDevice != 0
+}
+
+// RunConsole is the host's single module-management entry point.
+//
+//   - scriptPath != "" (and not "-"): execute management commands from that
+//     script file, line mode (module output is printed as "[gen N] ..." lines,
+//     management output plain); module stdin is fed with the `input` command.
+//   - scriptPath == "" or "-": if stdin and stdout are terminals, run the
+//     full-screen console (management console pane + one pane per module, own
+//     input/output per module, Ctrl+] switches focus, Ctrl+D on an empty
+//     command line exits); otherwise read management commands from stdin in
+//     line mode.
+//
+// initial lists image files to load and start before the console loop; each
+// gets its own generation and virtual terminal and runs in its own goroutine.
+func RunConsole(host CtlHost, scriptPath string, initial []string, out io.Writer) error {
+	m := newManager(host)
+	if out != nil {
+		m.lineWriter = out
+	}
+	InstallStdioHook()
+	setActiveManager(m)
+	defer setActiveManager(nil)
+
+	loadInitial := func() error {
+		for i, p := range initial {
+			p = strings.TrimSpace(p)
+			if p == "" {
+				continue
+			}
+			cg, err := m.loadGen(p, i == 0)
+			if err != nil {
+				return err
+			}
+			m.out("gen %d loaded: %s\n", cg.id, cg.entryName)
+			if _, err := m.startModule(cg); err != nil {
+				return err
+			}
+			m.out("started gen %d: %s\n", cg.id, cg.entryName)
+		}
+		return nil
+	}
+
+	if scriptPath != "" && scriptPath != "-" {
+		f, err := os.Open(scriptPath)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		if err := loadInitial(); err != nil {
+			return err
+		}
+		return m.runScript(f, true)
+	}
+	if stdinIsTerminal() && stdoutIsTerminal() {
+		if term, err := newTerminal(); err == nil {
+			return m.runInteractive(term, loadInitial)
+		}
+	}
+	if err := loadInitial(); err != nil {
+		return err
+	}
+	return m.runScript(os.Stdin, true)
+}
+
+// runScript executes management commands from r. When echo is true each
+// command is echoed as "myos> <line>" first (script/pipe mode).
+func (m *Manager) runScript(r io.Reader, echo bool) error {
+	sc := bufio.NewScanner(r)
+	sc.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+	for {
+		if !sc.Scan() {
+			break
+		}
+		line := strings.TrimSpace(sc.Text())
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		if echo {
+			m.out("myos> %s\n", line)
+		}
+		if err := m.exec(line); err != nil {
+			if err == errCtlQuit {
+				break
+			}
+			m.out("error: %v\n", err)
+		}
+	}
+	return sc.Err()
+}
+
+// ---------------- state helpers ----------------
+
+func (m *Manager) gen(id uint64) (*ctlGen, error) {
+	m.mu.Lock()
+	cg := m.gens[id]
+	m.mu.Unlock()
+	if cg == nil {
+		return nil, fmt.Errorf("generation %d not found", id)
+	}
+	return cg, nil
+}
+
+func (m *Manager) currentGen() (uint64, error) {
+	id := m.mgr.Current()
+	if id == 0 {
+		return 0, fmt.Errorf("no current generation")
+	}
+	return id, nil
+}
+
+func (m *Manager) loadGen(path string, switchTo bool) (*ctlGen, error) {
+	name, addr, tok, err := m.host.Load(path)
+	if err != nil {
+		return nil, err
+	}
+	g := m.mgr.Add(name)
+	cg := &ctlGen{id: g.ID, gen: g, path: path, entryName: name, entryAddr: addr, token: tok}
+	cg.vt = newModuleVT(cg.id, m.moduleLine, m.onVTChanged)
+	m.mu.Lock()
+	m.gens[cg.id] = cg
+	m.order = append(m.order, cg.id)
+	m.mu.Unlock()
+	m.vtMu.Lock()
+	m.vts[cg.id] = cg.vt
+	m.vtMu.Unlock()
+	if switchTo {
+		if err := m.mgr.Activate(g.ID); err != nil {
+			return nil, err
+		}
+	}
+	return cg, nil
+}
+
+func (m *Manager) orderSnapshot() []uint64 {
+	m.mu.Lock()
+	out := append([]uint64(nil), m.order...)
+	m.mu.Unlock()
+	return out
+}
+
+func (m *Manager) runStateLocked(cg *ctlGen) string {
+	switch {
+	case cg.running != nil:
+		return "running"
+	case cg.last == nil:
+		return "-"
+	case cg.last.err != nil:
+		return "error"
+	default:
+		return "exited=" + strconv.Itoa(cg.last.result)
+	}
+}
+
+// ---------------- command interpreter ----------------
+
+func (st *Manager) exec(line string) error {
+	m := st
+	fields := strings.Fields(line)
+	if len(fields) == 0 {
+		return nil
+	}
+	cmd := fields[0]
+	arg := func(i int) string {
+		if i < len(fields) {
+			return fields[i]
+		}
+		return ""
+	}
+	idArg := func(i int, def uint64) (uint64, error) {
+		s := arg(i)
+		if s == "" {
+			return def, nil
+		}
+		v, err := strconv.ParseUint(s, 10, 64)
+		if err != nil {
+			return 0, fmt.Errorf("bad generation id %q", s)
+		}
+		return v, nil
+	}
+	switch cmd {
+	case "help":
+		m.out("commands: load update activate switch rollback start run wait input eof acquire release drain retire hold drop unload list status route call focus echo sleep quit exit\n")
+		m.out("module I/O: each generation has its own terminal: its stdout/stderr print as '[gen N] ...' lines (or its own pane in the full-screen console); feed its stdin with `input <gen> <text>` / `eof <gen>` (pane keys when its pane is focused)\n")
+		m.out("execution: `start [gen]` runs the module entry in its own goroutine and returns; the module keeps running until it returns/panics/os.Exit; `run [gen]` = start + wait; `wait [gen]` waits for a started run\n")
+	case "quit", "exit":
+		return errCtlQuit
+	case "echo":
+		m.out("%s\n", strings.TrimSpace(strings.TrimPrefix(line, "echo")))
+	case "sleep":
+		ms, _ := strconv.Atoi(arg(1))
+		time.Sleep(time.Duration(ms) * time.Millisecond)
+	case "load", "update":
+		if len(fields) < 2 {
+			return fmt.Errorf("usage: %s <image.myx>", cmd)
+		}
+		cg, err := m.loadGen(fields[1], cmd == "update")
+		if err != nil {
+			return err
+		}
+		if cmd == "update" {
+			m.out("gen %d loaded and switched: %s\n", cg.id, cg.entryName)
+		} else {
+			m.out("gen %d loaded: %s\n", cg.id, cg.entryName)
+		}
+	case "activate", "switch":
+		id, err := idArg(1, 0)
+		if err != nil {
+			return err
+		}
+		if id == 0 {
+			return fmt.Errorf("usage: %s <generation-id>", cmd)
+		}
+		if err := m.mgr.Activate(id); err != nil {
+			return err
+		}
+		m.out("default route -> gen %d\n", id)
+	case "rollback":
+		if err := m.mgr.Rollback(); err != nil {
+			return err
+		}
+		m.out("default route rolled back -> gen %d\n", m.mgr.Current())
+	case "start":
+		def, err := m.currentGen()
+		if err != nil && arg(1) == "" {
+			return err
+		}
+		id, err := idArg(1, def)
+		if err != nil {
+			return err
+		}
+		cg, err := m.gen(id)
+		if err != nil {
+			return err
+		}
+		if _, err := m.startModule(cg); err != nil {
+			return err
+		}
+		m.out("started gen %d: %s\n", id, cg.entryName)
+	case "run":
+		def, err := m.currentGen()
+		if err != nil && arg(1) == "" {
+			return err
+		}
+		id, err := idArg(1, def)
+		if err != nil {
+			return err
+		}
+		cg, err := m.gen(id)
+		if err != nil {
+			return err
+		}
+		run, err := m.startModule(cg)
+		if err != nil {
+			return err
+		}
+		<-run.done
+		if run.err != nil {
+			return fmt.Errorf("gen %d (%s): %v", id, cg.entryName, run.err)
+		}
+		m.out("run gen %d: %s() = %d\n", id, cg.entryName, run.result)
+	case "wait":
+		def, err := m.currentGen()
+		if err != nil && arg(1) == "" {
+			return err
+		}
+		id, err := idArg(1, def)
+		if err != nil {
+			return err
+		}
+		cg, err := m.gen(id)
+		if err != nil {
+			return err
+		}
+		m.mu.Lock()
+		run := cg.running
+		if run == nil {
+			run = cg.last
+		}
+		m.mu.Unlock()
+		if run == nil {
+			return fmt.Errorf("generation %d has not been started", id)
+		}
+		<-run.done
+		if run.err != nil {
+			return fmt.Errorf("gen %d (%s): %v", id, cg.entryName, run.err)
+		}
+		m.out("wait gen %d: %s() = %d\n", id, cg.entryName, run.result)
+	case "input":
+		if len(fields) < 3 {
+			return fmt.Errorf("usage: input <generation-id> <text...>")
+		}
+		id, err := strconv.ParseUint(fields[1], 10, 64)
+		if err != nil {
+			return fmt.Errorf("bad generation id %q", fields[1])
+		}
+		cg, err := m.gen(id)
+		if err != nil {
+			return err
+		}
+		text := strings.Join(fields[2:], " ") + "\n"
+		cg.vt.Feed([]byte(text))
+		m.out("input gen %d: queued %d bytes for its stdin\n", id, len(text))
+	case "eof":
+		id, err := idArg(1, 0)
+		if err != nil {
+			return err
+		}
+		if id == 0 {
+			return fmt.Errorf("usage: eof <generation-id>")
+		}
+		cg, err := m.gen(id)
+		if err != nil {
+			return err
+		}
+		cg.vt.CloseInput()
+		m.out("eof gen %d: stdin closed\n", id)
+	case "focus":
+		t := m.getTUI()
+		if t == nil {
+			return fmt.Errorf("focus requires the full-screen console (interactive terminal)")
+		}
+		target := arg(1)
+		if target == "" || target == "console" {
+			t.setFocus(0)
+			m.out("focus -> console\n")
+			return nil
+		}
+		id, err := strconv.ParseUint(target, 10, 64)
+		if err != nil {
+			return fmt.Errorf("bad focus target %q (use 'console' or a generation id)", target)
+		}
+		if cg, gerr := m.gen(id); gerr != nil || cg == nil {
+			return fmt.Errorf("generation %d not found", id)
+		}
+		t.setFocus(id)
+		m.out("focus -> gen %d\n", id)
+	case "acquire":
+		id, err := idArg(1, m.mgr.Current())
+		if err != nil {
+			return err
+		}
+		var g *Generation
+		if arg(1) == "" {
+			g, err = m.mgr.Acquire()
+		} else {
+			g, err = m.mgr.AcquireID(id)
+		}
+		if err != nil {
+			return err
+		}
+		m.out("acquire gen %d: refs=%d\n", g.ID, g.Refs())
+	case "release":
+		id, err := idArg(1, m.mgr.Current())
+		if err != nil {
+			return err
+		}
+		cg, err := m.gen(id)
+		if err != nil {
+			return err
+		}
+		m.mgr.Release(cg.gen)
+		m.out("release gen %d: refs=%d\n", id, cg.gen.Refs())
+	case "drain":
+		id, err := idArg(1, 0)
+		if err != nil {
+			return err
+		}
+		if id == 0 {
+			return fmt.Errorf("usage: drain <generation-id>")
+		}
+		if err := m.mgr.Drain(id); err != nil {
+			return err
+		}
+		m.out("drained gen %d: refs=0\n", id)
+	case "retire":
+		id, err := idArg(1, 0)
+		if err != nil {
+			return err
+		}
+		if id == 0 {
+			return fmt.Errorf("usage: retire <generation-id>")
+		}
+		if err := m.mgr.Retire(id); err != nil {
+			return err
+		}
+		m.out("retired gen %d\n", id)
+	case "hold":
+		id, err := idArg(1, 0)
+		if err != nil {
+			return err
+		}
+		cg, err := m.gen(id)
+		if err != nil {
+			return err
+		}
+		m.host.Hold(cg.entryAddr)
+		cg.held = true
+		m.out("hold gen %d: host-side uintptr reference registered\n", id)
+	case "drop":
+		id, err := idArg(1, 0)
+		if err != nil {
+			return err
+		}
+		cg, err := m.gen(id)
+		if err != nil {
+			return err
+		}
+		m.host.Drop(cg.entryAddr)
+		cg.held = false
+		m.out("drop gen %d: host-side reference removed\n", id)
+	case "unload":
+		id, err := idArg(1, 0)
+		if err != nil {
+			return err
+		}
+		if id == 0 {
+			return fmt.Errorf("usage: unload <generation-id>")
+		}
+		cg, err := m.gen(id)
+		if err != nil {
+			return err
+		}
+		if cg.unmapped {
+			return fmt.Errorf("generation %d is already unmapped", id)
+		}
+		if state, ok := m.mgr.State(id); !ok || state != GenRetired {
+			return fmt.Errorf("generation %d is not retired (state=%v); retire before physical unload", id, state)
+		}
+		m.mu.Lock()
+		running := cg.running != nil
+		m.mu.Unlock()
+		if running {
+			return fmt.Errorf("unload refused: module still has references (module goroutine is running)")
+		}
+		addr := cg.entryAddr
+		cg.entryAddr = 0
+		if err := m.host.Unload(cg.token); err != nil {
+			cg.entryAddr = addr
+			return fmt.Errorf("unload refused: %w", err)
+		}
+		cg.unmapped = true
+		m.vtMu.Lock()
+		delete(m.vts, id)
+		m.vtMu.Unlock()
+		m.out("unload gen %d: ok (mapping released)\n", id)
+	case "list":
+		m.mu.Lock()
+		type row struct {
+			id, refs  uint64
+			entry     string
+			state     GenerationState
+			run       string
+			flags     string
+			refsInt64 int64
+		}
+		rows := make([]row, 0, len(m.order))
+		routes := m.mgr.Routes()
+		for _, id := range m.order {
+			cg := m.gens[id]
+			state, _ := m.mgr.State(id)
+			flags := ""
+			if id == m.mgr.Current() {
+				flags += " current"
+			}
+			for name, rid := range routes {
+				if rid == id {
+					flags += " route:" + name
+				}
+			}
+			if cg.held {
+				flags += " held"
+			}
+			if cg.unmapped {
+				flags += " unmapped"
+			}
+			rows = append(rows, row{id: id, entry: cg.entryName, state: state, refsInt64: cg.gen.Refs(), run: m.runStateLocked(cg), flags: flags})
+		}
+		m.mu.Unlock()
+		m.out("id  entry                          state     refs  run       flags\n")
+		for _, r := range rows {
+			m.out("%-3d %-30s %-9s %-5d %-9s%s\n", r.id, r.entry, stateString(r.state), r.refsInt64, r.run, r.flags)
+		}
+	case "status":
+		m.out("current=%d previous=%d\n", m.mgr.Current(), m.mgr.Previous())
+		routes := m.mgr.Routes()
+		names := make([]string, 0, len(routes))
+		for n := range routes {
+			names = append(names, n)
+		}
+		sort.Strings(names)
+		for _, n := range names {
+			m.out("route %s -> gen %d\n", n, routes[n])
+		}
+		m.mu.Lock()
+		for _, id := range m.order {
+			cg := m.gens[id]
+			if cg.held {
+				m.out("held gen %d (%s)\n", id, cg.entryName)
+			}
+		}
+		m.mu.Unlock()
+	case "route":
+		return m.execRoute(fields)
+	case "call":
+		id, err := idArg(1, 0)
+		if err != nil {
+			return err
+		}
+		if id == 0 || len(fields) < 3 {
+			return fmt.Errorf("usage: call <generation-id> <symbol> [a] [b]")
+		}
+		cg, err := m.gen(id)
+		if err != nil {
+			return err
+		}
+		if cg.unmapped {
+			return fmt.Errorf("generation %d is unmapped", id)
+		}
+		addr, ok := m.host.Sym(cg.token, fields[2])
+		if !ok {
+			return fmt.Errorf("symbol %q not found in generation %d", fields[2], id)
+		}
+		a, _ := strconv.Atoi(arg(3))
+		b, _ := strconv.Atoi(arg(4))
+		r, err := m.invoke(addr, id, a, b)
+		if err != nil {
+			return fmt.Errorf("gen %d (%s): %v", id, cg.entryName, err)
+		}
+		m.out("call gen %d %s(%d,%d) = %d\n", id, fields[2], a, b, r)
+	default:
+		return fmt.Errorf("unknown command %q (try help)", cmd)
+	}
+	return nil
+}
+
+func (st *Manager) execRoute(fields []string) error {
+	m := st
+	sub := ""
+	if len(fields) > 1 {
+		sub = fields[1]
+	}
+	switch sub {
+	case "list":
+		routes := m.mgr.Routes()
+		names := make([]string, 0, len(routes))
+		for n := range routes {
+			names = append(names, n)
+		}
+		sort.Strings(names)
+		if len(names) == 0 {
+			m.out("no named routes\n")
+		}
+		for _, n := range names {
+			m.out("route %s -> gen %d\n", n, routes[n])
+		}
+	case "set", "switch":
+		if len(fields) < 4 {
+			return fmt.Errorf("usage: route %s <name> <generation-id>", sub)
+		}
+		id, err := strconv.ParseUint(fields[3], 10, 64)
+		if err != nil {
+			return fmt.Errorf("bad generation id %q", fields[3])
+		}
+		if err := m.mgr.SetRoute(fields[2], id); err != nil {
+			return err
+		}
+		m.out("route %s -> gen %d\n", fields[2], id)
+	case "rollback":
+		if len(fields) < 3 {
+			return fmt.Errorf("usage: route rollback <name>")
+		}
+		if err := m.mgr.RollbackRoute(fields[2]); err != nil {
+			return err
+		}
+		routes := m.mgr.Routes()
+		m.out("route %s rolled back -> gen %d\n", fields[2], routes[fields[2]])
+	case "acquire":
+		if len(fields) < 3 {
+			return fmt.Errorf("usage: route acquire <name>")
+		}
+		g, err := m.mgr.AcquireRoute(fields[2])
+		if err != nil {
+			return err
+		}
+		m.mu.Lock()
+		m.routeHeld[fields[2]] = g.ID
+		m.mu.Unlock()
+		m.out("acquire route %s: gen %d refs=%d\n", fields[2], g.ID, g.Refs())
+	case "release":
+		if len(fields) < 3 {
+			return fmt.Errorf("usage: route release <name>")
+		}
+		m.mu.Lock()
+		id, ok := m.routeHeld[fields[2]]
+		m.mu.Unlock()
+		if !ok {
+			return fmt.Errorf("route %q has no acquired reference", fields[2])
+		}
+		cg, err := m.gen(id)
+		if err != nil {
+			return err
+		}
+		m.mgr.Release(cg.gen)
+		m.mu.Lock()
+		delete(m.routeHeld, fields[2])
+		m.mu.Unlock()
+		m.out("release route %s: gen %d refs=%d\n", fields[2], id, cg.gen.Refs())
+	case "run":
+		if len(fields) < 3 {
+			return fmt.Errorf("usage: route run <name>")
+		}
+		id, ok := m.mgr.Routes()[fields[2]]
+		if !ok {
+			return fmt.Errorf("route %q not found", fields[2])
+		}
+		cg, err := m.gen(id)
+		if err != nil {
+			return err
+		}
+		if cg.unmapped {
+			return fmt.Errorf("generation %d is unmapped", id)
+		}
+		run, err := m.startModule(cg)
+		if err != nil {
+			return err
+		}
+		<-run.done
+		if run.err != nil {
+			return fmt.Errorf("gen %d (%s): %v", id, cg.entryName, run.err)
+		}
+		m.out("run route %s -> gen %d: %s() = %d\n", fields[2], id, cg.entryName, run.result)
+	default:
+		return fmt.Errorf("unknown route subcommand %q", sub)
+	}
+	return nil
+}
+
+func stateString(s GenerationState) string {
+	switch s {
+	case GenReady:
+		return "Ready"
+	case GenActive:
+		return "Active"
+	case GenDraining:
+		return "Draining"
+	case GenRetired:
+		return "Retired"
+	}
+	return fmt.Sprintf("state(%d)", s)
+}

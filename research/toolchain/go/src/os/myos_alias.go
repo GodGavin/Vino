@@ -16,3 +16,11 @@ type MyOSDirInfo = dirInfo
 // module-call wrapper recovers and reports. The host clears the hook (or sets
 // it to nil) when it wants to exit itself.
 var MyOSExitHook func(code int)
+
+// MyOSStdioHook, when non-nil, intercepts reads and writes on os.Stdin,
+// os.Stdout and os.Stderr (see myos_file_posix.go read/write). The MyOS/Vino
+// host loader installs a hook that routes a module goroutine's terminal I/O to
+// that module's own virtual terminal (and, in the full-screen console, routes
+// host writes to the management console pane). The hook returns handled=false
+// to fall through to the real file operation.
+var MyOSStdioHook func(f *File, b []byte, write bool) (n int, err error, handled bool)

@@ -554,7 +554,14 @@ func (ctlHost) Drop(addr uintptr) {
 		}
 	}
 }
-func (ctlHost) Out(format string, args ...any) { fmt.Printf(format, args...) }
+
+// hostExit exits the host process by its own decision (never on behalf of a
+// module): the module exit hook is cleared first so the host's own os.Exit is
+// not intercepted.
+func hostExit(code int) {
+	os.MyOSExitHook = nil
+	os.Exit(code)
+}
 
 // myosHostTestMode reports whether the host is running one of the scripted
 // self-test modes used by CI. Those modes run a fixed sequence and exit when it
@@ -627,48 +634,29 @@ func main() {
 		if len(os.Args) > 2 {
 			script = os.Args[2]
 		}
-		if err := myoscore.RunCtl(ctlHost{exports: exports}, script); err != nil {
+		if err := myoscore.RunConsole(ctlHost{exports: exports}, script, nil, nil); err != nil {
 			panic(err)
 		}
 		return
 	}
-	if len(os.Args) > 1 && os.Args[1] == "live" {
-		// Long-running service demo: myosmeta live [interval-ms] [cycles] [pathA] [pathB]
-		// cycles=0 (default) runs until Ctrl+C.
-		if err := myoscore.RunCtlString(ctlHost{exports: exports}, "live "+strings.Join(os.Args[2:], " ")); err != nil {
-			panic(err)
+	if !myosHostTestMode() {
+		// Normal run: every image given on the command line is loaded and
+		// started as a module in its own goroutine with its own virtual
+		// terminal, then the module-management console runs until the host
+		// decides to exit (quit/exit, Ctrl+D on an empty command line, or EOF).
+		// A module that keeps running keeps running; a module that returns is
+		// finished; the host has no special modes that alter module behaviour.
+		var images []string
+		for _, a := range os.Args[1:] {
+			if strings.TrimSpace(a) != "" && !strings.HasPrefix(a, "-") {
+				images = append(images, a)
+			}
 		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "serve" {
-		// Long-running HTTP service demo: myosmeta serve [addr] [image.myx ...]
-		// The host stays alive with zero or more modules loaded; modules are
-		// loaded/updated/rolled back/unloaded through the /admin endpoints and
-		// called through /api/run. POST /admin/quit makes the host exit itself.
-		addr := "127.0.0.1:8088"
-		if v := os.Getenv("MYOS_SERVE_ADDR"); v != "" {
-			addr = v
+		if len(images) == 0 {
+			fmt.Fprintln(os.Stderr, "usage: loader <image.myx> [image.myx ...] | ctl [script]")
+			hostExit(2)
 		}
-		args := os.Args[2:]
-		if len(args) > 0 && !strings.HasSuffix(args[0], ".myx") {
-			addr = args[0]
-			args = args[1:]
-		}
-		if err := myoscore.RunHTTPServe(ctlHost{exports: exports}, addr, args); err != nil {
-			panic(err)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "serve-selftest" {
-		// Scripted HTTP self-test: starts the service on a loopback ephemeral
-		// port, drives load/update/rollback/retire/unload/run, checks module
-		// output capture and that module os.Exit/panic cannot kill the host,
-		// then lets the host exit itself via /admin/quit.
-		args := append([]string(nil), os.Args[2:]...)
-		for len(args) < 5 {
-			args = append(args, "")
-		}
-		if err := myoscore.RunHTTPServeSelfTest(ctlHost{exports: exports}, args[0], args[1], args[2], args[3], args[4]); err != nil {
+		if err := myoscore.RunConsole(ctlHost{exports: exports}, "", images, nil); err != nil {
 			panic(err)
 		}
 		return
@@ -858,13 +846,7 @@ func main() {
 		offsets:   lm.offsets,
 		gcData:    lm.md.Gcdatamask.ByteData,
 	}
-	if myosHostTestMode() {
-		myoscore.RunTests(env)
-	} else if err := myoscore.RunTestsSafe(env); err != nil {
-		// A faulty module must not take the host down: report it and keep
-		// running so other modules can be loaded and run.
-		fmt.Printf("module harness error: %v (host keeps running)\n", err)
-	}
+	myoscore.RunTests(env)
 	if os.Getenv("MYOS_BENCH") != "" {
 		myoscore.RunBench(lm.entryName, lm.entryAddr, callAdd)
 	}
@@ -889,16 +871,6 @@ func main() {
 		}
 		fmt.Println("module-unload-refused-ok")
 		return
-	}
-	if myosHostTestMode() {
-		return
-	}
-	// The host does not exit just because the module finished: in normal
-	// (non-test) runs it stays alive and enters the management session, so the
-	// loaded module can be run again and other modules can be loaded at any
-	// time. The host exits when the session ends (quit/exit, EOF, Ctrl+C).
-	if err := myoscore.RunCtlWithImage(ctlHost{exports: exports}, imagePath, lm.entryName, lm.entryAddr, lm, ""); err != nil {
-		panic(err)
 	}
 }
 

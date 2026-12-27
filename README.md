@@ -17,7 +17,7 @@
 - 一个纯 Go 业务模块**只构建一次**，得到自包含的 `.myx` 镜像；同一份字节在 Linux/amd64 与 Windows/amd64 宿主上加载运行，模块执行原生 amd64 机器码。
 - 宿主拥有唯一的 Go Runtime、调度器、GC、堆、netpoll、标准库与 OS 平台；模块不创建每模块进程/线程/独立 Runtime。
 - 宿主与 loader 按 OS 构建；模块 import 是「符号名 + ABI + Go 类型签名」，加载时绑定到宿主导出表，缺失或不匹配即拒绝加载。
-- 宿主提供单进程模块管理命令（`ctl <script>`）：加载、热更新、切换、回滚、命名路由、引用计数、排空、退役、受限物理卸载。
+- 宿主提供单进程模块管理控制台（脚本/管道行模式，或终端上的全屏多路复用控制台）：加载、热更新、切换、回滚、命名路由、引用计数、排空、退役、受限物理卸载；每个模块还有各自独立的虚拟终端（stdin/stdout/stderr），管理输出与模块自身 I/O 分离显示。
 
 ### 分支与 Go 版本
 
@@ -37,44 +37,37 @@ MyOS 按 Go 版本维护独立分支，便于跟踪 Go 升级并保留旧版本�
 5 分钟快速体验（仓库已自带宿主、镜像与 demo 脚本，在仓库根目录执行）：
 
 ```bat
-rem Windows：一次性跑完 15 步 demo
+rem Windows：一次性跑完 15 步模块管理命令 demo（脚本/管道模式，输出带 [gen N] 前缀）
 research\verify\bin\myosmeta.exe ctl research\verify\module-ctl-demo.txt
-rem Windows：持续运行 demo（默认每 1000ms 一个 tick，Ctrl+C 退出）
-research\verify\bin\myosmeta.exe live
-rem Windows：常驻 HTTP 服务 demo（127.0.0.1:8088；POST /admin/quit 让宿主自己退出）
-research\verify\bin\myosmeta.exe serve
+rem Windows：运行模块并打开全屏管理控制台（交互终端；模块各自拥有独立终端 I/O）
+research\verify\bin\myosmeta.exe research\proto\build\mod98-meta.myx
 ```
 
 ```bash
-# Linux：一次性跑完 15 步 demo
+# Linux：一次性跑完 15 步模块管理命令 demo（脚本/管道模式）
 research/verify/bin/myosmetalinux ctl research/verify/module-ctl-demo.txt
-# Linux：持续运行 demo（Ctrl+C 退出）
-research/verify/bin/myosmetalinux live
-# Linux：常驻 HTTP 服务 demo（127.0.0.1:8088；POST /admin/quit 让宿主自己退出）
-research/verify/bin/myosmetalinux serve
+# Linux：运行模块并打开全屏管理控制台（交互终端）
+research/verify/bin/myosmetalinux research/proto/build/mod98-meta.myx
 ```
 
 ```bash
 # macOS（darwin/amd64 宿主；Apple Silicon 可用 Rosetta 2 运行）
 research/verify/bin/myosmetadarwin ctl research/verify/module-ctl-demo.txt
-research/verify/bin/myosmetadarwin live
-# macOS：常驻 HTTP 服务 demo（127.0.0.1:8088；POST /admin/quit 让宿主自己退出）
-research/verify/bin/myosmetadarwin serve
+research/verify/bin/myosmetadarwin research/proto/build/mod98-meta.myx
 ```
 
-- demo 脚本：[research/verify/module-ctl-demo.txt](<research/verify/module-ctl-demo.txt>)
-- 完整参考输出：[research/verify/module-ctl-demo.out](<research/verify/module-ctl-demo.out>)
-- **持续运行 demo**：`live`（或 `ctl research/verify/module-ctl-live.txt`）在同一进程内持续服务 `api`/`admin` 路由，每 4 个 tick 执行一次完整热更新（加载新代 → 切换 → 回滚验证 → 再切换 → 排空/退役/物理卸载旧代），每 7 个 tick 演示“持有引用时退役返回 Busy”，默认无限运行直到 Ctrl+C；`live <ms> <cycles>` 可跑固定次数（如 `live 100 8` → `live-demo-ok ticks=8`）。
-- **交互式 `ctl`**：`myosmeta.exe ctl`（不带脚本参数）进入 `myos> ` 提示符，手工输入命令直到 `quit`/`exit` 或 Ctrl+D。
-- **常驻 HTTP 服务 demo（`serve`，不随模块退出）**：`myosmeta.exe serve [addr] [image.myx ...]` 启动后**不退出**，即使没有任何模块加载也保持运行；通过 HTTP 随时加载/热更新/回滚/退役/卸载模块并调用模块入口：`GET /api/status`、`GET /api/run[?gen=N|?route=name]`、`POST /admin/load|update|activate|rollback|retire|unload|route/set|route/rollback|quit`（默认监听 `127.0.0.1:8088`，可用 `MYOS_SERVE_ADDR` 覆盖；`POST /admin/quit` 是宿主退出方式）。响应为 JSON，`/api/run` 返回 `{gen,entry,result,output,host_alive,elapsed_ms}`，其中 `output` 是模块运行时自己写的 stdout/stderr/log。`serve-selftest` 在 loopback 随机端口跑完整自测并输出 `module-http-serve-ok`。
-- **模块运行时自身的输出在哪看**：`run` / `call` / `route run` / `live` 与 HTTP `/api/run` 都通过 `myoscore.InvokeModule` 捕获模块的 stdout/stderr/`log` 输出——交互/脚本模式下按 `[gen N output] ...` 逐行打印并归属到代；`output` 命令回看最近一次捕获的输出；HTTP `/api/run` 的 JSON 字段 `output`（同时宿主控制台也会打印 `[gen N output] ...`）。例：`ctl research/verify/module-ctl-output-demo.txt`。
-- **宿主生命周期（模块不能退出宿主）**：模块运行结束后宿主**不退出**——默认模式（`loader <image.myx>`）在 `meta-image-ok` 后保持运行并进入管理会话（`myos> ` 提示符；管道/脚本输入以 `quit` 结束），可反复 `run` 或 `load`/`update` 其它模块；模块调用 `os.Exit`（含 `log.Fatal`）被 `os.MyOSExitHook` 拦截并报 `module requested exit (code N): ignored, host keeps running`，模块 panic 被隔离为 `module panic: ...`，宿主继续运行；只有宿主自己决定才退出（`quit`/`exit`、`/admin/quit`、EOF、Ctrl+C、或测试模式脚本结束）。
-- 从源码构建（fork 工具链 → 宿主 loader → 镜像）见[使用指南第 3 节](<MyOS模块管理Demo使用指南.md>)；CLI 命令全集与错误语义见第 5 节。
-- 自动化验证：`run-windows-native.ps1` / `run-linux-native.sh` / `run-darwin-native.sh` 的 `module-ctl-demo` 与 `live-demo` 步骤会运行并检查关键标记，输出 `module-ctl-demo-ok` / `live-demo-ok`；新增 `module-output-and-faults`（`module-output-and-faults-ok`）、`host-stays-alive`（`host-stays-alive-ok`）、`http-serve-selftest`（`http-serve-selftest-ok`）、`http-serve` 真实进程（`http-serve-ok`）四项检查，并运行 `module-ctl-output-demo.txt`；6 个 CI job 均输出 `module-output-and-faults-ok`、`host-stays-alive-ok`、`http-serve-selftest-ok`、`http-serve-ok`。
+- **没有“模块运行模式”**：模块被启动后按自身代码运行——需要一直运行的模块（如 `mod98` 读 stdin 回显）就一直运行；`return` 的模块就结束；宿主不会篡改模块行为。模块调用 `os.Exit`（含 `log.Fatal`）被 `os.MyOSExitHook` 拦截并报 `module requested exit (code N): ignored, host keeps running`，模块 panic 被隔离为 `module panic: ...`，宿主继续运行。
+- **宿主只在自身决定时退出**：管理控制台 `quit`/`exit`、全屏控制台 Ctrl+D（空命令行）、stdin EOF、或 Ctrl+C；模块结束不会让宿主退出（不设 `MYOS_TEST` 等测试变量时）。`MYOS_TEST=1` 等测试模式只用于既有 `.myx` 语料与 Go 自带测试（跑完即退）。
+- **管理控制台与模块 I/O 分离、同屏并行显示（全屏控制台，终端）**：一个终端里同时显示管理控制台面板和每个模块各自的面板；`Ctrl+]` 循环切换焦点——焦点在管理控制台时键盘输入编辑/执行管理命令（Enter 执行、Ctrl+C 清空当前行、Ctrl+D 空行退出），焦点在某模块面板时键盘输入**只**进入该模块自己的 stdin（Enter 发送换行、Ctrl+D 关闭该模块 stdin）；每个模块的 stdout/stderr 只出现在自己的面板；`focus <gen|console>` 也可切换焦点。管理输出、各模块输出、各模块键盘输入互不串扰。
+- **行模式（`ctl <script>`、`ctl` 管道或非终端输入）**：管理输出原样打印；模块输出逐行加 `[gen N] ` 前缀（`[gen N] <line>`）；用 `input <gen> <text...>` 给某模块 stdin 喂一行、`eof <gen>` 关闭其 stdin；`start` 异步启动（立即返回）、`run` = 启动并等待、`wait` 等待已启动的模块。
+- **执行模型**：`start`/`run` 在该模块**自己的 goroutine** 中调用入口——运行时给 goroutine 打上模块标记（模块新建的 goroutine 继承该标记），宿主 `os` 钩子据此把模块的 `os.Stdin/os.Stdout/os.Stderr` 读写路由到该模块自己的虚拟终端。多个模块可同时在跑、各自等自己的输入，互不影响；`list` 显示每代 `running`/`exited=N`/`error`；运行中的模块不会被物理卸载（`unload` 拒绝 `module still has references`）。
+- 示例脚本：`research/verify/module-ctl-demo.txt`（15 步管理命令：load/update/activate/rollback/route/acquire/drain/retire/hold/unload/call 等）；`research/verify/module-ctl-output-demo.txt`（模块输出 + 键盘输入隔离 + `os.Exit`/panic 隔离：`mod95` 打印 stdout/stderr/log、`mod98` 读 stdin 回显、`mod96` 调 `os.Exit(7)`、`mod97` panic）。
+- 自动化验证：`run-windows-native.ps1` / `run-linux-native.sh` / `run-darwin-native.sh` 运行 `module-ctl-demo`（5 次，`module-ctl-demo-ok`）、`module-output-and-faults`（`module-output-and-faults-ok`）、`default-mode-console`（`default-mode-console-ok`）；`cmd/myoscore` 的单元测试（随 Go 自带测试 `go test cmd/myoscore` 运行）用假终端验证全屏控制台的面板分离、焦点切换与按键路由（`TestConsoleLineModeIOIsolation`、`TestConsoleFaultIsolation`、`TestFullScreenConsoleMultiplexer`、`TestFullScreenConsoleQuitCommand`）。
+- 从源码构建（fork 工具链 → 宿主 loader → 镜像）见[使用指南第 3 节](<MyOS模块管理Demo使用指南.md>)；命令全集与错误语义见第 5 节。
 
 ### 模块管理 Demo
 
-15 步 demo 依次演示：
+15 步 demo（`module-ctl-demo.txt`，行模式输出）依次演示：
 
 1. `load` / `activate` / `run` 加载并运行 gen1（`mod79a`，`Run()=1`）；
 2. `update` 热更新到 gen2（`mod79b`，`Run()=2`）、`rollback`、`switch`；
@@ -84,7 +77,9 @@ research/verify/bin/myosmetadarwin serve
 6. 跨代 `myos/mod85.Type` / `Itab` 指针两代相等；
 7. 最终 `list` / `status`。
 
-命令全集：`load`、`update`、`activate`、`switch`、`rollback`、`run`、`acquire`、`release`、`drain`、`retire`、`hold`、`drop`、`unload`、`list`、`status`、`route list|set|switch|rollback|acquire|release|run`、`call`、`echo`、`sleep`、`help`。
+命令全集（详见使用指南 5.2）：`load`、`update`、`activate`、`switch`、`rollback`、`start`、`run`、`wait`、`input`、`eof`、`acquire`、`release`、`drain`、`retire`、`hold`、`drop`、`unload`、`list`、`status`、`route list|set|switch|rollback|acquire|release|run`、`call`、`focus`、`echo`、`sleep`、`help`、`quit`/`exit`。
+
+I/O 与故障隔离 demo 模块：`mod95`（stdout/stderr/log 输出）、`mod96`（调 `os.Exit`）、`mod97`（panic）、`mod98`（读 stdin 回显），镜像在 `research/proto/build/`，源码在 `research/proto/prog95`–`prog98`。
 
 ### Go 自带测试（上游测试套件）
 
@@ -108,8 +103,8 @@ bash research/verify/run-go-tests.sh -run '^runtime$'   # 只跑指定测试
 ### 当前状态与限制
 
 - 60+ 可移植 `.myx` 镜像在 Linux/Windows 上同 SHA256 加载；清单与逐项验证点见 [MyOS模块语料清单.md](<MyOS模块语料清单.md>)。
-- 已实现：完整 Go 类型签名 ABI 校验、链接器直出 `.myx`（`-myosout`）、普通文件 pending 取消（Linux io_uring 确定性自测；Windows 本地 NTFS 读不可由 `CancelIoEx` 取消，已记录平台边界）、跨代类型/itab 身份、`ctl` 模块管理命令、`live` 持续 demo、**macOS（darwin/amd64）宿主**（G8，真实 macOS CI 验证）、G7 吞吐比（`native ns/op ÷ module ns/op`，7 轮中位数；目标计算 0.97 / I/O 0.90）。
-- **G9 Go 版本升级已完成**：fork 升级到 **Go 1.27.5**（`research/toolchain/go`，`VERSION=go1.27.5`；三端 CI 下载 `go1.27.5.src.tar.gz` 并以新工具链构建宿主/镜像）。1.27 适配：`moduledata` 连续类型布局（`types/typedesclen/etypes`、`itaboffset/itabsize`）——镜像数据段按“8 字节 types 头 → typelinks（按类型字符串排序）→ itabs → 其余数据”布局并写入 record 11；loader 的 `ModuleData`/`BuildModuleData` 对齐 1.27；`moduleTypelinks`/`addModuleItabs` 替代 `typelinks`/`itablinks`，`typemap` 以 `*_type` 为键；`os/file_windows.go` 移植 `shouldUseOverlapped`；`fd_windows.go`/`fd_mutex.go` 用 1.27 原版（1.27 已含 `readWriteLock` 修复）；`deadcode.go` 1.27 版仅加 `-myoskeepall`；`encoding/json`（默认 jsonv2）加 v2 缓存清理钩子并在卸载时清理 `encoding/json/v2`、`encoding/json`、`reflect` 缓存；runtime 卸载时清理 `moduleToTypelinks[md]` 与 typehash 临时切片，避免残留模块类型指针；`apply-fork.sh` 精简为 1.27.5 fork。**宿主构建统一加 `-trimpath`**（或独立 `GOCACHE`）：Go 发布版按版本号做缓存键，上游 go1.27.5 bootstrap 会先把无 MyOS `Gotype` 签名的 `runtime`/`internal/runtime/maps` 等归档写入共享 `GOCACHE`，不带 `-trimpath` 的宿主构建会命中它们并丢失 manifest 签名（`host has no ABI signature for ...`）；详见指南 3.2 与实现日志 2.116。G8 新 OS 宿主由 macOS（darwin/amd64）验证：`research/verify/bin/myosmetadarwin` + manifest，`darwin-native` CI（`macos-15-intel`）真实 macOS 上跑通 60 可移植镜像（`meta-image-darwin-ok`）、dynamic-load、unload-refuse、typed-unload ×5、target mismatch、负向 manifest/ABI、hot-update + route table、cross-gen-type-itab、`module-ctl-demo`（5 次）、`live-demo`。
+- 已实现：完整 Go 类型签名 ABI 校验、链接器直出 `.myx`（`-myosout`）、普通文件 pending 取消（Linux io_uring 确定性自测；Windows 本地 NTFS 读不可由 `CancelIoEx` 取消，已记录平台边界）、跨代类型/itab 身份、模块管理控制台（行模式 + 全屏多路复用终端，管理 I/O 与各模块 I/O 分离）、**macOS（darwin/amd64）宿主**（G8，真实 macOS CI 验证）、G7 吞吐比（`native ns/op ÷ module ns/op`，7 轮中位数；目标计算 0.97 / I/O 0.90）。
+- **G9 Go 版本升级已完成**：fork 升级到 **Go 1.27.5**（`research/toolchain/go`，`VERSION=go1.27.5`；三端 CI 下载 `go1.27.5.src.tar.gz` 并以新工具链构建宿主/镜像）。1.27 适配：`moduledata` 连续类型布局（`types/typedesclen/etypes`、`itaboffset/itabsize`）——镜像数据段按“8 字节 types 头 → typelinks（按类型字符串排序）→ itabs → 其余数据”布局并写入 record 11；loader 的 `ModuleData`/`BuildModuleData` 对齐 1.27；`moduleTypelinks`/`addModuleItabs` 替代 `typelinks`/`itablinks`，`typemap` 以 `*_type` 为键；`os/file_windows.go` 移植 `shouldUseOverlapped`；`fd_windows.go`/`fd_mutex.go` 用 1.27 原版（1.27 已含 `readWriteLock` 修复）；`deadcode.go` 1.27 版仅加 `-myoskeepall`；`encoding/json`（默认 jsonv2）加 v2 缓存清理钩子并在卸载时清理 `encoding/json/v2`、`encoding/json`、`reflect` 缓存；runtime 卸载时清理 `moduleToTypelinks[md]` 与 typehash 临时切片，避免残留模块类型指针；`apply-fork.sh` 精简为 1.27.5 fork。**宿主构建统一加 `-trimpath`**（或独立 `GOCACHE`）：Go 发布版按版本号做缓存键，上游 go1.27.5 bootstrap 会先把无 MyOS `Gotype` 签名的 `runtime`/`internal/runtime/maps` 等归档写入共享 `GOCACHE`，不带 `-trimpath` 的宿主构建会命中它们并丢失 manifest 签名（`host has no ABI signature for ...`）；详见指南 3.2 与实现日志 2.116。G8 新 OS 宿主由 macOS（darwin/amd64）验证：`research/verify/bin/myosmetadarwin` + manifest，`darwin-native` CI（`macos-15-intel`）真实 macOS 上跑通 60 可移植镜像（`meta-image-darwin-ok`）、dynamic-load、unload-refuse、typed-unload ×5、target mismatch、负向 manifest/ABI、hot-update + route table、cross-gen-type-itab、`module-ctl-demo`（5 次）、`module-output-and-faults`、`default-mode-console`。
 - 物理卸载是**受限能力**：运行时证明无 goroutine PC、无 GC 可见指针槽引用（全局/堆/loader 持有引用）后才解除映射；堆中指针对象按 GC 指针位图精确扫描，noscan 对象保守扫描但跳过末尾 padding 字，`hold`/`unloadTestSlice` 把引用放在指针槽中。隐藏的原始 `uintptr`（noscan 内存）不在可证明范围内（见 `MyOS原始要求.md` §7）。
 - 已修复的健壮性问题：`unload gen 2` 误拒（复用堆槽 padding 旧地址，已用精确扫描消除；`module-ctl-demo` 本地连续 40 次通过，CI 对 demo 重复 5 次）；`typed-unload mod84` 死锁（`internal/poll.(*FD).readWriteLock` 在等待写锁期间 fd 被关闭时泄漏读锁/引用，导致 `Close` 永久等待 `csema`；已修复并循环 150 次通过）；`MyOSModuleInUse` 访问已回收 `moduledata` 崩溃（pin + 扫描期间保留 loader 引用 + 拒绝后恢复）。
 - 已知平台边界：Windows 本地 NTFS 普通文件 pending 读不可由 `CancelIoEx` 取消（确定性取消自测在 Linux io_uring 上运行）；macOS 无 io_uring（`MyOSUringStats` 返回 false，文件 I/O 走 darwin 原生系统调用）；macOS 宿主为 darwin/amd64，OS-targeted 的 `windows/amd64`、`linux/amd64` 镜像在 macOS 上按设计被拒绝（`target mismatch`）；G9 已完成（fork 与三端 CI 均为 Go 1.27.5）。
@@ -137,7 +132,7 @@ bash research/verify/run-go-tests.sh -run '^runtime$'   # 只跑指定测试
 - A pure-Go business module is built **once** into a self-contained `.myx` image; the same bytes load and run on Linux/amd64 and Windows/amd64 hosts, and the module executes native amd64 machine code.
 - The host owns the single Go runtime, scheduler, GC, heap, netpoll, standard library and OS platform; there is no per-module process/thread/runtime.
 - Hosts and loaders are built per OS; module imports are `symbol name + ABI + Go type signature` and are bound to the host export table at load time; missing or mismatched entries are rejected.
-- The host exposes a single-process module-management command mode (`ctl <script>`): load, hot update, switch, rollback, named routes, caller refs, drain, retire and restricted physical unload.
+- The host exposes a single-process module-management console (`ctl <script>` for line mode, or the full-screen console on a terminal): load, hot update, switch, rollback, named routes, caller refs, drain, retire, restricted physical unload, plus per-module virtual terminals (stdin/stdout/stderr) that keep management output and each module's own I/O separated.
 
 ### Branches and Go versions
 
@@ -157,54 +152,49 @@ Convention: before upgrading Go, cut a branch for the current version from `main
 Five-minute quick start (host, images and demo script are already in the repository; run from the repository root):
 
 ```bat
-rem Windows: one-shot 15-step demo
+rem Windows: one-shot 15-step management-command demo (script/pipe mode, module output prefixed [gen N])
 research\verify\bin\myosmeta.exe ctl research\verify\module-ctl-demo.txt
-rem Windows: long-running demo (one tick per 1000ms, Ctrl+C to stop)
-research\verify\bin\myosmeta.exe live
-rem Windows: long-running HTTP service demo (127.0.0.1:8088; POST /admin/quit lets the host exit)
-research\verify\bin\myosmeta.exe serve
+rem Windows: run a module and open the full-screen management console (interactive terminal; each module has its own terminal I/O)
+research\verify\bin\myosmeta.exe research\proto\build\mod98-meta.myx
 ```
 
 ```bash
-# Linux: one-shot 15-step demo
+# Linux: one-shot 15-step management-command demo (script/pipe mode)
 research/verify/bin/myosmetalinux ctl research/verify/module-ctl-demo.txt
-# Linux: long-running demo (Ctrl+C to stop)
-research/verify/bin/myosmetalinux live
-# Linux: long-running HTTP service demo (127.0.0.1:8088; POST /admin/quit lets the host exit)
-research/verify/bin/myosmetalinux serve
+# Linux: run a module and open the full-screen management console (interactive terminal)
+research/verify/bin/myosmetalinux research/proto/build/mod98-meta.myx
 ```
 
 ```bash
 # macOS (darwin/amd64 host; Apple Silicon can run it under Rosetta 2)
 research/verify/bin/myosmetadarwin ctl research/verify/module-ctl-demo.txt
-research/verify/bin/myosmetadarwin live
-# macOS: long-running HTTP service demo (127.0.0.1:8088; POST /admin/quit lets the host exit)
-research/verify/bin/myosmetadarwin serve
+research/verify/bin/myosmetadarwin research/proto/build/mod98-meta.myx
 ```
 
-- Demo script: [research/verify/module-ctl-demo.txt](<research/verify/module-ctl-demo.txt>)
-- Full reference output: [research/verify/module-ctl-demo.out](<research/verify/module-ctl-demo.out>)
-- **Long-running demo**: `live` (or `ctl research/verify/module-ctl-live.txt`) keeps serving the `api`/`admin` routes in one process, performs a full hot update every 4 ticks (load new generation → switch → rollback check → switch again → drain/retire/physical unload of the old generation), and demonstrates a Busy retire while a reference is held every 7 ticks. With default `cycles=0` it runs until Ctrl+C; `live <ms> <cycles>` runs a fixed number of ticks (e.g. `live 100 8` → `live-demo-ok ticks=8`).
-- **Interactive `ctl`**: `myosmeta.exe ctl` (no script argument) shows a `myos> ` prompt and keeps accepting commands until `quit`/`exit` or Ctrl+D.
-- **Long-running HTTP service demo (`serve`, does not exit with the module)**: `myosmeta.exe serve [addr] [image.myx ...]` starts and **stays alive**, even with zero modules loaded; modules can be loaded, hot-updated, rolled back, retired and unloaded, and module entries called, at any time over HTTP: `GET /api/status`, `GET /api/run[?gen=N|?route=name]`, `POST /admin/load|update|activate|rollback|retire|unload|route/set|route/rollback|quit` (default listener `127.0.0.1:8088`, override with `MYOS_SERVE_ADDR`; `POST /admin/quit` is how the host exits). Responses are JSON; `/api/run` returns `{gen,entry,result,output,host_alive,elapsed_ms}`, where `output` is what the module itself wrote to stdout/stderr/log. `serve-selftest` runs the full self-test on a random loopback port and prints `module-http-serve-ok`.
-- **Where a running module's own output goes**: `run` / `call` / `route run` / `live` and HTTP `/api/run` capture the module's stdout/stderr/`log` output via `myoscore.InvokeModule` — in interactive/script mode it is printed line by line as `[gen N output] ...` attributed to its generation; the `output` command replays the last captured output; HTTP `/api/run` carries it in the JSON `output` field (the host console also prints `[gen N output] ...`). Example: `ctl research/verify/module-ctl-output-demo.txt`.
-- **Host lifetime (a module cannot exit the host)**: the host **does not exit** when a module finishes — in default mode (`loader <image.myx>`) it stays alive after `meta-image-ok` and enters the management session (`myos> ` prompt; piped/scripted input ends with `quit`), so the module can be run again or other modules loaded/updated at any time. A module calling `os.Exit` (including `log.Fatal`) is intercepted by `os.MyOSExitHook` and reported as `module requested exit (code N): ignored, host keeps running`; a module panic is contained as `module panic: ...` and the host keeps running. The host exits only when it decides to: `quit`/`exit`, `/admin/quit`, EOF, Ctrl+C, or the end of a scripted self-test.
+- **There are no "module run modes"**: once started, a module runs by its own code — a module that keeps running (e.g. `mod98` reading stdin and echoing) keeps running; a module that returns is finished; the host does not alter module behaviour. A module calling `os.Exit` (including `log.Fatal`) is intercepted by `os.MyOSExitHook` and reported as `module requested exit (code N): ignored, host keeps running`; a module panic is contained as `module panic: ...`; the host keeps running.
+- **The host exits only when it decides to**: management console `quit`/`exit`, Ctrl+D on an empty command line in the full-screen console, stdin EOF, or Ctrl+C; a module finishing never exits the host (when no `MYOS_TEST`-style test variables are set). `MYOS_TEST=1` and friends are only for the `.myx` corpus and Go self-tests (they run the scripted checks and return).
+- **Management console and module I/O are separated and shown side by side in one terminal (full-screen console)**: one terminal shows a management-console pane plus one pane per module; `Ctrl+]` cycles focus — with the console focused, keys edit/run management commands (Enter runs, Ctrl+C clears the line, Ctrl+D on an empty line exits); with a module pane focused, keys go **only** to that module's stdin (Enter sends a newline, Ctrl+D closes that module's stdin); each module's stdout/stderr appears only in its own pane; `focus <gen|console>` switches focus too. Management output, each module's output and each module's keyboard input never interfere.
+- **Line mode (`ctl <script>`, `ctl` on a pipe, or non-terminal stdin)**: management output is printed as is; module output lines are prefixed with `[gen N] ` (`[gen N] <line>`); `input <gen> <text...>` feeds one line to that module's stdin, `eof <gen>` closes it; `start` runs the entry asynchronously (returns immediately), `run` = start + wait, `wait` waits for a started module.
+- **Execution model**: `start`/`run` call the entry on the module's **own goroutine** — the runtime tags that goroutine with the module id (goroutines the module creates inherit the tag), and the host's `os` hook routes that goroutine's `os.Stdin`/`os.Stdout`/`os.Stderr` reads and writes to that module's own virtual terminal. Several modules can run at once, each waiting on its own input, without affecting each other; `list` shows `running`/`exited=N`/`error` per generation; a running module cannot be physically unloaded (`unload` refuses with `module still has references`).
+- Demo scripts: `research/verify/module-ctl-demo.txt` (15 management steps: load/update/activate/rollback/route/acquire/drain/retire/hold/unload/call, ...); `research/verify/module-ctl-output-demo.txt` (module output + keyboard-input isolation + `os.Exit`/panic containment: `mod95` prints stdout/stderr/log, `mod98` reads stdin and echoes, `mod96` calls `os.Exit(7)`, `mod97` panics).
+- Automated checks: `run-windows-native.ps1` / `run-linux-native.sh` / `run-darwin-native.sh` run `module-ctl-demo` (5 times, `module-ctl-demo-ok`), `module-output-and-faults` (`module-output-and-faults-ok`) and `default-mode-console` (`default-mode-console-ok`); the `cmd/myoscore` unit tests (run by Go self-tests as `go test cmd/myoscore`) use a fake terminal to verify pane separation, focus switching and key routing of the full-screen console (`TestConsoleLineModeIOIsolation`, `TestConsoleFaultIsolation`, `TestFullScreenConsoleMultiplexer`, `TestFullScreenConsoleQuitCommand`).
 - Building from source (fork toolchain → host loader → images) is covered in section 3 of the guide; the complete command reference and error semantics are in section 5.
-- Automated check: the `module-ctl-demo` and `live-demo` steps in `run-windows-native.ps1` / `run-linux-native.sh` / `run-darwin-native.sh` run and validate the key markers and print `module-ctl-demo-ok` / `live-demo-ok`. New checks: `module-output-and-faults` (`module-output-and-faults-ok`), `host-stays-alive` (`host-stays-alive-ok`), `http-serve-selftest` (`http-serve-selftest-ok`) and a real `serve` process (`http-serve-ok`), plus `module-ctl-output-demo.txt`; all six CI jobs print `module-output-and-faults-ok`, `host-stays-alive-ok`, `http-serve-selftest-ok` and `http-serve-ok`.
 
 ### Module Management Demo
 
-The 15-step demo covers:
+The 15-step demo (`module-ctl-demo.txt`, line-mode output) walks through:
 
-1. `load` / `activate` / `run` for gen1 (`mod79a`, `Run()=1`);
-2. `update` to gen2 (`mod79b`, `Run()=2`), `rollback`, `switch`;
+1. `load` / `activate` / `run` load and run gen1 (`mod79a`, `Run()=1`);
+2. `update` hot-updates to gen2 (`mod79b`, `Run()=2`), `rollback`, `switch`;
 3. `acquire` then `retire` returns `generation busy`; `release`/`drain`/`retire` succeed;
-4. `hold` registers a hidden host-side `uintptr` reference, so `unload` is refused (safe retire, mapping retained, still callable); after `drop`, physical unload of the clean gen2 succeeds;
-5. named routes: `route set/switch/rollback/run/acquire/release`;
-6. cross-generation `myos/mod85.Type` / `Itab` pointers are equal;
+4. `hold` registers a hidden host `uintptr` reference so `unload` is refused (safe retire, mapping kept, still runnable); after `drop`, gen2 is physically unloaded;
+5. named routes `route set/switch/rollback/run/acquire/release`;
+6. cross-generation `myos/mod85.Type` / `Itab` pointers are equal across two generations;
 7. final `list` / `status`.
 
-Command set: `load`, `update`, `activate`, `switch`, `rollback`, `run`, `acquire`, `release`, `drain`, `retire`, `hold`, `drop`, `unload`, `list`, `status`, `route list|set|switch|rollback|acquire|release|run`, `call`, `echo`, `sleep`, `help`.
+Complete command set (see guide section 5.2): `load`, `update`, `activate`, `switch`, `rollback`, `start`, `run`, `wait`, `input`, `eof`, `acquire`, `release`, `drain`, `retire`, `hold`, `drop`, `unload`, `list`, `status`, `route list|set|switch|rollback|acquire|release|run`, `call`, `focus`, `echo`, `sleep`, `help`, `quit`/`exit`.
+
+I/O and fault-isolation demo modules: `mod95` (stdout/stderr/log output), `mod96` (`os.Exit`), `mod97` (panic), `mod98` (reads stdin and echoes); images in `research/proto/build/`, sources in `research/proto/prog95`–`prog98`.
 
 ### Go self-tests (upstream test suite)
 
@@ -228,8 +218,8 @@ bash research/verify/run-go-tests.sh -run '^runtime$'   # run selected tests onl
 ### Current Status and Limits
 
 - 60+ portable `.myx` images load with identical SHA256 on Linux/Windows; see [MyOS模块语料清单.md](<MyOS模块语料清单.md>) for the list, hashes and per-module verification points.
-- Implemented: full Go type-signature ABI verification, linker-direct `.myx` output (`-myosout`), ordinary-file pending I/O cancellation (deterministic Linux io_uring self-test; Windows local NTFS reads are not cancellable via `CancelIoEx` — documented platform boundary), cross-generation type/itab identity, `ctl` module-management commands, the `live` continuous demo, the **macOS (darwin/amd64) host** (G8, verified on a real macOS runner), G7 throughput ratios (`native ns/op ÷ module ns/op`, 7-trial median; targets 0.97 compute / 0.90 I/O).
-- **G9 Go-version upgrade complete**: the fork and all three CI workflows are on **Go 1.27.5** (`research/toolchain/go`, `VERSION=go1.27.5`; CI downloads `go1.27.5.src.tar.gz` and builds the hosts/images with it). 1.27 adaptations: the contiguous `moduledata` types layout (`types/typedesclen/etypes`, `itaboffset/itabsize`) — image data is laid out as 8-byte types header, sorted typelinks, itabs, then remaining data, with record 11 carrying `typedesclen/itaboffset/itabsize`; loader `ModuleData`/`BuildModuleData` match 1.27; `moduleTypelinks`/`addModuleItabs` replace `typelinks`/`itablinks` and `typemap` is keyed by `*_type`; `shouldUseOverlapped` is ported into 1.27 `os/file_windows.go`; `fd_windows.go`/`fd_mutex.go` are 1.27 originals (1.27 already has the `readWriteLock` fix); `deadcode.go` is 1.27 plus only the `-myoskeepall` block; `encoding/json` has a json/v2 cache purge hook and unload purges `encoding/json/v2`, `encoding/json` and `reflect` caches; runtime unload drops `moduleToTypelinks[md]` and clears the typehash scratch slices so stale module type pointers do not remain on the host heap; `apply-fork.sh` is the 1.27.5 fork. **Host builds use `-trimpath`** (or a separate `GOCACHE`): Go release builds key the build cache by version string, so the upstream go1.27.5 bootstrap first writes `runtime`/`internal/runtime/maps` archives without MyOS `Gotype` signatures into the shared `GOCACHE`; a host build without `-trimpath` reuses them and loses manifest signatures (`host has no ABI signature for ...`). See guide section 3.2 and implementation log 2.116. G8 is demonstrated by the macOS (darwin/amd64) host: `research/verify/bin/myosmetadarwin` + manifest; the `darwin-native` CI (`macos-15-intel`) runs on real macOS and passes 60 portable images (`meta-image-darwin-ok`), dynamic-load, unload-refuse, typed-unload x5, target mismatch, negative manifest/ABI tests, hot-update + route table, cross-gen-type-itab, `module-ctl-demo` (5x) and `live-demo`.
+- Implemented: full Go type-signature ABI verification, linker-direct `.myx` output (`-myosout`), ordinary-file pending I/O cancellation (deterministic Linux io_uring self-test; Windows local NTFS reads are not cancellable via `CancelIoEx` — documented platform boundary), cross-generation type/itab identity, the module-management console (line mode + full-screen multiplexer with per-module virtual terminals), the **macOS (darwin/amd64) host** (G8, verified on a real macOS runner), G7 throughput ratios (`native ns/op ÷ module ns/op`, 7-trial median; targets 0.97 compute / 0.90 I/O).
+- **G9 Go-version upgrade complete**: the fork and all three CI workflows are on **Go 1.27.5** (`research/toolchain/go`, `VERSION=go1.27.5`; CI downloads `go1.27.5.src.tar.gz` and builds the hosts/images with it). 1.27 adaptations: the contiguous `moduledata` types layout (`types/typedesclen/etypes`, `itaboffset/itabsize`) — image data is laid out as 8-byte types header, sorted typelinks, itabs, then remaining data, with record 11 carrying `typedesclen/itaboffset/itabsize`; loader `ModuleData`/`BuildModuleData` match 1.27; `moduleTypelinks`/`addModuleItabs` replace `typelinks`/`itablinks` and `typemap` is keyed by `*_type`; `shouldUseOverlapped` is ported into 1.27 `os/file_windows.go`; `fd_windows.go`/`fd_mutex.go` are 1.27 originals (1.27 already has the `readWriteLock` fix); `deadcode.go` is 1.27 plus only the `-myoskeepall` block; `encoding/json` has a json/v2 cache purge hook and unload purges `encoding/json/v2`, `encoding/json` and `reflect` caches; runtime unload drops `moduleToTypelinks[md]` and clears the typehash scratch slices so stale module type pointers do not remain on the host heap; `apply-fork.sh` is the 1.27.5 fork. **Host builds use `-trimpath`** (or a separate `GOCACHE`): Go release builds key the build cache by version string, so the upstream go1.27.5 bootstrap first writes `runtime`/`internal/runtime/maps` archives without MyOS `Gotype` signatures into the shared `GOCACHE`; a host build without `-trimpath` reuses them and loses manifest signatures (`host has no ABI signature for ...`). See guide section 3.2 and implementation log 2.116. G8 is demonstrated by the macOS (darwin/amd64) host: `research/verify/bin/myosmetadarwin` + manifest; the `darwin-native` CI (`macos-15-intel`) runs on real macOS and passes 60 portable images (`meta-image-darwin-ok`), dynamic-load, unload-refuse, typed-unload x5, target mismatch, negative manifest/ABI tests, hot-update + route table, cross-gen-type-itab, `module-ctl-demo` (5x), `module-output-and-faults` and `default-mode-console`.
 - Restricted physical unload: the runtime unmaps only after proving there are no goroutine PCs, no GC-visible pointer-slot references (globals/heap/loader holds) and no pending I/O; pointer-containing heap objects are scanned via their GC pointer bitmap, noscan objects conservatively with the trailing padding word excluded, and `hold`/`unloadTestSlice` keep the reference in pointer-typed slots. A raw `uintptr` hidden in noscan memory is outside the provable set (see `MyOS原始要求.md` §7).
 - Fixed robustness issues: the occasional false refusal of `unload gen 2` (stale heap padding; now precise pointer-slot scan; `module-ctl-demo` passed 40/40 locally and CI repeats the demo 5 times); the `typed-unload mod84` deadlock (`internal/poll.(*FD).readWriteLock` leaked the read lock/ref when the fd was closed while waiting for the write lock, so `Close` waited forever on `csema`; fixed and passed 150/150 runs); the `MyOSModuleInUse` crash on a collected `moduledata` (pin + loader reference kept during the scan + restore after refusal).
 - Known platform boundaries: Windows local NTFS ordinary-file pending reads cannot be cancelled via `CancelIoEx` (the deterministic cancel self-test runs on Linux io_uring); macOS has no io_uring (`MyOSUringStats` returns false; file I/O uses native darwin syscalls); the macOS host is darwin/amd64 and rejects OS-targeted `windows/amd64` / `linux/amd64` images by design (`target mismatch`); G9 is complete (fork and all three CI workflows use Go 1.27.5).

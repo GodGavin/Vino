@@ -449,134 +449,77 @@ for rep in 1 2 3 4 5; do
 done
 echo "module-ctl-demo-ok"
 
-echo "=== live-demo"
-set +e
-out="$("$LOADER" live 100 8 2>&1)"
-rc=$?
-set -e
-echo "$out" | grep -E 'live-demo-started|hot-update|unload gen|retire gen|live-demo-ok' | tail -12
-for pat in 'live-demo-ok ticks=8' 'hot-update: gen 3 -> route api: new=1 rollback=2 new-again=1' 'unload gen 2: ok (mapping released)' 'retire gen 1 while refs=1 -> generation busy'; do
-  if ! echo "$out" | grep -qF "$pat"; then echo "FAIL live-demo missing: $pat" >&2; exit 1; fi
-done
-if [ $rc -ne 0 ]; then echo "FAIL live-demo rc=$rc" >&2; exit 1; fi
-echo "live-demo-ok"
-
-
-unset MYOS_TEST MYOS_BENCH MYOS_IMAGES MYOS_IMAGE MYOS_DYNAMIC_LOAD MYOS_UNLOAD_TYPED_TEST MYOS_UNLOAD_REFUSE_TEST MYOS_ROUTE_TEST MYOS_UNLOAD_TEST MYOS_BAD_SIG MYOS_WINDOWS_CANCEL_TEST MYOS_URING_CANCEL_TEST MYOS_URING_READ_CANCEL_TEST MYOS_URING_FILE_CANCEL_TEST 2>/dev/null || true
 echo "=== module-output-and-faults (ctl)"
+unset MYOS_TEST MYOS_BENCH MYOS_IMAGES MYOS_IMAGE MYOS_DYNAMIC_LOAD MYOS_UNLOAD_TYPED_TEST MYOS_UNLOAD_REFUSE_TEST MYOS_ROUTE_TEST MYOS_UNLOAD_TEST MYOS_BAD_SIG MYOS_WINDOWS_CANCEL_TEST MYOS_URING_CANCEL_TEST MYOS_URING_READ_CANCEL_TEST MYOS_URING_FILE_CANCEL_TEST 2>/dev/null || true
 set +e
 out="$("$LOADER" ctl "$ROOT/research/verify/module-ctl-output-demo.txt" 2>&1)"
 rc=$?
 set -e
 echo "$out"
 for pat in \
-  '[gen 1 output] module-output-line stdout' \
-  '[gen 1 output] module-output-line stderr' \
+  '[gen 1] module-output-line stdout' \
+  '[gen 1] module-output-line stderr' \
   'module-output-line log' \
-  'run gen 1: myos/mod95.Run() = 42' \
-  '[gen 2 output] before-exit-line' \
-  'error: module requested exit (code 7): ignored, host keeps running' \
-  '[gen 3 output] before-panic-line' \
-  'error: module panic: mod97 boom' \
-  'run gen 1: myos/mod95.Run() = 42'; do
+  'wait gen 1: myos/mod95.Run() = 42' \
+  'input gen 2: queued 6 bytes for its stdin' \
+  '[gen 2] echo:hello' \
+  '[gen 2] echo:world from console' \
+  'wait gen 2: myos/mod98.Run() = 42' \
+  '[gen 3] before-exit-line' \
+  'error: gen 3 (myos/mod96.Run): module requested exit (code 7): ignored, host keeps running' \
+  '[gen 4] before-panic-line' \
+  'error: gen 4 (myos/mod97.Run): module panic: mod97 boom'; do
   if ! echo "$out" | grep -qF "$pat"; then echo "FAIL module-output-and-faults missing: $pat" >&2; exit 1; fi
 done
 for bad in 'after-exit-line' 'after-panic-line'; do
   if echo "$out" | grep -qF "$bad"; then echo "FAIL module-output-and-faults: module continued after $bad" >&2; exit 1; fi
 done
+# I/O separation: every module output line carries only its own generation
+# prefix; gen 1's output never appears under gen 2 (or any other) stream and
+# management console lines carry no module prefix.
+if echo "$out" | grep -E 'module-output-line|echo:|before-' | grep -vqE '^\[gen [0-9]+\] '; then
+  echo "FAIL module-output-and-faults: module output without its own [gen N] prefix" >&2; exit 1
+fi
+if echo "$out" | grep -E '^\[gen 2\] ' | grep -qE 'module-output-line|before-'; then
+  echo "FAIL module-output-and-faults: another module's output appeared under gen 2's stream" >&2; exit 1
+fi
+if echo "$out" | grep -E '^\[gen 1\] ' | grep -qE 'echo:|before-'; then
+  echo "FAIL module-output-and-faults: another module's output appeared under gen 1's stream" >&2; exit 1
+fi
 if [ $rc -ne 0 ]; then echo "FAIL module-output-and-faults rc=$rc" >&2; exit 1; fi
 echo "module-output-and-faults-ok"
 
-echo "=== host-stays-alive (default mode, piped commands)"
+echo "=== default-mode-console (module args + piped management commands)"
 set +e
-out="$(printf 'list\nrun\nrun\nquit\n' | MYOS_IMAGE="$ROOT/research/proto/build/mod79a-meta.myx" "$LOADER" 2>&1)"
+out="$(printf 'wait 1\nwait 2\nquit\n' | "$LOADER" "$ROOT/research/proto/build/mod95-meta.myx" "$ROOT/research/proto/build/mod79a-meta.myx" 2>&1)"
 rc=$?
 set -e
-echo "$out" | tail -20
-for pat in 'meta-image-linux-ok' 'host stays alive with gen 1 (myos/mod79.Run) loaded' 'run gen 1: myos/mod79.Run() = 1'; do
-  if ! echo "$out" | grep -qF "$pat"; then echo "FAIL host-stays-alive missing: $pat" >&2; exit 1; fi
-done
-if [ "$(echo "$out" | grep -cF 'run gen 1: myos/mod79.Run() = 1')" -ne 2 ]; then
-  echo "FAIL host-stays-alive: expected two run results (module runs again after finishing)" >&2
-  exit 1
-fi
-if [ $rc -ne 0 ]; then echo "FAIL host-stays-alive rc=$rc" >&2; exit 1; fi
-set +e
-out="$(printf 'list\nquit\n' | MYOS_IMAGE="$ROOT/research/proto/build/mod96-meta.myx" "$LOADER" 2>&1)"
-rc=$?
-set -e
-echo "$out" | tail -8
-for pat in 'module-exit-intercepted-ok' 'meta-image-linux-ok' 'host stays alive with gen 1 (myos/mod96.Run) loaded'; do
-  if ! echo "$out" | grep -qF "$pat"; then echo "FAIL host-stays-alive-after-exit missing: $pat" >&2; exit 1; fi
-done
-if [ $rc -ne 0 ]; then echo "FAIL host-stays-alive-after-exit rc=$rc" >&2; exit 1; fi
-echo "host-stays-alive-ok"
-
-echo "=== http-serve-selftest"
-set +e
-out="$(cd "$ROOT" && "$LOADER" serve-selftest 2>&1)"
-rc=$?
-set -e
-echo "$out" | tail -45
+echo "$out" | tail -30
 for pat in \
-  'myos http serve listening on http://127.0.0.1:' \
-  'selftest: host alive with zero modules' \
-  '[gen 3 output] module-output-line stdout' \
-  '[http] GET /api/run -> 500' \
-  'selftest: module os.Exit(7) is ignored; host stays alive' \
-  'http serve stopped: host exited by itself (quit)' \
-  'module-http-serve-ok'; do
-  if ! echo "$out" | grep -qF "$pat"; then echo "FAIL http-serve-selftest missing: $pat" >&2; exit 1; fi
+  'gen 1 loaded: myos/mod95.Run' \
+  'started gen 1: myos/mod95.Run' \
+  'gen 2 loaded: myos/mod79.Run' \
+  'started gen 2: myos/mod79.Run' \
+  '[gen 1] module-output-line stdout' \
+  'wait gen 1: myos/mod95.Run() = 42' \
+  'wait gen 2: myos/mod79.Run() = 1'; do
+  if ! echo "$out" | grep -qF "$pat"; then echo "FAIL default-mode-console missing: $pat" >&2; exit 1; fi
 done
-if echo "$out" | grep -qF 'after-exit-line' || echo "$out" | grep -qF 'after-panic-line'; then
-  echo "FAIL http-serve-selftest: module continued after os.Exit/panic" >&2; exit 1
+if ! echo "$out" | grep -qF 'myos> quit'; then echo "FAIL default-mode-console: console did not process piped commands" >&2; exit 1; fi
+if echo "$out" | grep -E 'module-output-line' | grep -vqE '^\[gen 1\] '; then
+  echo "FAIL default-mode-console: module output without its own [gen N] prefix" >&2; exit 1
 fi
-if [ $rc -ne 0 ]; then echo "FAIL http-serve-selftest rc=$rc" >&2; exit 1; fi
-echo "http-serve-selftest-ok"
-
-echo "=== http-serve (real process)"
-SRVPORT=$((18000 + RANDOM % 10000))
-SRVLOG="$ROOT/research/verify/tmp/http-serve.log"
-mkdir -p "$(dirname "$SRVLOG")"
+if [ $rc -ne 0 ]; then echo "FAIL default-mode-console rc=$rc" >&2; exit 1; fi
 set +e
-(cd "$ROOT" && MYOS_SERVE_ADDR="127.0.0.1:$SRVPORT" "$LOADER" serve >"$SRVLOG" 2>&1) &
-SRVPID=$!
-ready=0
-for i in $(seq 1 100); do
-  if curl -fsS "http://127.0.0.1:$SRVPORT/api/status" >/dev/null 2>&1; then ready=1; break; fi
-  if ! kill -0 $SRVPID 2>/dev/null; then break; fi
-  sleep 0.2
-done
-if [ "$ready" != "1" ]; then
-  echo "FAIL http-serve: server did not start" >&2
-  cat "$SRVLOG" 2>/dev/null || true
-  kill $SRVPID 2>/dev/null || true
-  exit 1
-fi
-st="$(curl -fsS "http://127.0.0.1:$SRVPORT/api/status")"
-echo "serve status(empty): $st"
-run0="$(curl -sS "http://127.0.0.1:$SRVPORT/api/run")"
-echo "serve run(empty): $run0"
-upd="$(curl -fsS -X POST "http://127.0.0.1:$SRVPORT/admin/update?path=research/proto/build/mod79a-meta.myx")"
-echo "serve update: $upd"
-run1="$(curl -fsS "http://127.0.0.1:$SRVPORT/api/run")"
-echo "serve run(gen1): $run1"
-ld="$(curl -fsS -X POST "http://127.0.0.1:$SRVPORT/admin/load?path=research/proto/build/mod95-meta.myx")"
-echo "serve load mod95: $ld"
-act="$(curl -fsS -X POST "http://127.0.0.1:$SRVPORT/admin/activate?gen=2")"
-echo "serve activate 2: $act"
-run2="$(curl -fsS "http://127.0.0.1:$SRVPORT/api/run")"
-echo "serve run(gen2): $run2"
-quit="$(curl -fsS -X POST "http://127.0.0.1:$SRVPORT/admin/quit")"
-echo "serve quit: $quit"
-wait $SRVPID
+out="$(printf 'wait 1\nquit\n' | "$LOADER" "$ROOT/research/proto/build/mod96-meta.myx" 2>&1)"
 rc=$?
 set -e
-if [ $rc -ne 0 ]; then echo "FAIL http-serve: exit code $rc" >&2; cat "$SRVLOG" 2>/dev/null || true; exit 1; fi
-for pat in '"host_alive":true' 'no module loaded' '"result":1' '"result":42' 'module-output-line stdout' 'host exits by itself'; do
-  if ! { echo "$st $run0 $upd $run1 $ld $act $run2 $quit"; } | grep -qF "$pat"; then echo "FAIL http-serve response missing: $pat" >&2; exit 1; fi
+echo "$out" | tail -12
+for pat in 'module requested exit (code 7): ignored, host keeps running' 'gen 1 (myos/mod96.Run) finished with error' 'myos> quit'; do
+  if ! echo "$out" | grep -qF "$pat"; then echo "FAIL default-mode-console(os.Exit) missing: $pat" >&2; exit 1; fi
 done
-if ! grep -qF 'http serve stopped: host exited by itself (quit)' "$SRVLOG"; then echo "FAIL http-serve log: host did not exit by itself" >&2; cat "$SRVLOG" 2>/dev/null || true; exit 1; fi
-echo "http-serve-ok"
+if echo "$out" | grep -qF 'after-exit-line'; then echo "FAIL default-mode-console: module continued after os.Exit" >&2; exit 1; fi
+if [ $rc -ne 0 ]; then echo "FAIL default-mode-console(os.Exit) rc=$rc" >&2; exit 1; fi
+echo "default-mode-console-ok"
 
 echo "all linux-native tests passed"

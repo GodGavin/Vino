@@ -6,14 +6,14 @@
 
 - Demo 脚本：[research/verify/module-ctl-demo.txt](<research/verify/module-ctl-demo.txt>)
 - 完整参考输出：[research/verify/module-ctl-demo.out](<research/verify/module-ctl-demo.out>)
-- 命令解释器实现：[cmd/myoscore/ctl.go](<research/toolchain/go/src/cmd/myoscore/ctl.go>)
+- 管理控制台实现：[cmd/myoscore/console.go](<research/toolchain/go/src/cmd/myoscore/console.go>)、[vt.go](<research/toolchain/go/src/cmd/myoscore/vt.go>)、[ui.go](<research/toolchain/go/src/cmd/myoscore/ui.go>)、[term_linux.go](<research/toolchain/go/src/cmd/myoscore/term_linux.go>)/[term_darwin.go](<research/toolchain/go/src/cmd/myoscore/term_darwin.go>)/[term_windows.go](<research/toolchain/go/src/cmd/myoscore/term_windows.go>)
 - 宿主适配：Windows [cmd/myosmeta/main.go](<research/toolchain/go/src/cmd/myosmeta/main.go>)、Linux [cmd/myosmetalinux/main.go](<research/toolchain/go/src/cmd/myosmetalinux/main.go>)
 
 ---
 
 ## 1. Demo 能证明什么
 
-`ctl` 是宿主 loader 的**单进程模块管理命令模式**。所有命令都在同一个进程、同一个 Go Runtime、同一个堆内执行；代际、引用计数、路由由 `cmd/myoscore.GenerationManager` 管理，镜像映射、调用、物理卸载由各 OS 的 loader 完成。
+管理控制台是宿主 loader 的**单进程模块管理界面**：所有命令和所有模块都在同一个进程、同一个 Go Runtime、同一个堆内运行；代际、引用计数、路由由 `cmd/myoscore.GenerationManager` 管理，镜像映射、调用、物理卸载由各 OS 的 loader 完成，模块自身的 stdin/stdout/stderr 由每个代际独立的虚拟终端承载。控制台有两种显示形态：终端上的**全屏多路复用控制台**（管理面板 + 每个模块各自的面板，同屏并行、I/O 分离）与脚本/管道下的**行模式**（管理输出原样、模块输出 `[gen N] ` 前缀）。
 
 Demo 覆盖：
 
@@ -29,7 +29,9 @@ Demo 覆盖：
 | 命名路由 | `route set/switch/rollback/run/acquire/release/list` |
 | 跨代类型/itab 身份 | `call <id> myos/mod85.Type`、`call <id> myos/mod85.Itab` 两代地址相等 |
 | 状态观察 | `list`、`status` |
-| **持续运行服务 demo** | `live`：同一进程持续服务两个命名路由，周期性热更新/回滚/排空/退役/物理卸载，直到 Ctrl+C |
+| **模块 I/O 隔离** | 每个代际有独立虚拟终端：`mod95` 的 stdout/stderr 只出现在 `[gen 1]` 下、`mod98` 只读到自己 stdin 的输入并只在 `[gen 2]` 下回显，管理输出不混入模块输出（行模式前缀 / 全屏控制台各自面板） |
+| **键盘输入与并行显示** | 全屏控制台：`Ctrl+]` 切换焦点，焦点在某模块面板时按键只进该模块 stdin；多模块同时运行、各自等待输入互不影响 |
+| **模块故障隔离与宿主生命周期** | `mod96` 调 `os.Exit(7)`、`mod97` panic 都只作为该代错误上报，宿主继续运行；模块结束不退出宿主，只有 `quit`/`exit`/Ctrl+D 空行/EOF/Ctrl+C 才退出 |
 
 > 物理卸载是**受限能力**：只有运行时能证明没有 goroutine、堆对象、全局变量引用时才允许解除映射；否则返回 `Busy`/拒绝，保留映射（安全退役）。
 
@@ -47,9 +49,9 @@ Demo 覆盖：
   - 宿主：Windows `research/verify/bin/myosmeta.exe` + `myosmeta.exe.myosmanifest`；Linux `research/verify/bin/myosmetalinux` + `myosmetalinux.myosmanifest`；macOS `research/verify/bin/myosmetadarwin` + `myosmetadarwin.myosmanifest`；
   - 镜像：`research/proto/build/mod79a-meta.myx`、`mod79b-meta.myx`、`mod85a-meta.myx`、`mod85b-meta.myx`（以及 60+ 其他可移植镜像）；
   - demo 脚本与参考输出：`research/verify/module-ctl-demo.txt`、`research/verify/module-ctl-demo.out`；
-  - 持续运行 demo 脚本：`research/verify/module-ctl-live.txt`。
+  - I/O 与故障隔离 demo 脚本：`research/verify/module-ctl-output-demo.txt`（用到 `mod95`–`mod98` 镜像）。
 
-> **只想先跑 demo？** 直接跳到[第 4 节](#4-运行-demo)；想让 demo **持续运行不退出**，看[第 4.1 节 `live`](#41-持续运行-demolive不退出)。第 3 节是从源码构建的完整流程。
+> **只想先跑 demo？** 直接跳到[第 4 节](#4-运行-demo)（4.1 全屏控制台、4.2 行模式/脚本、4.3 模块运行语义与故障隔离）。第 3 节是从源码构建的完整流程。
 
 ---
 
@@ -320,7 +322,14 @@ import (
 func main() { fmt.Println(mod85.Run()) }
 ```
 
-**一键从源码重建这 4 个 demo 镜像**（在仓库根目录执行，需要 fork 工具链；可跨平台运行）：
+I/O 与故障隔离 demo 模块（同样在 `research/proto/prog95`–`prog98`）：
+
+- `mod95`：`fmt.Println`/`fmt.Fprintln(os.Stderr, ...)`/`log.Println` 输出后返回 42（模块输出 demo）；
+- `mod96`：打印 `before-exit-line` 后调 `os.Exit(7)`（`os.Exit` 被宿主拦截 demo）；
+- `mod97`：打印 `before-panic-line` 后 panic（宿主隔离 panic demo）；
+- `mod98`：`bufio.Scanner` 读自己的 stdin，逐行回显 `echo:<行>`，EOF 后返回 42（键盘/控制台输入 demo）。
+
+**一键从源码重建这些 demo 镜像**（在仓库根目录执行，需要 fork 工具链；可跨平台运行）：
 
 ```bash
 bash research/verify/build-demo-modules.sh
@@ -353,213 +362,122 @@ bash research/verify/run-go-tests.sh -run '^runtime$'
 
 ### 3.4 准备 demo 脚本
 
-- 直接使用仓库自带 [research/verify/module-ctl-demo.txt](<research/verify/module-ctl-demo.txt>)，或复制为 `my-demo.txt` 修改；
+- 直接使用仓库自带 [research/verify/module-ctl-demo.txt](<research/verify/module-ctl-demo.txt>)（15 步管理命令）与 [research/verify/module-ctl-output-demo.txt](<research/verify/module-ctl-output-demo.txt>)（I/O 隔离与故障隔离），或复制为 `my-demo.txt` 修改；
 - 脚本格式：每行一条命令，`#` 开头为注释，空行忽略；
-- 脚本中的镜像路径是**相对路径**（`research/proto/build/...`），请在**仓库根目录**运行宿主。
+- 脚本中的镜像路径是**相对路径**（`research/proto/build/...`），请在**仓库根目录**运行宿主；
+- 脚本模式为行模式：模块输出是 `[gen N] <line>`，给模块喂 stdin 用 `input <gen> <text...>`，关闭用 `eof <gen>`。
 
 ---
 
 ## 4. 运行 Demo
 
-在仓库根目录执行：
+在仓库根目录执行（`<loader>` 在 Windows 为 `research\verify\bin\myosmeta.exe`，Linux 为 `research/verify/bin/myosmetalinux`，macOS 为 `research/verify/bin/myosmetadarwin`；下文以 `<loader>` 表示）。
 
-**Windows（cmd 或 PowerShell）**
-
-```bat
-research\verify\bin\myosmeta.exe ctl research\verify\module-ctl-demo.txt
-```
-
-**Linux**
-
-```bash
-research/verify/bin/myosmetalinux ctl research/verify/module-ctl-demo.txt
-```
-
-**macOS**
-
-```bash
-research/verify/bin/myosmetadarwin ctl research/verify/module-ctl-demo.txt
-```
-
-预期：
-
-- 输出约 164 行；每条命令先回显 `myos> <命令>`，随后是结果或 `error: ...`；
-- 完整参考输出见 [research/verify/module-ctl-demo.out](<research/verify/module-ctl-demo.out>)；
-- 关键标记（自动化脚本会检查）：
-  - `run gen 1: myos/mod79.Run() = 1`
-  - `run gen 2: myos/mod79.Run() = 2`
-  - `error: generation busy`
-  - `error: unload refused: module still has references (goroutine, heap, or globals)`
-  - `unload gen 2: ok (mapping released)`
-  - `run route api -> gen 3: myos/mod79.Run() = 2`
-  - `run route admin -> gen 4: myos/mod79.Run() = 1`
-  - `route api rolled back -> gen 3`
-  - `acquire route api: gen 3 refs=1`
-  - `release route api: gen 3 refs=0`
-  - `call gen 5 myos/mod85.Type(0,0) = <地址>` 与 `call gen 6 myos/mod85.Type(0,0) = <同一地址>`
-  - `call gen 5 myos/mod85.Itab(0,0) = <地址>` 与 `call gen 6 myos/mod85.Itab(0,0) = <同一地址>`
-
-自动化验证：
-
-- Windows：[research/verify/run-windows-native.ps1](<research/verify/run-windows-native.ps1>) 的 `module-ctl-demo` 步骤运行脚本并检查上述标记，输出 `module-ctl-demo-ok`；
-- Linux：[research/verify/run-linux-native.sh](<research/verify/run-linux-native.sh>) 的 `module-ctl-demo` 步骤同理；
-- CI 的 “Run .myx tests natively” 步骤包含该检查。
-
-### 4.1 持续运行 Demo（`live`，不退出）
-
-脚本 demo 跑完即退出；如果希望**持续观察**模块管理，用 `live`：
-
-**方式一：直接运行 `live`（默认每 1000ms 一个 tick，持续运行直到 Ctrl+C）**
+### 4.1 全屏管理控制台（交互终端：管理面板 + 每个模块各自的面板）
 
 ```bat
-rem Windows
-research\verify\bin\myosmeta.exe live
-```
-
-```bash
-# Linux
-research/verify/bin/myosmetalinux live
-```
-
-```bash
-# macOS
-research/verify/bin/myosmetadarwin live
-```
-
-**方式二：运行持续 demo 脚本（仓库自带）**
-
-```bat
-research\verify\bin\myosmeta.exe ctl research\verify\module-ctl-live.txt
-```
-
-```bash
-research/verify/bin/myosmetalinux ctl research/verify/module-ctl-live.txt
-```
-
-```bash
-# macOS
-research/verify/bin/myosmetadarwin ctl research/verify/module-ctl-live.txt
-```
-
-脚本内容：[research/verify/module-ctl-live.txt](<research/verify/module-ctl-live.txt>)，核心只有一行 `live 1000 0`（1000ms 间隔、0 = 无限循环）。
-
-`live` 的持续行为：
-
-- 启动时加载两代：`mod79a`（gen1，`Run()=1`）作为默认 current + 命名路由 `admin`；`mod79b`（gen2，`Run()=2`）作为命名路由 `api`；
-- 每个 tick 输出一行带时间戳的“请求”结果：`[live 22:32:03.811 tick 1] default=1 api=2 admin=1`；
-- 每 4 个 tick 执行一次完整热更新：
-  1. 加载新代（`mod79a`/`mod79b` 交替）；
-  2. `route switch api` 切到新代并调用（`new=...`）；
-  3. `route rollback api` 回滚并调用（`rollback=...`，证明旧代仍可服务）；
-  4. 再切回新代并调用（`new-again=...`）；
-  5. 对上一代 api 执行 `drain` → `retire` → `unload`，输出 `unload gen N: ok (mapping released)`；
-- 每 7 个 tick 演示“持有引用时退役被拒”：`retire gen 1 while refs=1 -> generation busy`；
-- `cycles=0` 时无限循环，按 **Ctrl+C** 结束（原生 Go 进程语义，直接终止）；也可用 `live <ms> <cycles>` 跑固定 tick 数后退出（CI 用 `live 100 8`，结束时输出 `live-demo-ok ticks=8`）。
-
-示例输出（`live 1000 0`，运行约 4 秒后被终止）：
-
-```text
-live-demo-started interval=1000ms cycles=0 (Ctrl+C to stop)
-live: gen 1 (myos/mod79.Run) = current default + route admin; gen 2 (myos/mod79.Run) = route api
-[live 22:32:03.811 tick 1] default=1 api=2 admin=1
-[live 22:32:04.862 tick 2] default=1 api=2 admin=1
-[live 22:32:05.862 tick 3] default=1 api=2 admin=1
-...
-[live 22:32:08.862 tick 4] hot-update: gen 3 -> route api: new=1 rollback=2 new-again=1
-[live 22:32:08.862 tick 4] unload gen 2: ok (mapping released)
-...
-```
-
-参数：`live [interval-ms] [cycles] [pathA] [pathB]`
-
-- `interval-ms`：tick 间隔，默认 1000；
-- `cycles`：运行 tick 数，`0`（默认）表示持续运行；`N>0` 时跑完 N 个 tick 输出 `live-demo-ok ticks=N` 后退出；
-- `pathA` / `pathB`：两代镜像路径，默认 `research/proto/build/mod79a-meta.myx` / `mod79b-meta.myx`（在 QEMU/initramfs 等环境可传 `/mod79a-meta.myx` 等绝对路径）。
-
-自动化验证：三端脚本（[run-linux-native.sh](<research/verify/run-linux-native.sh>)、[run-windows-native.ps1](<research/verify/run-windows-native.ps1>)、[run-darwin-native.sh](<research/verify/run-darwin-native.sh>)）都有 `live-demo` 步骤，运行 `live 100 8` 并检查 `hot-update`、`unload gen 2: ok`、`retire gen 1 while refs=1 -> generation busy`、`live-demo-ok ticks=8`，输出 `live-demo-ok`。
-
-### 4.2 交互式 `ctl`（不退出，手工操作）
-
-不带脚本参数（或传 `-`）时，`ctl` 从 stdin 读取命令；**stdin 是终端**时显示 `myos> ` 提示符并持续等待输入，直到输入 `quit`/`exit` 或按 Ctrl+D：
-
-```bat
-rem Windows
-research\verify\bin\myosmeta.exe ctl
-```
-
-```bash
-# macOS
-research/verify/bin/myosmetadarwin ctl
-```
-
-```text
-myos> load research/proto/build/mod79a-meta.myx
-gen 1 loaded: myos/mod79.Run
-myos> activate 1
-default route -> gen 1
-myos> run
-run gen 1: myos/mod79.Run() = 1
-myos> live 1000 0
-live-demo-started interval=1000ms cycles=0 (Ctrl+C to stop)
-...
-```
-
-- 交互模式下命令**不回显**（终端自身回显），脚本/管道模式仍回显 `myos> <命令>` 便于阅读；模块自身输出会以 `[gen N output] ...` 显示（见 4.4）；
-- 可先用交互命令 `load`/`activate`/`run`/`list`/`route ...` 手工探索，再输入 `live` 进入持续演示，Ctrl+C 结束；
-- `quit` / `exit` 结束交互会话；管道输入（`printf 'list\nquit\n' | loader ctl -`）在 `quit` 或 EOF 时结束。
-
-### 4.3 常驻 HTTP 服务（`serve`，不随模块退出）
-
-`live` 是“按固定 tick 自动演示”的脚本；如果希望像普通服务那样**一直运行、随时加载/运行/热更新模块**，用 `serve`：
-
-```bat
-rem Windows：默认监听 127.0.0.1:8088；可以带 0..N 个初始镜像
-research\verify\bin\myosmeta.exe serve
-research\verify\bin\myosmeta.exe serve 127.0.0.1:9090 research\proto\build\mod79a-meta.myx
+rem Windows：运行一个模块并打开全屏管理控制台
+research\verify\bin\myosmeta.exe research\proto\build\mod98-meta.myx
 ```
 
 ```bash
 # Linux / macOS
-research/verify/bin/myosmetalinux serve
-research/verify/bin/myosmetadarwin serve 127.0.0.1:9090 research/proto/build/mod79a-meta.myx
+research/verify/bin/myosmetalinux research/proto/build/mod98-meta.myx
+research/verify/bin/myosmetadarwin research/proto/build/mod98-meta.myx
 ```
 
-- 监听地址：第一个不是 `.myx` 的参数，或环境变量 `MYOS_SERVE_ADDR`，默认 `127.0.0.1:8088`；其后的参数都是启动时加载的镜像（第一个设为 current）。
-- **没有任何模块加载时宿主也保持运行**：`GET /api/status` 返回 `{"current":0,...}`，`GET /api/run` 返回 503 且 `{"error":"no module loaded: use POST /admin/update?path=<image.myx> ...","host_alive":true}`。
-- 接口（全部返回 JSON，失败也是 JSON 且带 `"host_alive":true`）：
+（也可以不带镜像直接运行 `<loader>`：先得到空控制台，再用 `load <image.myx>`/`start` 加载并启动模块；`<loader> ctl` 在终端上同样是全屏控制台。）
 
-| 方法与路径 | 作用 | 关键返回字段 |
-|---|---|---|
-| `GET /` | 纯文本接口说明 | — |
-| `GET /api/status` | 当前代、上一代、命名路由、各代状态/引用/flags | `current`、`previous`、`routes`、`gens[]` |
-| `GET /api/run` | 调用 current 代入口；`?gen=N` 调指定代（含 Draining）；`?route=name` 调命名路由 | `gen`、`entry`、`result`、`output`、`host_alive`、`elapsed_ms` |
-| `POST /admin/load?path=<image.myx>` | 加载一代（Ready，不切换） | `gen`、`entry` |
-| `POST /admin/update?path=<image.myx>` | 加载并切换为 current（热更新） | `gen`、`current` |
-| `POST /admin/activate?gen=N` | 切换 current 到指定代 | `current` |
-| `POST /admin/rollback` | 默认路由回滚上一代 | `current` |
-| `POST /admin/retire?gen=N` | 退役（要求 Draining、refs=0、非 current、未被路由使用） | `retired` |
-| `POST /admin/unload?gen=N` | 物理卸载（要求已 Retired 且无引用） | `unloaded`、`mapping_released` |
-| `POST /admin/route/set?name=X&gen=N` | 绑定/切换命名路由 | `route`、`gen` |
-| `POST /admin/route/rollback?name=X` | 命名路由回滚 | `route`、`gen` |
-| `POST /admin/quit` | **让宿主自己退出**（响应 `{"ok":true,"bye":true,...}` 后关闭监听） | `bye` |
+启动后镜像里的模块立即按自身语义运行（`mod98` 会一直读自己的 stdin 行并回显 `echo:<行>`，直到它的 stdin 被关闭），同时屏幕是**一个终端里的多面板**：
 
-- 典型流程：`curl -X POST 'http://127.0.0.1:8088/admin/update?path=research/proto/build/mod79a-meta.myx'` → `curl http://127.0.0.1:8088/api/run`（`result:1`）→ `POST /admin/load?path=...mod95-meta.myx` → `POST /admin/activate?gen=2` → `GET /api/run`（`result:42`，`output` 内含模块自己打印的行）→ `POST /admin/quit`。
-- 每次请求都会在宿主控制台留一行 `[http] <METHOD> <URI> -> <status>`，模块输出打印为 `[gen N output] ...`。
-- 自测：`<loader> serve-selftest` 在 loopback 随机端口跑完整流程（空宿主 → 热更新 → 回滚 → 退役+卸载 → 模块输出捕获 → 模块 `os.Exit` 被忽略 → 模块 panic 被隔离 → `/admin/quit` 宿主自己退出），输出 `module-http-serve-ok`。
+```text
+ Vino | focus: console | Ctrl+] next pane | Ctrl+D on empty line exits | panes have independent stdin/stdout/stderr
+ ── ▶ console ────────────── management commands & results ──────────────
+ gen 1 loaded: myos/mod98.Run
+ started gen 1: myos/mod98.Run
+ myos> _
+ ── gen 1 myos/mod98.Run [running] ────────
+ echo:hello
+```
 
-### 4.4 模块运行时的输出与宿主生命周期
+- 顶部状态行显示当前焦点；`── ▶ console` 是**管理控制台面板**（命令历史 + `myos> ` 命令输入行）；每个模块各有一个面板（标题 `── gen N <entry> [state] ──`，`state` 为 `running`/`exited=N`/`error`）。
+- 按键与焦点：
+  - `Ctrl+]` 循环切换焦点：管理控制台 → gen 1 → gen 2 → … → 管理控制台；也可在控制台输入 `focus <gen>` / `focus console` 直接切换。
+  - 焦点在**管理控制台**：输入字符编辑命令行，`Enter` 执行命令，`Ctrl+C` 清空当前行，`Ctrl+D`（空行）退出宿主。
+  - 焦点在**某模块面板**：按键**只**送进该模块自己的 stdin（`Enter` 发送换行 `\n`，`Ctrl+D` 关闭该模块 stdin 即 EOF）；该模块读 stdin 的输出只出现在它自己的面板里。
+- **I/O 分离与并行显示**：每个模块的 stdout/stderr 只进入自己的面板；管理命令的输出只进入管理控制台面板；键盘输入只进入当前聚焦的模块。多个模块可同时运行、各自等待自己的输入，互不串扰。面板显示最近若干行输出（自动滚到末尾）；模块输出中的终端控制序列会被剥离后显示。
+- **宿主生命周期**：模块运行/结束不改变宿主状态。模块 `return` 后其面板状态变 `exited=<返回值>`，宿主控制台继续可用（可再 `run`/`start`、`load` 新模块）；模块调用 `os.Exit` 被拦截，面板/控制台显示 `module requested exit (code N): ignored, host keeps running`；模块 panic 被隔离为 `module panic: ...`。宿主只在用户退出（控制台 `quit`/`exit`、`Ctrl+D` 空行）或 Ctrl+C 时退出。
+- 例：演示两个模块各自 I/O 隔离——先 `load research/proto/build/mod95-meta.myx` + `start 1`，再 `load research/proto/build/mod98-meta.myx` + `start 2`：`mod95` 打印三行后结束（`[exited=42]`），`mod98` 持续运行；用 `focus 2`（或 `Ctrl+]`）把焦点切到 gen 2 后输入 `hello` + Enter → gen 2 面板出现 `echo:hello`；再 `Ctrl+]` 回到 console，输入 `eof 2` 关闭其 stdin（或再聚焦后按 `Ctrl+D`），gen 2 读完后返回 `exited=42`；输入 `quit` 退出。
 
-- **模块自己的 stdout/stderr/log 在哪看**：`run`、`route run`、`call`、`live` 与 HTTP `/api/run` 都用 `myoscore.InvokeModule` 捕获模块运行期间写到 `os.Stdout`/`os.Stderr`/`log` 的内容，然后：
-  - 交互/脚本/`serve` 模式下宿主按 `[gen N output] <行>` 打印（归属到产生它的代），HTTP 响应里同时在 `output` 字段返回；
-  - `output` 命令回看最近一次捕获的内容（例如先 `run` 再 `output`）；
-  - 例：`myosmeta.exe ctl research\verify\module-ctl-output-demo.txt` 会看到 `[gen 1 output] module-output-line stdout` / `stderr` / `log`。
-- **模块不能退出宿主**：
-  - 模块调用 `os.Exit(code)`（或 `log.Fatal`）→ 被 `os.MyOSExitHook` 拦截，宿主报 `error: module requested exit (code 7): ignored, host keeps running`（HTTP 为 500 + `host_alive:true`），继续运行；`os.Exit` 之后的语句不会执行。
-  - 模块 panic → 被模块调用包装器隔离，宿主报 `error: module panic: <值>`（HTTP 为 500），继续运行。
-  - 模块正常返回 → 宿主不退出：默认模式（`loader <image.myx>`）在 `meta-image-ok` 后进入管理会话（终端下 `myos> ` 提示符，管道/脚本输入读到 `quit` 或 EOF 结束），可以反复 `run` 或继续 `load`/`update` 别的模块。
-  - **只有宿主自己决定才退出**：交互 `quit`/`exit`、`/admin/quit`、stdin 结束（EOF）、Ctrl+C，或测试模式（`MYOS_TEST=` 等，见 3.4）下脚本跑完自动结束。
-- 注意：捕获是进程级串行化的（同一时刻只运行一个被捕获调用的模块），因此 `run`/HTTP 请求不会交叉输出；测试模式（如 `MYOS_TEST=1 loader image`）不进入管理会话，跑完即退出，保持既有 CI 行为不变。
+> 说明：全屏控制台需要终端（stdin/stdout 都是终端）；在管道/脚本/CI 中自动使用行模式（见 4.2）。全屏控制台的渲染/焦点/按键路由由 `cmd/myoscore` 的单元测试用假终端验证（`TestFullScreenConsoleMultiplexer` 等）；真实终端的 raw 模式后端在 Linux（termios/TCGETS）、macOS（termios/TIOCGETA）、Windows（ConsoleMode + VT 输出）各自实现。
 
+### 4.2 行模式（脚本 `ctl <script>`、管道、或非终端输入）
+
+非终端环境（CI、管道、`ctl script.txt`）下，同一个管理控制台使用**行模式**：
+
+- 管理输出原样打印；模块输出逐行加前缀 `[gen N] `（`[gen N] <line>`），例如 `[gen 1] module-output-line stdout`；这样管理输出与各模块输出可区分、可并行交错显示，且不需要终端。
+- 模块 stdin 通过管理命令喂入：`input <gen> <text...>`（追加一行，自动加换行）、`eof <gen>`（关闭该模块 stdin，读端得到 EOF）。脚本模式下键盘不直接进入模块。
+- 运行控制：`load`/`update` 加载；`start [gen]` 在模块自己的 goroutine 里启动入口并**立即返回**（模块持续运行就持续运行）；`wait [gen]` 等待其结束并打印结果；`run [gen]` = `start` + `wait`（用于一次性的模块）；`list` 的 `run` 列显示 `running`/`exited=N`/`error`。
+- 例（I/O 与故障隔离 demo，`research/verify/module-ctl-output-demo.txt`）：
+
+```bash
+<loader> ctl research/verify/module-ctl-output-demo.txt
+```
+
+预期关键输出（节选）：
+
+```text
+myos> load research/proto/build/mod95-meta.myx
+gen 1 loaded: myos/mod95.Run
+myos> load research/proto/build/mod98-meta.myx
+gen 2 loaded: myos/mod98.Run
+myos> start 1
+started gen 1: myos/mod95.Run
+[gen 1] module-output-line stdout
+[gen 1] module-output-line stderr
+[gen 1] 2026/... module-output-line log
+gen 1 (myos/mod95.Run) finished: result=42
+myos> start 2
+started gen 2: myos/mod98.Run
+myos> input 2 hello
+input gen 2: queued 6 bytes for its stdin
+myos> input 2 world from console
+input gen 2: queued 19 bytes for its stdin
+myos> eof 2
+eof gen 2: stdin closed
+[gen 2] echo:hello
+[gen 2] echo:world from console
+gen 2 (myos/mod98.Run) finished: result=42
+myos> wait 2
+wait gen 2: myos/mod98.Run() = 42
+myos> load research/proto/build/mod96-meta.myx
+gen 3 loaded: myos/mod96.Run
+myos> run 3
+[gen 3] before-exit-line
+gen 3 (myos/mod96.Run) finished with error: module requested exit (code 7): ignored, host keeps running
+error: gen 3 (myos/mod96.Run): module requested exit (code 7): ignored, host keeps running
+myos> load research/proto/build/mod97-meta.myx
+gen 4 loaded: myos/mod97.Run
+myos> run 4
+[gen 4] before-panic-line
+gen 4 (myos/mod97.Run) finished with error: module panic: mod97 boom
+error: gen 4 (myos/mod97.Run): module panic: mod97 boom
+myos> quit
+```
+
+  这里：`mod95` 的三行输出只在 `[gen 1]` 下；`mod98` 读到自己 stdin 里的两行并只回显在 `[gen 2]` 下；`mod96` 的 `os.Exit(7)` 与 `mod97` 的 panic 都被当作该代自己的错误上报，宿主继续运行。
+- 直接带镜像参数启动（默认模式）也是这个控制台：`<loader> research/proto/build/mod95-meta.myx research/proto/build/mod79a-meta.myx` 会加载并启动两个模块，然后从 stdin 读管理命令（管道可写 `wait 1`、`wait 2`、`quit`）；不设 `MYOS_TEST` 时不会运行测试用的 `RunTests` harness，也不打印 `meta-image-*` 标记（它们只属于 `MYOS_TEST=1` 测试模式）。
+- `quit`/`exit`、stdin EOF 是宿主退出的时机。
+
+### 4.3 模块运行语义与故障隔离
+
+- 没有宿主“模块模式”：`start`/`run` 只是在该模块自己的 goroutine 里调用其入口。入口返回 → 该次运行结束；入口阻塞（读 stdin、等 channel、循环）→ 模块继续运行；宿主不干预、不改写其行为。
+- 模块 goroutine 由运行时打上模块标记（`runtime.MyOSSetModule`/`MyOSCurrentModule`，`runtime/runtime2.go` 的 `g.myosModule`；模块新建 goroutine 在 `newproc1` 继承）；宿主 `os` 钩子（`os/file_posix.go` 的 `read`/`write` 调用 `os.MyOSStdioHook`）把带标记 goroutine 对 `os.Stdin/os.Stdout/os.Stderr` 的读写路由到该模块自己的虚拟终端（`cmd/myoscore/vt.go` 的 `moduleVT`）。
+- 非标准文件句柄（模块自己 `os.Open` 的文件、网络连接等）不受钩子影响，正常走系统调用。
+- 模块 `os.Exit(code)`（含 `log.Fatal`）：`os.MyOSExitHook`（宿主入口安装）panic `myoscore.ModuleExitPanic{Code}`，由 `Manager.invoke` 恢复为该模块的错误，宿主不退出；`os.Exit` 之后的语句不会执行。
+- 模块 panic：`Manager.invoke` 恢复并报告 `module panic: <值>`，宿主继续运行。
+- 运行中的模块不可物理卸载：`unload` 在模块 goroutine 仍存活时会因 `MyOSModuleInUse` 扫描到模块 PC 而拒绝（`error: unload refused: module still has references ...`）；先让模块结束（`eof`/它自己返回）再 `retire`+`unload`。
+- 测试模式（`MYOS_TEST`、`MYOS_BENCH`、`MYOS_IMAGES`、`MYOS_DYNAMIC_LOAD`、`MYOS_UNLOAD_*`、`MYOS_ROUTE_TEST`、`MYOS_BAD_SIG` 等）仍运行原 `.myx` 语料 harness（`RunTests`），位于 `cmd/myoscore/harness.go`，与正常控制台路径互不影响。
 
 ---
 
@@ -568,54 +486,54 @@ research/verify/bin/myosmetadarwin serve 127.0.0.1:9090 research/proto/build/mod
 ### 5.1 调用方式
 
 ```text
-<loader> ctl <script>     # 从脚本文件读取命令（跑完退出）
-<loader> ctl -            # 从 stdin 读取命令；终端交互时显示 myos> 提示符
-<loader> ctl              # 同上，交互模式
-<loader> live [ms] [n] [pathA] [pathB]   # 持续运行服务 demo（n=0 无限循环，Ctrl+C 退出）
-<loader> serve [addr] [image.myx ...]      # 常驻 HTTP 服务 demo（不随模块退出；POST /admin/quit 让宿主退出）
-<loader> serve-selftest                    # HTTP 服务自测（loopback 随机端口；输出 module-http-serve-ok）
-<loader> <image.myx>                       # 运行模块并驻留进入管理会话（quit/EOF/Ctrl+C 结束）
+<loader> <image.myx> [image.myx ...]     # 加载并启动这些模块（各自代际与虚拟终端），再进入管理控制台
+<loader> ctl <script>                    # 行模式：执行脚本文件中的管理命令，跑完退出
+<loader> ctl -                           # 从 stdin 读管理命令（终端上为全屏控制台，否则行模式）
+<loader> ctl                             # 同上
 ```
 
-- 脚本模式下每条命令执行前回显 `myos> <命令>`；终端交互模式下显示 `myos> ` 提示符（命令由终端回显）；
+- 控制台形态：stdin 与 stdout 都是终端且没有脚本参数时用**全屏控制台**（4.1 节）；否则用**行模式**（4.2 节：管理输出原样、模块输出 `[gen N] ` 前缀）；
+- 脚本模式下每条命令执行前回显 `myos> <命令>`；终端交互模式下由全屏控制台绘制 `myos> ` 提示符与命令输入行；
 - 单条命令失败只打印 `error: ...`，脚本继续执行（适合演示失败路径，如 Busy 退役、卸载拒绝）；
-- 所有命令在**同一进程**内共享代际、引用、路由状态；
-- `quit` / `exit` 结束交互/脚本会话；Ctrl+C 按原生 Go 语义终止进程；
+- 所有命令在**同一进程**内共享代际、引用、路由、各模块虚拟终端状态；
+- `quit`/`exit`（或脚本/管道 EOF、全屏控制台 Ctrl+D 空行）结束控制台，宿主退出；Ctrl+C 按原生 Go 语义终止进程；
 - 三端调用方式相同，只需把 `<loader>` 换成 `research/verify/bin/myosmetalinux`、`research\verify\bin\myosmeta.exe` 或 `research/verify/bin/myosmetadarwin`。
 
 ### 5.2 命令全集
 
 | 命令 | 参数 | 作用 | 成功输出 / 失败语义 |
 |---|---|---|---|
-| `load` | `<image.myx>` | 映射镜像并注册为一代（Ready） | `gen <id> loaded: <entry>` |
-| `update` | `<image.myx>` | 加载新代并切换默认路由 | `gen <id> loaded and switched: <entry>` |
+| `load` | `<image.myx>` | 映射镜像并注册为一代（Ready，不运行） | `gen <id> loaded: <entry>` |
+| `update` | `<image.myx>` | 加载新代并切换默认路由（不自动运行） | `gen <id> loaded and switched: <entry>` |
 | `activate` / `switch` | `<id>` | 切换默认路由到指定代；旧 current 若不再被路由使用则变 Draining | `default route -> gen <id>` |
 | `rollback` | — | 默认路由回滚到上一代 | `default route rolled back -> gen <id>` |
-| `run` | `[id]` | 调用当前（或指定）代入口，返回 `int` | `run gen <id>: <entry>() = <n>`；已卸载代报错 |
+| `start` | `[id]` | 在该代自己的 goroutine 里启动入口并立即返回；模块持续运行就继续运行 | `started gen <id>: <entry>`；运行结束时有 `gen <id> (<entry>) finished: result=<n>` 或 `... finished with error: ...`；已卸载/已在运行报错 |
+| `run` | `[id]` | = `start` + `wait`（一次性模块用） | `run gen <id>: <entry>() = <n>`；模块 panic/`os.Exit` 报 `error: gen <id> (<entry>): ...` |
+| `wait` | `[id]` | 等待已启动的该代运行结束 | `wait gen <id>: <entry>() = <n>`；未启动 `error: generation <id> has not been started` |
+| `input` | `<id> <text...>` | 给该代 stdin 喂一行（追加换行） | `input gen <id>: queued <n> bytes for its stdin` |
+| `eof` | `<id>` | 关闭该代 stdin（读端得到 EOF） | `eof gen <id>: stdin closed` |
 | `acquire` | `[id]` | 增加当前（或指定）代调用者引用 | `acquire gen <id>: refs=<n>` |
 | `release` | `[id]` | 减少引用 | `release gen <id>: refs=<n>` |
 | `drain` | `<id>` | 等待该代引用归零（要求 Draining/Retired） | `drained gen <id>: refs=0` |
 | `retire` | `<id>` | 退役（要求 Draining、refs=0、非 current、未被路由使用） | `retired gen <id>`；有引用 `error: generation busy`；状态不符 `error: invalid generation state` |
 | `hold` | `<id>` | 宿主侧登记一个指向该代入口的隐藏 `uintptr` 引用 | `hold gen <id>: host-side uintptr reference registered` |
 | `drop` | `<id>` | 移除 `hold` 登记 | `drop gen <id>: host-side reference removed` |
-| `unload` | `<id>` | 物理卸载（要求已 Retired 且无任何引用） | `unload gen <id>: ok (mapping released)`；否则 `error: unload refused: ...` 或 `generation <id> is not retired` |
-| `list` | — | 列出代际：id、entry、state、refs、flags（current/route/held/unmapped） | 表格 |
+| `unload` | `<id>` | 物理卸载（要求已 Retired 且无任何引用/无运行中模块 goroutine） | `unload gen <id>: ok (mapping released)`；否则 `error: unload refused: ...` 或 `generation <id> is not retired` |
+| `list` | — | 列出代际：id、entry、state、refs、run（`running`/`exited=N`/`error`/`-`）、flags（current/route/held/unmapped） | 表格 |
 | `status` | — | 输出 current、previous、命名路由、held 代 | 多行 |
 | `route list` | — | 列出命名路由 | `route <name> -> gen <id>` |
 | `route set` / `route switch` | `<name> <id>` | 绑定/切换命名路由 | `route <name> -> gen <id>` |
 | `route rollback` | `<name>` | 命名路由回滚到上一目标 | `route <name> rolled back -> gen <id>` |
 | `route acquire` | `<name>` | 通过路由获取引用（refs+1） | `acquire route <name>: gen <id> refs=<n>` |
 | `route release` | `<name>` | 释放路由引用 | `release route <name>: gen <id> refs=<n>` |
-| `route run` | `<name>` | 调用路由目标代入口 | `run route <name> -> gen <id>: <entry>() = <n>` |
-| `call` | `<id> <symbol> [a] [b]` | 调用模块任意符号（如 `myos/mod85.Type`） | `call gen <id> <symbol>(<a>,<b>) = <n>` |
-| `live` | `[interval-ms] [cycles] [pathA] [pathB]` | **持续运行服务 demo**：持续服务 `api`/`admin` 路由并周期性热更新/回滚/排空/退役/卸载；`cycles=0` 无限循环直到 Ctrl+C；`cycles=N` 跑 N 个 tick 后输出 `live-demo-ok ticks=N` 退出 | 每 tick `[live HH:MM:SS.mmm tick N] default=.. api=.. admin=..`；每 4 tick `hot-update: ...` 与 `unload gen N: ok`；每 7 tick `retire gen 1 while refs=1 -> generation busy` |
+| `route run` | `<name>` | 启动并等待路由目标代入口 | `run route <name> -> gen <id>: <entry>() = <n>` |
+| `call` | `<id> <symbol> [a] [b]` | 调用模块任意符号（如 `myos/mod85.Type`），同步等待 | `call gen <id> <symbol>(<a>,<b>) = <n>` |
+| `focus` | `<gen>` 或 `console` | 全屏控制台：切换键盘焦点（行模式报错 `focus requires the full-screen console`） | `focus -> gen <id>` / `focus -> console` |
 | `echo` | `<text>` | 原样输出文本 | `<text>` |
 | `sleep` | `<ms>` | 休眠毫秒 | — |
-| `output` | — | 回看最近一次被捕获的模块输出 | 模块输出原文（无则 `(no module output captured yet)`） |
-| `quit` / `exit` | — | 结束命令会话 | — |
-| `help` | — | 列出命令名与输出说明 | 两行 |
-| `serve` | `[addr] [image...]`（宿主参数，非 ctl 命令） | 常驻 HTTP 服务；接口见 4.3 | 启动时打印 `myos http serve listening on http://...`，每次请求 `[http] ...`，`/admin/quit` 后 `http serve stopped: host exited by itself (quit)` |
-| `serve-selftest` | —（宿主参数） | HTTP 服务自测 | `module-http-serve-ok` |
+| `quit` / `exit` | — | 结束命令会话（宿主退出） | — |
+| `help` | — | 列出命令名与 I/O/执行说明 | 三行 |
+
 
 ### 5.3 代际状态机
 
@@ -635,7 +553,7 @@ Draining ──drain（refs 归零）──► Retired ──unload（无引用�
 | 步骤 | 命令 | 目的 | 预期 |
 |---|---|---|---|
 | 1 | `load mod79a`；`list` | 加载 gen1（`Run()=1`） | gen1 `Ready` |
-| 2 | `activate 1`；`run`；`list` | 激活默认路由并运行 | `run gen 1 ... = 1`；gen1 `Active current` |
+| 2 | `activate 1`；`run`；`list` | 激活默认路由并运行（`run` = `start` + `wait`） | `gen 1 (myos/mod79.Run) finished: result=1`；`run gen 1 ... = 1`；gen1 `Active current` |
 | 3 | `update mod79b`；`run`；`list` | 热更新到 gen2（`Run()=2`） | gen2 `Active current`；gen1 `Draining`；`run = 2` |
 | 4 | `rollback`；`run` | 默认路由回滚 | `run gen 1 ... = 1` |
 | 5 | `switch 2`；`run`；`list` | 再切到 gen2 | `run gen 2 ... = 2` |
@@ -683,6 +601,17 @@ status
 research\verify\bin\myosmeta.exe ctl my-script.txt
 ```
 
+异步与输入（给持续运行的模块喂 stdin，再关闭并等待）：
+
+```text
+load research/proto/build/mod98-meta.myx
+start 1
+input 1 hello
+input 1 world
+eof 1
+wait 1
+```
+
 建议：
 
 - 先 `list` 确认代际 id，再对 id 操作；
@@ -699,7 +628,7 @@ research\verify\bin\myosmeta.exe ctl my-script.txt
 - **跨代类型/itab**：类型身份按 `typesEqual`（包路径、类型名、结构）判定，与原生 Go/plugin `typelinksinit` 一致；首个加载代的描述符与 itab 为规范对象，后代同名同结构类型共享；方法表指向首代。修改类型名或结构得到不同类型。
 - **Windows 本地普通文件 pending 取消**：`CancelIoEx` 无法在 pending 期取消本地 NTFS 读（文档已记录）；确定性取消由命名管道 IOCP 测试覆盖，普通文件 close/error/短读由 mod84/mod87 覆盖。
 - **G7 比例**：`native ns/op ÷ module ns/op`（module/native 吞吐比），7 轮交替、每轮比值取中位数；计算类目标 0.97、I/O 类 0.90。
-- **macOS 宿主（G8）**：`research/verify/bin/myosmetadarwin`（darwin/amd64）已在真实 macOS CI（`macos-15-intel`）验证：60 个可移植镜像 `meta-image-darwin-ok`、dynamic-load、unload-refuse、typed-unload ×5、target mismatch、负向 manifest/ABI、hot-update + route table、cross-gen-type-itab、`module-ctl-demo`（5 次）、`live-demo`；无 io_uring，文件 I/O 走 darwin 原生系统调用；`windows/amd64`/`linux/amd64` targeted 镜像在 macOS 上按设计 `target mismatch`。
+- **macOS 宿主（G8）**：`research/verify/bin/myosmetadarwin`（darwin/amd64）已在真实 macOS CI（`macos-15-intel`）验证：60 个可移植镜像 `meta-image-darwin-ok`、dynamic-load、unload-refuse、typed-unload ×5、target mismatch、负向 manifest/ABI、hot-update + route table、cross-gen-type-itab、`module-ctl-demo`（5 次）、`module-output-and-faults`、`default-mode-console`；无 io_uring，文件 I/O 走 darwin 原生系统调用；`windows/amd64`/`linux/amd64` targeted 镜像在 macOS 上按设计 `target mismatch`。
 - **G9 已完成**：fork 升级到 Go 1.27.5；宿主/镜像/三端 CI 均基于 1.27.5；`moduledata` 连续类型布局（record 11）与运行时缓存清理已适配，详见 README 与验证报告。
 
 ---
@@ -719,8 +648,9 @@ research\verify\bin\myosmeta.exe ctl my-script.txt
 | `retire` 报 `invalid generation state` | 该代仍是 current 或被命名路由使用，或尚未进入 `Draining` |
 | 想定位卸载拒绝原因 | 设置 `MYOS_UNLOAD_DEBUG=1` 再运行；会打印堆扫描命中的对象、地址、目标范围或 moduledata 链 |
 | 在非仓库根目录运行 `ctl` | 脚本里的 `research/proto/build/...` 是相对路径；请 `cd` 到仓库根目录，或改用绝对路径 |
-| demo 一闪而过、程序马上退出 | `ctl <脚本>` 是按脚本跑完即退出的批处理模式。要持续运行请用 `live`（`myosmeta.exe live` 或 `ctl research/verify/module-ctl-live.txt`，默认每 1000ms 一个 tick，Ctrl+C 退出），或直接 `myosmeta.exe ctl` 进入交互提示符；详见第 4.1/4.2 节 |
-| `live` 想跑固定次数用于自动化 | `live 100 8` 表示 100ms 间隔、8 个 tick 后输出 `live-demo-ok ticks=8` 并退出；`cycles` 省略或为 0 时无限循环 |
+| demo 一闪而过、程序马上退出 | `ctl <脚本>` 是行模式批处理：脚本跑完（或 `quit`/EOF）宿主就退出。要在终端里持续管理并同时看模块运行，直接运行 `<loader> <image.myx>`（或 `<loader> ctl`）进入全屏控制台；管道/脚本下则用 `start` 让模块持续运行、再用 `wait`/`list` 观察；详见第 4.1/4.2 节 |
+| 模块读 stdin 没反应 / 一直等 | 行模式下模块 stdin 只能由 `input <gen> <text...>` 喂入、`eof <gen>` 关闭；全屏控制台里用 `Ctrl+]`/`focus <gen>` 把焦点切到该模块面板后直接按键（`Ctrl+D` 关闭其 stdin） |
+| 交互模式下按键跑进了某个模块 | 当前焦点在模块面板（顶部状态行 `focus: gen N`）；按 `Ctrl+]` 切回 `console`，或输入 `focus console` |
 | macOS 上 `meta-image-ok` 没出现 | darwin 宿主的成功标记是 `meta-image-darwin-ok`；`MYOS_TEST=1` 下 Linux 为 `meta-image-linux-ok`、Windows 为 `meta-image-ok` |
 | macOS 上文件 I/O 没有 `io-uring submits=...` | macOS 无 io_uring；darwin 宿主 `MyOSUringStats` 返回 false，文件 I/O 走原生系统调用；`mod75`/`mod78`/`mod80` 在 macOS 只检查 `module-file-io-ok` 等功能标记 |
 | macOS 上 `check-image-hashes.sh` 报 `sha256sum: command not found` | macOS 无 `sha256sum`；脚本已回退到 `shasum -a 256 -c` |

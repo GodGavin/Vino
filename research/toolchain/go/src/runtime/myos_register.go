@@ -106,8 +106,12 @@ func myosScanWords(lo, hi, targetLo, targetHi uintptr) bool {
 
 func myosScanWordsSkipping(lo, hi, skipLo, skipHi, targetLo, targetHi uintptr) bool {
 	if lo < skipHi && hi > skipLo {
-		if lo < skipLo && myosScanWords(lo, skipLo, targetLo, targetHi) { return true }
-		if hi > skipHi && myosScanWords(skipHi, hi, targetLo, targetHi) { return true }
+		if lo < skipLo && myosScanWords(lo, skipLo, targetLo, targetHi) {
+			return true
+		}
+		if hi > skipHi && myosScanWords(skipHi, hi, targetLo, targetHi) {
+			return true
+		}
 		return false
 	}
 	return myosScanWords(lo, hi, targetLo, targetHi)
@@ -115,39 +119,61 @@ func myosScanWordsSkipping(lo, hi, skipLo, skipHi, targetLo, targetHi uintptr) b
 
 func myosIsRuntimeObject(obj, objEnd uintptr) bool {
 	for _, gp := range allgs {
-		if gp == nil { continue }
+		if gp == nil {
+			continue
+		}
 		lo := uintptr(unsafe.Pointer(gp))
-		if obj < lo+unsafe.Sizeof(g{}) && objEnd > lo { return true }
+		if obj < lo+unsafe.Sizeof(g{}) && objEnd > lo {
+			return true
+		}
 	}
 	for mp := allm; mp != nil; mp = mp.alllink {
 		lo := uintptr(unsafe.Pointer(mp))
-		if obj < lo+unsafe.Sizeof(m{}) && objEnd > lo { return true }
+		if obj < lo+unsafe.Sizeof(m{}) && objEnd > lo {
+			return true
+		}
 		if n := cap(mp.profStack); n > 0 && len(mp.profStack) > 0 {
 			lo = uintptr(unsafe.Pointer(&mp.profStack[0]))
-			if obj < lo+uintptr(n)*unsafe.Sizeof(uintptr(0)) && objEnd > lo { return true }
+			if obj < lo+uintptr(n)*unsafe.Sizeof(uintptr(0)) && objEnd > lo {
+				return true
+			}
 		}
 	}
 	for mp := sched.freem; mp != nil; mp = mp.freelink {
 		lo := uintptr(unsafe.Pointer(mp))
-		if obj < lo+unsafe.Sizeof(m{}) && objEnd > lo { return true }
+		if obj < lo+unsafe.Sizeof(m{}) && objEnd > lo {
+			return true
+		}
 		if n := cap(mp.profStack); n > 0 && len(mp.profStack) > 0 {
 			lo = uintptr(unsafe.Pointer(&mp.profStack[0]))
-			if obj < lo+uintptr(n)*unsafe.Sizeof(uintptr(0)) && objEnd > lo { return true }
+			if obj < lo+uintptr(n)*unsafe.Sizeof(uintptr(0)) && objEnd > lo {
+				return true
+			}
 		}
 	}
 	for _, pp := range allp {
-		if pp == nil { continue }
+		if pp == nil {
+			continue
+		}
 		lo := uintptr(unsafe.Pointer(pp))
-		if obj < lo+unsafe.Sizeof(p{}) && objEnd > lo { return true }
+		if obj < lo+unsafe.Sizeof(p{}) && objEnd > lo {
+			return true
+		}
 		if pp.mcache != nil {
 			lo = uintptr(unsafe.Pointer(pp.mcache))
-			if obj < lo+unsafe.Sizeof(mcache{}) && objEnd > lo { return true }
+			if obj < lo+unsafe.Sizeof(mcache{}) && objEnd > lo {
+				return true
+			}
 		}
 	}
 	for _, sp := range mheap_.allspans {
-		if sp == nil { continue }
+		if sp == nil {
+			continue
+		}
 		lo := uintptr(unsafe.Pointer(sp))
-		if obj < lo+unsafe.Sizeof(mspan{}) && objEnd > lo { return true }
+		if obj < lo+unsafe.Sizeof(mspan{}) && objEnd > lo {
+			return true
+		}
 	}
 	return false
 }
@@ -163,7 +189,7 @@ func myosHeapHasRef(targetLo, targetHi, skipLo, skipHi uintptr, skips []uintptr)
 		if MyOSUnloadDebug {
 			println("myosUnload: heap obj", obj, "size", elemsize, "off", addr-obj, "val", v, "targetLo", targetLo, "targetHi", targetHi, "noscan", noscan)
 			for k := uintptr(0); k < elemsize && k < 128; k += ptrSize {
-				println("  word", k, *(*uintptr)(unsafe.Pointer(obj+k)))
+				println("  word", k, *(*uintptr)(unsafe.Pointer(obj + k)))
 			}
 			return true
 		}
@@ -382,7 +408,9 @@ func myosUnlinkModuleLocked(md *moduledata) (*moduledata, *moduledata) {
 		prev = prev.next
 	}
 	if prev.next != md {
-		if MyOSUnloadDebug { println("myosUnlink: not in chain md", uintptr(unsafe.Pointer(md))) }
+		if MyOSUnloadDebug {
+			println("myosUnlink: not in chain md", uintptr(unsafe.Pointer(md)))
+		}
 		return nil, nil
 	}
 	next := md.next
@@ -390,7 +418,9 @@ func myosUnlinkModuleLocked(md *moduledata) (*moduledata, *moduledata) {
 		println("myosUnlink md", uintptr(unsafe.Pointer(md)), "prev", uintptr(unsafe.Pointer(prev)), "next", uintptr(unsafe.Pointer(next)))
 	}
 	prev.next = next
-	if lastmoduledatap == md { lastmoduledatap = prev }
+	if lastmoduledatap == md {
+		lastmoduledatap = prev
+	}
 	md.next = nil
 	modulesinit()
 	return prev, next
@@ -400,10 +430,14 @@ func myosRelinkModuleLocked(md *moduledata, prev, next *moduledata) {
 	if MyOSUnloadDebug {
 		println("myosRelink md", uintptr(unsafe.Pointer(md)), "prev", uintptr(unsafe.Pointer(prev)), "next", uintptr(unsafe.Pointer(next)))
 	}
-	if prev == nil { return }
+	if prev == nil {
+		return
+	}
 	md.next = next
 	prev.next = md
-	if lastmoduledatap == prev { lastmoduledatap = md }
+	if lastmoduledatap == prev {
+		lastmoduledatap = md
+	}
 	modulesinit()
 }
 
@@ -678,4 +712,22 @@ func MyOSHostTypes() []unsafe.Pointer {
 		}
 	}
 	return out
+}
+
+// MyOSSetModule tags the current goroutine with a MyOS/Vino module generation
+// ID (0 = host). Goroutines created from a tagged goroutine inherit the tag.
+// The host loader's stdio hook uses the tag to route module reads/writes on
+// os.Stdin/os.Stdout/os.Stderr to that module's own virtual terminal.
+//
+//go:nosplit
+func MyOSSetModule(id int32) {
+	getg().myosModule = id
+}
+
+// MyOSCurrentModule returns the module generation tag of the current
+// goroutine (0 = host).
+//
+//go:nosplit
+func MyOSCurrentModule() int32 {
+	return getg().myosModule
 }

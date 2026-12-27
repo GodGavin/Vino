@@ -2737,6 +2737,8 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 
 ### 1.170 常驻 HTTP 服务 demo、模块输出捕获与宿主生命周期修正
 
+> 注：后续设计调整移除了 `serve`/`live` 模式并重做模块管理界面（无“模块模式”、每模块独立虚拟终端、管理控制台与模块 I/O 分离并行显示），见 1.171。
+
 - **需求**：(a) 模块管理增加一个持续运行的 demo，但不是 `live` 那种自动 tick，而是像 HTTP 服务那样常驻、随时可加载/运行/热更新模块；(b) 交互式运行时模块自身输出不完善——要能看到并归属到代；(c) 宿主不应跟随最后一个模块退出，只有宿主自己决定才退出。
 - **实现**：
   - `cmd/myoscore/serve.go`：HTTP 服务模式。`RunHTTPServe`/`serveOnListener` 在 `net/http` 上暴露 `GET /`、`GET /api/status`、`GET /api/run[?gen=N|?route=name]`、`POST /admin/{load,update,activate,rollback,retire,unload,quit}`、`POST /admin/route/{set,rollback}`；全部 JSON，失败也是 JSON 且 `host_alive:true`；`/admin/quit` 是宿主退出路径；并发请求由 `ctlState.mu` 串行化。`RunHTTPServeSelfTest` 在 loopback 随机端口自测全流程（空宿主 → 热更新 → 回滚 → 退役+卸载 → 输出捕获 → 模块 `os.Exit` 被忽略 → 模块 panic 被隔离 → `/admin/quit`），输出 `module-http-serve-ok`。
@@ -2747,6 +2749,21 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
   - 新 ctl 脚本 `research/verify/module-ctl-output-demo.txt`；三端脚本新增 `module-output-and-faults`（`module-output-and-faults-ok`）、`host-stays-alive`（`host-stays-alive-ok`）、`http-serve-selftest`（`http-serve-selftest-ok`）、`http-serve` 真实进程（`http-serve-ok`，Linux/Windows/macOS 均用系统 HTTP 客户端）；镜像列表加入 mod95/mod96；`rebuild-portable-images.py` 支持新增模块（无旧镜像时按 `myos/modNN.Run` + portable 构建），`portable-image-hashes.txt` 62→65 条；`build-demo-modules.sh` 增加 mod95/96/97。
 - **本地验证（Windows/amd64，全新 1.27.5 + apply-fork 工具链）**：`serve-selftest` 全流程通过；真实 `serve` 进程 + curl：空宿主 `/api/status` current=0、`/api/run` 503、`/admin/update` 后 `result:1`、`/admin/load`+`activate` 后 mod95 `result:42` 且 `output` 含三行模块输出、`/admin/quit` 后进程 exit 0 且日志含 `http serve stopped: host exited by itself (quit)`；`ctl module-ctl-output-demo.txt` 输出 `[gen N output] ...`、`error: module requested exit (code 7): ignored, host keeps running`、`error: module panic: mod97 boom` 后宿主继续；`printf 'list\nrun\nrun\nquit\n' | loader mod79a` 在 `meta-image-ok` 后进入会话并两次 `run gen 1 ... = 1`；`MYOS_TEST=1` 下 mod8/79a/95/96 行为不变（`module-output-ok`、`module-exit-intercepted-ok`、`meta-image-ok`）。
 - **CI 结果**：main commit `93caba345f36e2165cae43d2b92ad0c4184fb122`：Linux [52081124768](https://github.com/GodGavin/Vino/actions/runs/52081124768)、Windows [52081124703](https://github.com/GodGavin/Vino/actions/runs/52081124703)、macOS [52081124827](https://github.com/GodGavin/Vino/actions/runs/52081124827) 全绿（均一次通过），6 个 job 日志均含 `module-ctl-demo-ok`、`live-demo-ok`、`module-output-and-faults-ok`、`host-stays-alive-ok`、`http-serve-selftest-ok`、`http-serve-ok`、`module-http-serve-ok` 与 `go-self-tests-ok`；`go1.26.0` commit `a4b9e469b92d11e09e73102a6655242af894cab2`：Linux [52081144187](https://github.com/GodGavin/Vino/actions/runs/52081144187)、Windows [52081144178](https://github.com/GodGavin/Vino/actions/runs/52081144178)、macOS [52081144172](https://github.com/GodGavin/Vino/actions/runs/52081144172) 同样全绿。
+
+### 1.171 模块运行与宿主管理的重设计：无“模块模式”、每模块独立虚拟终端、管理控制台与模块 I/O 分离并行显示
+
+- **设计调整（按评审意见）**：移除 `live` 与 `serve`/`serve-selftest`——宿主不再有“模块运行模式”：模块按自身语义运行（持续运行的模块一直运行，返回的模块就结束），宿主不篡改模块行为。同时把模块管理界面重新设计为：
+  - **管理控制台**（命令输入 + 结果/状态输出）与**每个模块自己的终端输入输出**完全分离；
+  - 同一终端内**并行显示**：顶部状态行 + 管理控制台面板 + 每个模块各自的面板（`cmd/myoscore/ui.go` 全屏多路复用控制台，Linux/macOS/Windows 终端 raw 模式后端）；`Ctrl+]`/`focus` 切换键盘焦点，焦点在模块面板时按键只进该模块自己的 stdin（Enter→换行，Ctrl+D→EOF），管理面板与各模块面板输出互不串扰；多模块同时运行互不影响；
+  - 非终端/脚本/管道下为**行模式**：管理输出原样、模块输出逐行 `[gen N] ` 前缀，`input <gen> <text>`/`eof <gen>` 喂/关模块 stdin，`start`/`run`/`wait` 控制运行。
+- **实现**：
+  - runtime：`g` 新增 `myosModule int32`（`runtime/runtime2.go`），`newproc1` 让新 goroutine 继承父 goroutine 的模块标记；导出 `runtime.MyOSSetModule`/`MyOSCurrentModule`（`runtime/myos_register.go`）。
+  - os：`os/file_posix.go` 的 `read`/`write` 在文件操作前调用 `os.MyOSStdioHook`（`os/myos_alias.go` 声明）；宿主 loader 安装钩子：当前 goroutine 带模块标记 → 该模块虚拟终端（`moduleVT`：独立输入队列 + 输出行缓冲）；宿主 goroutine 在全屏控制台下 → 管理面板；否则原样。
+  - myoscore：`vt.go`（`moduleVT` + stdio 钩子）、`console.go`（`Manager`：generations + 虚拟终端 + 命令解释器，`start` 异步 / `run` 同步 / `wait` / `input` / `eof` / `focus` 等；`RunConsole` 入口：终端→全屏，否则行模式；带镜像参数则加载并启动后进入控制台）、`ui.go`（全屏多路复用渲染 + 按键路由）、`term_{linux,darwin,windows}.go`（raw 终端后端）、`console_test.go`（假宿主 + 假终端单元测试：行模式 I/O 隔离、故障隔离、全屏多面板/焦点/按键路由、`quit` 命令）；删除旧 `ctl.go`/`serve.go`/`output.go`（pipeline 捕获与 HTTP 模式）与 `harness.go` 的 `RunTestsSafe`（测试模式继续用 `RunTests`）。
+  - loader（三端）：仅保留 `ctl [script]` 与正常模式（`!myosHostTestMode()`：把命令行镜像逐个加载并 `start`，随后 `RunConsole`；宿主只在控制台退出时退出）。`MYOS_TEST` 等测试模式保持原语料 harness 行为（`meta-image-*` 标记仍只在测试模式出现）。删除 Linux 默认路径的原型 reboot 逻辑。
+  - 新模块 `mod98`（`bufio.Scanner` 读自己 stdin、回显 `echo:<line>`、EOF 后返回 42）；`module-ctl-output-demo.txt` 重写为：`mod95`（打印）+ `mod98`（stdin 回显）+ `mod96`（`os.Exit(7)`）+ `mod97`（panic）；三端脚本用 `module-output-and-faults`（行模式标记 + 前缀/串扰检查）与 `default-mode-console`（命令行镜像 + 管道管理命令 + 模块输出前缀 + `os.Exit` 隔离）替换旧 `live-demo`/`host-stays-alive`/`http-serve*` 检查；`portable-image-hashes.txt` 65→66 条（mod98）；`apply-fork.sh` 增加 `runtime/runtime2.go`、`os/file_posix.go`。
+- **本地验证（Windows/amd64，1.27.5 工作树重建）**：`go test cmd/myoscore` 4 项通过（`TestConsoleLineModeIOIsolation`、`TestConsoleFaultIsolation`、`TestFullScreenConsoleMultiplexer`、`TestFullScreenConsoleQuitCommand`，后者用假终端驱动 `runInteractive`）；真实宿主跑 `ctl module-ctl-output-demo.txt` 输出 `[gen 1] module-output-line *`、`[gen 2] echo:hello`、`error: gen 3 (myos/mod96.Run): module requested exit (code 7): ignored, host keeps running`、`error: gen 4 (myos/mod97.Run): module panic: mod97 boom`；`ctl module-ctl-demo.txt` 15 步标记齐全；默认模式 `printf 'list\nwait 1\nquit\n' | loader mod95` 与双镜像 `printf 'wait 1\nwait 2\nquit\n' | loader mod95 mod79ba` 行为符合预期（模块按自身运行、输出带 `[gen N]`、宿主只随 `quit` 退出）；`MYOS_TEST=1` 语料回归不受影响；`check-image-hashes.sh` 66 条通过。本地 1.26.0 工作树同样验证通过（见该分支条目）。
+- **CI**：见 README“最近一次三端全绿（含 Go 自带测试）”。
 
 ## 2. 跨 OS 与宿主机制验证
 

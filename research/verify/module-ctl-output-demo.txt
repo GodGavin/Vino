@@ -1,33 +1,43 @@
-# MyOS module output / fault-containment / host-stays-alive command demo.
+# MyOS/Vino module-management console demo: module I/O separation, keyboard
+# input, fault containment and host lifetime (line-mode / scripted console).
 # Run: research/verify/bin/myosmeta.exe ctl research/verify/module-ctl-output-demo.txt
 # (Linux: research/verify/bin/myosmetalinux ctl research/verify/module-ctl-output-demo.txt)
 #
-# Shows three things:
-#   1. module output: what the module itself prints (stdout, stderr, log) while
-#      it runs is captured and shown by the host attributed to its generation.
-#   2. os.Exit in module code is intercepted: the host does NOT exit, it reports
-#      the request and keeps running.
-#   3. a module panic is contained: the host reports it and keeps running.
+# What this shows:
+#   1. Every generation has its own virtual terminal: its stdout/stderr prints
+#      as "[gen N] ..." lines in line mode (its own pane in the full-screen
+#      console), and its stdin receives only what is fed to it (`input`/`eof`
+#      here, or keys typed in its pane in the full-screen console). Modules
+#      never share or steal each other's I/O, and management results are
+#      separate from module output.
+#   2. `start` runs the module entry in its own goroutine and returns; a module
+#      that keeps running keeps running (mod98 reads stdin until EOF); `wait`
+#      waits for it. A module that returns is simply finished.
+#   3. A module calling os.Exit (mod96) or panicking (mod97) is reported as an
+#      error for that generation only; the host keeps running.
+#   4. The host exits only when it decides to: here `quit` at the end of the
+#      script (in the full-screen console: `quit`, or Ctrl+D on an empty
+#      command line).
 
-echo === 1. module output capture (mod95: prints stdout/stderr/log, returns 42) ===
+echo === 1. load modules: mod95 prints, mod98 reads keyboard/console input ===
 load research/proto/build/mod95-meta.myx
-activate 1
-run
-output
-
-echo === 2. module calls os.Exit(7): host stays alive (mod96) ===
-load research/proto/build/mod96-meta.myx
-activate 2
-run
-echo --- host still alive: run gen 1 again ---
-run 1
+load research/proto/build/mod98-meta.myx
+start 1
+wait 1
+start 2
+input 2 hello
+input 2 world from console
+eof 2
+wait 2
 list
 
-echo === 3. module panics: host stays alive (mod97) ===
+echo === 2. module calls os.Exit(7): ignored, host keeps running (mod96) ===
+load research/proto/build/mod96-meta.myx
+run 3
+list
+
+echo === 3. module panics: contained, host keeps running (mod97) ===
 load research/proto/build/mod97-meta.myx
-activate 3
-run
-echo --- host still alive: run gen 1 again ---
-run 1
+run 4
 list
 quit
