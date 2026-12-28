@@ -47,7 +47,7 @@ Demo 覆盖：
   - 已构建的 fork 工具链（仓库本地 `research/toolchain/go`），或按第 3.1 节从源码构建。
 - 仓库自带、可直接使用（已提交到 `research/verify/bin/`）：
   - 宿主：Windows `research/verify/bin/myosmeta.exe` + `myosmeta.exe.myosmanifest`；Linux `research/verify/bin/myosmetalinux` + `myosmetalinux.myosmanifest`；macOS `research/verify/bin/myosmetadarwin` + `myosmetadarwin.myosmanifest`；
-  - 镜像：`research/proto/build/mod79a-meta.myx`、`mod79b-meta.myx`、`mod85a-meta.myx`、`mod85b-meta.myx`（以及 60+ 其他可移植镜像）；
+  - 镜像：`research/proto/build/mod79a-meta.myx`、`mod79b-meta.myx`、`mod85a-meta.myx`、`mod85b-meta.myx`（以及 60+ 其他crossos镜像）；
   - demo 脚本与参考输出：`research/verify/module-ctl-demo.txt`、`research/verify/module-ctl-demo.out`；
   - I/O 与故障隔离 demo 脚本：`research/verify/module-ctl-output-demo.txt`（用到 `mod95`–`mod98` 镜像）。
 
@@ -220,14 +220,14 @@ rem 2) 链接 metadata exe 的同一次链接中直接写出 .myx（-myosout）
   - 模块 text/data/relocs 来自原始模块对象（`-myosmoduleobjs`）；
   - pclntab/rodata/gofunc 来自同一次链接的输出（metadata exe）；
   - import 的 Go 类型签名/ABI 来自链接器 loader 的 `SymGoType`，写入 `.myx` 记录 9；
-  - `-myosentry` 指定入口符号，`-myostarget` 为 `portable`（可移植）或 `windows/amd64`、`linux/amd64` 等 OS-targeted 目标。
+  - `-myosentry` 指定入口符号，`-myostarget` 为 `portable`（crossos）或 `windows/amd64`、`linux/amd64` 等 OS-targeted 目标。
 - 同理构建：
   - `mod79b`：`prog79b`，入口 `myos/mod79.Run`；
   - `mod85a` / `mod85b`：`prog85a` / `prog85b`，入口 `myos/mod85.Run`（`Type()` / `Itab()` 用于跨代类型/itab 检查）。
-- **metadata exe 必须与模块对象使用相同 GOOS**（可移植镜像用 `GOOS=linux`）；混用 Windows metadata exe 可能报 `function size too small`。
-> **注意（2026-12-28 更正）**：本节的“可移植镜像”目前使用 `GOOS=linux` 对象构建（过渡实现）；规格/v11.0 要求的独立 `GOOS=myos` 目标与 `-myos-abi=canonical|native` **尚未实现**，v11.0 明确禁止以 Linux 别名替代独立目标。Portable 源码必须 OS 无关：构建前先跑 `python3 research/verify/check-portable-source.py research/proto/progNN`（通过才可用 `-myostarget=portable`；返回 1 说明含 OS 专用源码，必须改用 OS-targeted 目标）。详见规格 §0/§7.2 与验证报告 1.181。
+- **metadata exe 必须与模块对象使用相同 GOOS**（crossos镜像用 `GOOS=linux`）；混用 Windows metadata exe 可能报 `function size too small`。
+> **注意（2026-12-29 更新）**：crossos 镜像现由 `python3 research/verify/rebuild-crossos-images.py [mod ...]` 构建：`GOOS=myos` 对象 + `research/verify/crossos-stdlib/` 标准库合同桩（`prepare-crossos-toolchain.sh` 装配 `.gotmp/myosroot`）+ 链接器模块链接模式（`-myosmodulelink`，不经 OS 标准库链接）+ `-myosimportsigs=research/verify/crossos-import-sigs.txt`；镜像字段 `target=crossos`、`host=crossos`、`abi=canonical`、`goos=myos`。构建前先过 OS 无关源码门禁 `check-crossos-source.py`；含 OS 专用源码的模块保持 OS-targeted（如 `mod14-win`/`mod82-win-target`，`GOOS=<os>` + `-myostarget=<os>/amd64`）。旧的 `GOOS=linux` 别名构建已废弃；本指南历史段落中的 portable/可移植均指 crossos（旧称）。
 
-- 仓库自带镜像位于 `research/proto/build/`；62 个可移植镜像的 SHA256 记录在 [research/verify/portable-image-hashes.txt](<research/verify/portable-image-hashes.txt>)，可用 `bash research/verify/check-image-hashes.sh` 校验。
+- 仓库自带镜像位于 `research/proto/build/`；62 个crossos镜像的 SHA256 记录在 [research/verify/crossos-image-hashes.txt](<research/verify/crossos-image-hashes.txt>)，可用 `bash research/verify/check-image-hashes.sh` 校验。
 - 单独加载一个镜像确认宿主正常：
 
   ```bat
@@ -341,7 +341,7 @@ bash research/verify/build-demo-modules.sh
 
 > **重建模块镜像不需要重建宿主。** 宿主（`myosmeta.exe` / `myosmetalinux`）是每个 OS 各一份的 loader 程序，包含 Go Runtime、标准库、加载器与 `ctl` 命令解释器；只有**宿主侧代码**（`cmd/myosmeta*`、`cmd/myoscore`、`runtime/myos_register.go`、fork 的 stdlib/编译器/链接器）变化时才需要重新构建宿主。业务模块的新增/修改只编译模块本身得到 `.myx`，同一个宿主直接加载。
 >
-> 所有 90+ 示例模块的源码与构建方式相同（`progN` → `modN`；多包示例见 `prog67`：`mod67` 与 `mod67/sub`，构建时对象列表为 `mod67-linux.o,mod67sub-linux.o`）。全量重建脚本见 [research/verify/rebuild-portable-images.py](<research/verify/rebuild-portable-images.py>)。
+> 所有 90+ 示例模块的源码与构建方式相同（`progN` → `modN`；多包示例见 `prog67`：`mod67` 与 `mod67/sub`，构建时对象列表为 `mod67-linux.o,mod67sub-linux.o`）。全量重建脚本见 [research/verify/rebuild-crossos-images.py](<research/verify/rebuild-crossos-images.py>)。
 
 ### 3.3.2 运行 Go 自带测试（上游测试套件）
 
@@ -680,7 +680,7 @@ wait 1
 - **跨代类型/itab**：类型身份按 `typesEqual`（包路径、类型名、结构）判定，与原生 Go/plugin `typelinksinit` 一致；首个加载代的描述符与 itab 为规范对象，后代同名同结构类型共享；方法表指向首代。修改类型名或结构得到不同类型。
 - **Windows 本地普通文件 pending 取消**：`CancelIoEx` 无法在 pending 期取消本地 NTFS 读（文档已记录）；确定性取消由命名管道 IOCP 测试覆盖，普通文件 close/error/短读由 mod84/mod87 覆盖。
 - **G7 比例**：`native ns/op ÷ module ns/op`（module/native 吞吐比），7 轮交替、每轮比值取中位数；计算类目标 0.97、I/O 类 0.90。
-- **macOS 宿主（G8）**：`research/verify/bin/myosmetadarwin`（darwin/amd64）已在真实 macOS CI（`macos-15-intel`）验证：60 个可移植镜像 `meta-image-darwin-ok`、dynamic-load、unload-refuse、typed-unload ×5、target mismatch、负向 manifest/ABI、hot-update + route table、cross-gen-type-itab、`module-ctl-demo`（5 次）、`module-output-and-faults`、`default-mode-console`；无 io_uring，文件 I/O 走 darwin 原生系统调用；`windows/amd64`/`linux/amd64` targeted 镜像在 macOS 上按设计 `target mismatch`。
+- **macOS 宿主（G8）**：`research/verify/bin/myosmetadarwin`（darwin/amd64）已在真实 macOS CI（`macos-15-intel`）验证：60 个crossos镜像 `meta-image-darwin-ok`、dynamic-load、unload-refuse、typed-unload ×5、target mismatch、负向 manifest/ABI、hot-update + route table、cross-gen-type-itab、`module-ctl-demo`（5 次）、`module-output-and-faults`、`default-mode-console`；无 io_uring，文件 I/O 走 darwin 原生系统调用；`windows/amd64`/`linux/amd64` targeted 镜像在 macOS 上按设计 `target mismatch`。
 - **G9 已完成**：fork 升级到 Go 1.27.5；宿主/镜像/三端 CI 均基于 1.27.5；`moduledata` 连续类型布局（record 11）与运行时缓存清理已适配，详见 README 与验证报告。
 
 ---
@@ -691,7 +691,7 @@ wait 1
 |---|---|
 | manifest 未更新 / loader 报 build ID 或 ABI digest 不匹配 | `-myosmanifest` 是链接副作用；Go build cache 命中时链接器未运行。用新的/绝对路径的 manifest 路径重链，或先删除旧 manifest；确保 `<exe>.myosmanifest` 与 exe 同名 |
 | `-myosout` 没有生成 `.myx` | 同上，build cache 命中导致链接器未运行；使用新的 `-myosout`/`-o` 路径，或 `go clean -cache` 后重试 |
-| `function size too small: myos/modXX...` | metadata exe 与模块对象 GOOS 不一致；可移植镜像请用 `GOOS=linux` 构建 metadata exe（与 `modXX-linux.o` 一致） |
+| `function size too small: myos/modXX...` | metadata exe 与模块对象 GOOS 不一致；crossos镜像请用 `GOOS=linux` 构建 metadata exe（与 `modXX-linux.o` 一致） |
 | `ABI signature mismatch for ...` / `missing ABI signature` | 宿主 manifest 与镜像的 import 类型签名不一致；用同一套 fork 工具链重建宿主与镜像。负向测试可用 `MYOS_BAD_SIG=runtime.makeslice` 观察拒绝 |
 | `target mismatch: ...` | 镜像 target 与宿主 OS 不匹配；`portable` 可在 Linux/Windows/macOS amd64 加载，OS-targeted 镜像只能在对应 OS 加载（macOS 上 `windows/amd64`、`linux/amd64` 均被拒绝） |
 | `run gen N` 报 `generation N is unmapped` | 该代已成功物理卸载，不能再次调用 |

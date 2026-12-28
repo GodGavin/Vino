@@ -5,12 +5,14 @@
 # module image, then run it inside the host.
 #
 #   WECRON_SRC  path to the wecrongo project (default below)
-#   WECRON_TARGET  windows/amd64 (default; the Windows host loads it) or portable
+#   WECRON_TARGET  windows/amd64 (the Windows host loads it)
 #
-# Why a Windows-targeted image: WeCronGo's third-party dependencies (modernc
-# SQLite's libc, x/sys) contain OS-specific code; a "portable" image is built
-# from linux/amd64 objects and would issue Linux syscalls inside a Windows host.
-# The Windows-target host (myosmeta.exe) loads this image directly.
+# Why a Windows-targeted (native) image: WeCronGo's third-party dependencies
+# (modernc SQLite's libc, x/sys, go-isatty) contain OS-specific code, so the
+# application is an OS-targeted module (host=windows, abi=native, goos=windows)
+# and is not rebuilt with the GOOS=linux alias. The crossos variant
+# (crossos main module + host=windows platform module dependency) is the M7
+# case of the module dependency mechanism; this script is not it.
 #
 # Loader capabilities this real application needed (see report 1.180):
 #   * multi-package modules: -myosmoduleobjs takes a comma-separated list of
@@ -32,8 +34,7 @@ PROG="$ROOT/research/proto/progwecron"
 BUILD="$ROOT/research/proto/build"
 case "$TARGET" in
   windows/amd64) GOOS_T=windows; OBJDIR="$BUILD/wecron-win-objs"; OUT="$BUILD/modwecron-win-meta.myx" ;;
-  portable)      GOOS_T=linux;   OBJDIR="$BUILD/wecron-objs";     OUT="$BUILD/modwecron-meta.myx" ;;
-  *) echo "unsupported WECRON_TARGET: $TARGET" >&2; exit 2 ;;
+  *) echo "unsupported WECRON_TARGET: $TARGET (crossos WeCronGo is the M7 dependency-mechanism case; no Linux alias)" >&2; exit 2 ;;
 esac
 export GOROOT="$ROOTW/research/toolchain/go"
 export GOTOOLCHAIN=local GO111MODULE=on GOOS="$GOOS_T" GOARCH=amd64 CGO_ENABLED=0

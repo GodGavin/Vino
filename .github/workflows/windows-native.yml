@@ -84,7 +84,7 @@ jobs:
           "$GOROOT/bin/go.exe" run cmd/myosgencheck
 
 
-      - name: Verify portable image hashes
+      - name: Verify crossos image hashes
         shell: bash
         run: bash research/verify/check-image-hashes.sh
 

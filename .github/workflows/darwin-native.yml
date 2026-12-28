@@ -53,7 +53,7 @@ jobs:
             -o "$ROOT/research/verify/bin/myosmetadarwin" cmd/myosmetadarwin
 
 
-      - name: Verify portable image hashes
+      - name: Verify crossos image hashes
         run: bash research/verify/check-image-hashes.sh
 
       - name: Run .myx tests natively on macOS
