@@ -720,6 +720,9 @@ UnloadModule(handle) -> status
 > 注：随后进一步简化卸载语义——`unload` 自动先 retire、不再要求默认 generation、可卸载全部代且已卸载面板/标签即时移除，见 188。
 
 188. **卸载语义：`unload` 自动 retire、无需默认代、可全卸、已卸载面板/标签移除**：`Retire` 接受 Ready/Draining/当前默认路由（清空 current/previous）；`unload` 内部自动 retire（打印 `retired gen N (before unload)` 与 `default route cleared: no current generation ...`），仅运行中模块/`refs>0`/命名路由/`hold`/同族更新代阻止并给下一步提示；`loadedIDs` 只列映射代；`switch` 对已退役/卸载代与无映射代给出 `load` 提示；`drain` 对 Ready/Active 提示直接 retire/unload；`focus` 拒绝 unmapped；`ui.go` 渲染与焦点循环跳过 `cg.unmapped`，`onGenUnmapped` 回收焦点/放大/选区/滚动；`help` 总览与 generations/unload/retire/drain/refs/modules/list/run 页更新；24 项单测（main+1.26）、E2E 全通过；新增 `fullscreen-console-unloaded.png`。
+> 注：随后新增中文双语 help 与欢迎卡，并修复真实滚轮"只能上滑一次后卡住"（滚轮增量应从 `dwButtonState` 高 16 位读取），见 189。
+
+189. **中文双语 help/欢迎卡与滚轮增量修复**：`term_windows.go` 滚轮增量改读 `dwButtonState` 高 16 位（`ControlKeyState` 回退），按钮位 `ButtonState & 0xFFFF`；`inject.py` 同步真实布局；新增 `term_windows_test.go` 2 项（双向/交替/小增量/回退/按钮位）；新增 `help_zh.go`（`helpOverviewZH` + `helpPagesZH`，24 命令 + 12 专题），`printHelp` 输出中英双语（总览英→中，命令页中→英）；`renderWelcome` 中英双语标语/提示（窄行宽不截断）；`notice` 8s；`cmd/myoscore` 26 项单测与两份真实控制台 E2E（含滚轮上下往返回归）通过；预览渲染器支持 CJK，重生成 10 张预览图。
 
 
 ### 7.2 尚未验证/下一步门禁

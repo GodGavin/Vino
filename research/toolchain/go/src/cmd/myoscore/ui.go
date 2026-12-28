@@ -1036,7 +1036,7 @@ func (t *tuiState) setFlash(msg string) {
 func (t *tuiState) setNotice(msg string) {
 	t.mu.Lock()
 	t.notice = msg
-	t.noticeUntil = time.Now().Add(4 * time.Second)
+	t.noticeUntil = time.Now().Add(8 * time.Second)
 	t.flash = ""
 	t.mu.Unlock()
 	t.notifyRender()
@@ -1787,17 +1787,19 @@ func (t *tuiState) renderWelcome(r rect, focus uint64) []string {
 			out = append(out, lrow{})
 		}
 		out = append(out, lrow{segs: paneLine{{style(pWhite, -1, "b"), "Vino is not an OS!"}}, center: true})
+		out = append(out, lrow{segs: paneLine{{style(pWhite, -1, "b"), "Vino 不是操作系统！"}}, center: true})
 		out = append(out, lrow{segs: paneLine{{style(pMuted, -1), "native module host • one Go runtime • native machine-code modules"}}, center: true})
+		out = append(out, lrow{segs: paneLine{{style(pMuted, -1), "原生模块宿主 • 单个 Go 运行时 • 原生机器码模块"}}, center: true})
 		out = append(out, lrow{})
-		out = append(out, plainRow("QUICK START", style(pPurple, -1, "b")))
+		out = append(out, plainRow("QUICK START • 快速上手", style(pPurple, -1, "b")))
 		out = append(out, lrow{})
-		out = append(out, hint(accent("  load "), muted("research/proto/build/mod98-meta.myx"), muted("   load a module image")))
-		out = append(out, hint(accent("  start 1"), muted("   run it in its own goroutine")))
-		out = append(out, hint(accent("  click a pane"), muted("   type straight into that module's stdin")))
-		out = append(out, hint(accent("  Tab / click tab"), muted("   switch panels   •   "), accent("wheel"), muted("   scroll")))
-		out = append(out, hint(accent("  drag a divider"), muted("   resize panes   •   "), accent("double-click a pane"), muted("   zoom")))
-		out = append(out, hint(accent("  help"), muted("   full guide in the console; "), accent("help <command>"), muted("   details")))
-		out = append(out, hint(accent("  Ctrl+D"), muted("   exit on an empty command line")))
+		out = append(out, hint(accent("  load mod98"), muted("       加载镜像 load an image (Tab)")))
+		out = append(out, hint(accent("  start 1"), muted("          在独立 goroutine 运行 run in goroutine")))
+		out = append(out, hint(accent("  click a pane"), muted("     点击面板输入 type into its stdin")))
+		out = append(out, hint(accent("  Tab / click tab"), muted("  切换面板 switch • "), accent("wheel"), muted(" 滚动 scroll")))
+		out = append(out, hint(accent("  drag a divider"), muted("   拖动分隔线 resize • "), accent("double-click"), muted(" 放大")))
+		out = append(out, hint(accent("  help"), muted("             完整指南 full guide • "), accent("help <command>")))
+		out = append(out, hint(accent("  Ctrl+D"), muted("           空行退出 exit on empty line")))
 		return out
 	}
 	rows := full(true)

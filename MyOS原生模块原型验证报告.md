@@ -2872,6 +2872,8 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 
 ### 1.178 卸载语义再简化：`unload` 自动 retire、无需默认代、可卸载全部 generation（已卸载的面板/标签从 TUI 移除）
 
+> 注：随后新增中文双语 help 与欢迎卡，并修复真实滚轮"只能上滑一次后卡住"（滚轮增量应从 `dwButtonState` 高 16 位读取），见 1.179。
+
 - **用户反馈**：① 卸载后原面板/标签仍占着显示区域；② 为什么必须保留一个 generation 才能卸载别的？没有默认 generation 不行吗？为什么不能全卸了？
 - **行为调整**（`cmd/myoscore/generation.go`、`console.go`、`ui.go`、`help.go`）：
   - **`unload <id>` 自动先 retire**：不再是"必须 Retired 才能 unload"——Ready、Draining 以及**当前默认路由**都可直接 `unload`（内部先 `retire`，必要时打印 `retired gen N (before unload)`；退役当前默认路由时打印 `default route cleared: no current generation ...`）。
@@ -2883,6 +2885,16 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
   - `help` 全面更新：`generations`/`unload`/`retire`/`drain`/`refs`/`modules`/`list`/`run` 页与总览命令表（`retire <id> ... Ready/Draining/current`、`unload <id> ... retires it first if needed`）。
 - **测试**：`cmd/myoscore` 24 项通过（main+1.26）：重写 `TestConsoleUnloadPolicyAndHints`（运行中拒绝+`eof` 提示、当前/唯一代直接 `unload`、默认路由清空、已卸载代的 `unload`/`retire`/`focus` 提示、`hold`/命名路由阻止与解除、`drain` 提示）、新增 `TestConsoleUnloadAllGenerations`（全卸→欢迎卡/0 面板/无 current/`run`/`start`/`switch`/`focus` 提示/`list` 仍记录/重新 `load`→gen 2 并 `run`）；`TestConsoleGenerationsHelpAndHints` 更新；真实控制台 E2E2 重写第 7 节（直接卸载当前代、自动 retire、默认路由清空、面板/标签移除、`run` 无 current 提示、全部卸载→欢迎卡、重新 `load`→gen 4→`run` 得到 2），新增预览图 `fullscreen-console-unloaded.png`。
 - **文档**：指南 §4.1（卸载说明/状态机/命令表/排错表）、README 中英文卸载语义、`help` 各页；本报告 1.178/日志 2.127/规格 188。
+
+### 1.179 中文双语 help 与欢迎卡 + 修复真实滚轮"只能上滑一次后卡住"（滚轮增量字段读错）
+
+- **用户反馈**：① 上下滚轮"滑动一次之后就卡住"，不能来回滑；② `help` 说明要有中文（中英双语）；③ Vino 开屏介绍要有中文（中英双语）。
+- **滚轮卡住的根因**：Windows `MOUSE_EVENT_RECORD` 的滚轮增量在 **`dwButtonState` 高 16 位**（有符号），而 `term_windows.go` 的 `translate` 从 `dwControlKeyState` 高 16 位取（真实硬件那里是 0）。于是每个滚轮事件（包括下滑 -120）都被当成"上滑"，第一次上滑到顶后无论怎么滚都停在顶部——即"滑一次就卡住"。我们的注入脚本当时也按错误字段构造事件，所以 E2E 自洽地"通过"，没能暴露。修复：`delta := int16(m.ButtonState >> 16)`（保留 `dwControlKeyState` 高 16 位作为旧脚本兼容回退）；按钮位只取 `ButtonState & 0xFFFF`（避免把滚轮高字误当按键）；`inject.py` 改为按真实硬件布局把增量写进 `ButtonState` 高 16 位。新增 Windows 专用单测 `term_windows_test.go`（`TestWindowsWheelDeltaUsesButtonStateHighWord`：±120 双向、8 轮上/下交替、小增量 ±30/-30、旧回退；`TestWindowsButtonBitsIgnoreWheelHighWord`：滚轮不污染 lastButtons、press/drag/release 正常）。
+- **中文双语 help**（新 `cmd/myoscore/help_zh.go`，`help.go` `printHelp` 双语输出）：`help` 总览 = 英文指南在前、中文指南（快速指南、屏幕、鼠标、复制/粘贴、键盘、命令、镜像路径、专题、演示脚本）在后；`help <command|topic>` = 中文页在前、英文页在后；覆盖全部 24 个命令 + `generations`/`keys`/`mouse`/`layout`/`io`/`modules`/`routes`/`refs`/`copy`/`complete`/`faults` 专题；每条命令页保留 `用法 / usage`、`示例 / example`，与英文页一一对应。
+- **中文双语欢迎卡**：`Vino is not an OS!` + `Vino 不是操作系统！`、`native module host • one Go runtime • native machine-code modules` + `原生模块宿主 • 单个 Go 运行时 • 原生机器码模块`、`QUICK START • 快速上手`，7 条提示全部英文+中文（`load mod98 加载镜像 load an image (Tab)`、`start 1 在独立 goroutine 运行`、`click a pane 点击面板输入`、`Tab / click tab 切换面板 switch • wheel 滚动 scroll`、`drag a divider 拖动分隔线 resize • double-click 放大`、`help 完整指南 full guide • help <command>`、`Ctrl+D 空行退出`）；提示行宽按 110/120 列面板内宽裁剪到不截断。
+- **其它**：复制/粘贴/补全的绿色 `✔` 提示（notice）显示时间 4s→8s，便于阅读与截图；`render_buffer.py` 预览渲染器改为窄字体 + 微软雅黑逐字符按单元格绘制（中文预览不再显示成方框）；新增/更新预览图（welcome、help、copy、complete、unload、unloaded 等均含中文）。
+- **测试**：`cmd/myoscore` 26 项单测（新增 2 项 Windows 滚轮解析回归、欢迎卡双语、help 双语/顺序断言）；真实 Windows 控制台 E2E：`tui_e2e.py`（9 节，滚轮用真实 ButtonState 布局：上滚 170 格→逐格下移找到英文指南→下滚 200 格）与 `tui_e2e2.py`（新增第 0 节双语欢迎卡、第 1 节中文 `help echo` 同屏双语、第 1b 节滚轮上/上/下/下/上/交替回归，断言 `▴ N` 递增/递减/归零/再次上滑成功）全部通过；E2E 行宽校验与列切片改为按**显示宽度**（CJK 占 2 列），适配中文控制台输出。
+- **文档**：指南 §4.1（help 中英双语、欢迎卡双语、滚轮说明、26 项单测/两份 E2E）、README 中英文要点；本报告 1.179/日志 2.128/规格 189。
 
 ## 2. 跨 OS 与宿主机制验证
 

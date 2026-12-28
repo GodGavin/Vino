@@ -2194,12 +2194,23 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 
 ### 2.127 卸载语义：`unload` 自动 retire、可卸载全部 generation、已卸载面板/标签移除
 
+> 注：随后新增中文双语 help 与欢迎卡，并修复真实滚轮"只能上滑一次后卡住"（滚轮增量应从 `dwButtonState` 高 16 位读取），见 2.128。
+
 1. `generation.go` `Retire`：接受 Ready/Draining/Active（无命名路由引用即 Active 也可）；退役 current 时清空 `current`（及 `previous`）。
 2. `console.go`：`unload` 先检查运行中（拒绝并提示 `eof`/`Ctrl+D`/`wait`），非 Retired 则内部 `Retire`（打印 `retired gen N (before unload)`，若为当前默认路由打印 `default route cleared: no current generation ...`）；成功后置 `cg.unmapped`、删除 VT、调用 `tui.onGenUnmapped(id)`；阻止条件：held（`drop` 提示）、refs>0（`release` 提示）、命名路由（`route set` 提示）、同族更新代（从新到旧提示）；`loadedIDs()` 只列映射中的代；`switch`/`activate` 对已退役/卸载代给出 `load` 新镜像提示，无映射代时提示 `no generations are loaded`；`drain` 对 Ready/Active 提示直接 retire/unload；`focus` 对 unmapped 报错。
 3. `ui.go`：`buildFrame`/`cycleFocus` 过滤 `cg.unmapped`（面板/标签不再渲染，`list` 仍显示）；新增 `onGenUnmapped`（焦点回 console、取消放大/选区、删滚动状态）。
 4. `help.go`：总览命令表与 `generations`/`unload`/`retire`/`drain`/`refs`/`modules`/`list`/`run` 页全部改为新语义（"unload retires it first if needed"、"you can unload EVERY generation"、"no mandatory default generation"）。
 5. 测试：`TestConsoleUnloadPolicyAndHints` 重写、`TestConsoleUnloadAllGenerations` 新增、`TestConsoleGenerationsHelpAndHints` 更新；24 项单测通过（main+1.26）；E2E2 第 7 节重写（直接卸载/自动 retire/清默认路由/移除面板标签/全卸欢迎卡/重新 load+run）通过；E2E1 回归通过。
 6. 文档：指南 §4.1/状态机/命令表/排错表、README 中英文、报告 1.178/本日志 2.127/规格 188（1.26：1.176/2.120/186）；新增 `fullscreen-console-unloaded.png`。
+
+### 2.128 中文双语 help/欢迎卡 + 滚轮增量字段修复（dwButtonState 高 16 位）
+
+1. **滚轮 bug 根因**：`term_windows.go` 把滚轮增量读成 `ControlKeyState >> 16`；MSDN 规定 `MOUSE_WHEELED` 的增量在 `dwButtonState` 高 16 位。真实硬件 `ControlKeyState` 高位恒为 0 → 所有滚轮事件都映射为 `MouseWheelUp`，到顶后无法下滑（用户所见"滑一次卡住"）。修复：`delta := int16(m.ButtonState >> 16)`，为 0 时回退读 `ControlKeyState` 高 16 位（兼容旧注入脚本）；按钮位 `buttons := m.ButtonState & 0xFFFF`；`inject.py` 的 wheel 改写到 `ButtonState` 高 16 位（与真实硬件一致）。新增 `term_windows_test.go`（2 项：双向/交替/小增量/回退/按钮位不受污染）。
+2. **中文双语 help**：新增 `help_zh.go`（`helpOverviewZH` + `helpPagesZH`，全部 24 命令 + 12 专题）；`help.go` `printHelp`：总览英文后中文、详细页中文后英文；`printBlock` 逐行输出。
+3. **中文双语欢迎卡**：`ui.go` `renderWelcome` 增中英文副标题/标语/提示（7 条提示英文+中文，行宽 ≤ 面板内宽）；`notice` 4s→8s。
+4. **测试**：`cmd/myoscore` 26 项（main+1.26 工作树）；`gencheck` 两树 `myosgen-ok`；两份真实控制台 E2E 全过（E2E1 9 节 + E2E2 0/1/1b 新断言）；E2E 行宽与切片改为显示宽度（`cut`/`cells`，CJK=2 列）。
+5. **预览**：`render_buffer.py` 支持 CJK（consola + 微软雅黑逐格绘制）；重生成 10 张预览图（含中文 welcome/help）。
+6. **文档**：指南 §4.1、README、报告 1.179/本日志 2.128/规格 189（1.26：1.177/2.121/187）。
 
 ## 3. 关键设计判断（给未来 OS 移植）
 
