@@ -29,6 +29,8 @@
 > - 仓库现有 60+ “Portable” 镜像与全部跨 OS 验证均以 **`GOOS=linux` 对象 + `-myostarget=portable`** 构建（正是 v11.0 禁止的“Linux 别名”）；`-myostarget` 只写入镜像并在加载时校验允许的宿主；Portable 与 OS-targeted 共用同一套 hostExports/manifest ABI 校验、重定位与加载路径（`myoscore.Relocate`）。
 > - 这些跨 OS 结果证明的是“OS 无关源码 + 通用 loader/宿主符号绑定”链路在三个宿主上可用，**不构成 Portable 规范目标的实现**。源码 OS 无关性此前无人校验；2026-12-28 新增构建期门禁 `research/verify/check-portable-source.py`：审计 99 个 prog 目录，95 个 OS 无关，OS 专用源码仅 prog23/prog29/prog82（既有 OS-targeted）与 progwecron（真实应用，按规则走 OS-targeted）。
 > - 实施计划、架构与里程碑（M1–M6）见 [MyOS Portable GOOS=myos 实现方案.md](<MyOS Portable GOOS=myos 实现方案.md>)。
+
+> **需求更新（2026-12-28，用户决定）**：① 原 `Portable` 正式更名 **crossos**（`GOOS=myos` 的 host 未指定即默认 `host=crossos`）；② **host 属性**：`GOOS=myos` → `host=crossos`（默认，可加载全部宿主）或显式 `host=windows|linux|darwin`（仅该宿主）；原生 `GOOS=windows|linux|darwin`（原生 build tag）→ `host=windows|linux|darwin`；镜像记录 `target/host/abi/goos`，loader 按 host/abi fail-closed 校验；③ **模块依赖机制**：模块可声明依赖其它模块——crossos→crossos、crossos→宿主专用（如 `host=windows`），按当前宿主选择依赖变体，缺失/host 不匹配/ABI 不匹配明确报错，含依赖引用计数、卸载拒绝、热更新、跨模块导出符号解析；WeCronGo 作为 crossos 依赖 `host=windows` 平台模块的实测案例；④ **充分测试纪律**：交付前必须完成充分单测 + 集成 + 三端 E2E + 真实应用测试，不接受未经充分测试的半成品。详细设计/里程碑/测试矩阵/完成定义见 [MyOS crossos 实现方案.md](<MyOS crossos 实现方案.md>) §0/§3/§4；本文以下“Portable 模块”均按 crossos 理解。
 > - 剩余工作见 §7.2“Portable 规范目标”门禁：实现独立 `GOOS=myos` 目标、Portable 标准库/ABI 合同与模块链接模式、构建期拒绝 OS 专用源码，用 `GOOS=myos` 重建全部 Portable 镜像并在三端重验；在此之前不得以 Linux 别名宣称 Portable 已实现。
 
 ---
@@ -738,6 +740,9 @@ UnloadModule(handle) -> status
 
 
 192. **Portable `GOOS=myos` 实现启动（M1）**：新增 [MyOS Portable GOOS=myos 实现方案.md](<MyOS Portable GOOS=myos 实现方案.md>)（合同/里程碑 M1–M6/验收/风险）；机制探针：bodyless 声明+空 `.s` 的标准库桩可编译，调用方对象产生 `R_CALL` 外部 import（复用 hostExports）；fork 工具链落库独立 `myos` 目标：`internal/syslist`（KnownOS+myos、不进 UnixOS）、`internal/goos/zgoos_myos.go`（`GOOS="myos"`、`IsMyos`）、`internal/platform/zosarch.go`（`myos/amd64`，`FirstClass`、无 cgo；由 `go test internal/platform -fix` 生成）、`cmd/dist`（okgoos/cgoEnabled/firstClass）、`cmd/internal/objabi/head.go` 独立 `Hmyos` HeadType（不映射 Linux）、`apply-fork.sh` 应用这 5 个文件；本地重建 go/compile/asm 后 `GOOS=myos` 可 `env`/`dist list`/`go build` 探针，`go test internal/platform go/build cmd/dist` 通过。**仍未实现**：M2 Portable 标准库桩与合同、M3 模块链接模式与 `-myos-abi=canonical`、M4 用 myos 目标重建全部 Portable 镜像、M5 三端重验；现有镜像仍为 GOOS=linux 过渡产物；126 分支未同步。
+
+
+193. **需求更新（crossos 命名/host/模块依赖/测试纪律）与 M2 合同桩里程碑**：Portable→crossos（默认 `host=crossos`）；`GOOS=myos` 可 `host=windows|linux|darwin`，原生 GOOS 对应同名 host；模块依赖机制设计（deps 声明/宿主选择/跨模块导出解析/引用计数/卸载/热更新，WeCronGo 案例）；测试矩阵与 DoD（单测/集成/三端 E2E/真实应用，不允许未测半成品）；方案 `MyOS crossos 实现方案.md`。M2：`stdgen` 从三端 export data 生成 121 个 API-only 合同桩（`crossos-stdlib-contract.json`：emitted/opaque/omitted+原因；syscall 等合同外引用排除/不透明；泛型函数/方法首期排除）；桩 121/121 编译通过、语料 66/66 prog 目录在 `GOOS=myos` 下编译通过（mod98 对象 6618B，stdlib 调用成为外部 import 引用）；apply-fork 增文本去 CR（修 Windows CI `internal/platform TestGenerated`：Windows checkout CRLF 拷入 GOROOT 与 gofmt LF 不符）；旧 gate 更名 `check-crossos-source.py`。M3–M9 未完成，crossos 仍标未实现。
 
 
 ### 7.2 尚未验证/下一步门禁

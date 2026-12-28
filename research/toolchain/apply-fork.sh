@@ -28,15 +28,30 @@ if [ -d "$DST" ]; then
   fi
 fi
 
+# Windows checkouts may turn LF into CRLF; normalize text sources so GOROOT sees
+# LF regardless of the checkout platform (internal/platform TestGenerated
+# compares zosarch.go byte-for-byte with gofmt output).
+stripcr() {
+  if grep -q $'' "$1" 2>/dev/null; then
+    tr -d '' < "$1" > "$1.myos-tmp" && mv "$1.myos-tmp" "$1"
+  fi
+}
+
 copydir() {
   rm -rf "$DST/$1"
   mkdir -p "$DST/$1"
   cp -r "$SRC/$1/." "$DST/$1/"
+  while IFS= read -r -d '' f; do
+    stripcr "$f"
+  done < <(find "$DST/$1" -type f \( -name '*.go' -o -name '*.s' -o -name '*.h' -o -name '*.txt' -o -name '*.json' \) -print0)
 }
 
 copyfile() {
   mkdir -p "$(dirname "$DST/$1")"
   cp "$SRC/$1" "$DST/$1"
+  case "$1" in
+    *.go|*.s|*.h|*.txt|*.json|*.sh|*.md) stripcr "$DST/$1" ;;
+  esac
 }
 
 for d in \

@@ -1,0 +1,5108 @@
+{
+  "packages": {
+    "bufio": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "ReadWriter",
+        "Reader",
+        "Scanner",
+        "SplitFunc",
+        "Writer"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": [
+        "ErrAdvanceTooFar",
+        "ErrBadReadCount",
+        "ErrBufferFull",
+        "ErrFinalToken",
+        "ErrInvalidUnreadByte",
+        "ErrInvalidUnreadRune",
+        "ErrNegativeAdvance",
+        "ErrNegativeCount",
+        "ErrTooLong"
+      ],
+      "consts": [
+        "MaxScanTokenSize"
+      ],
+      "funcs": [
+        "NewReadWriter",
+        "NewReader",
+        "NewReaderSize",
+        "NewScanner",
+        "NewWriter",
+        "NewWriterSize",
+        "ScanBytes",
+        "ScanLines",
+        "ScanRunes",
+        "ScanWords"
+      ]
+    },
+    "bytes": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "Buffer",
+        "Reader"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": [
+        "ErrTooLarge"
+      ],
+      "consts": [
+        "MinRead"
+      ],
+      "funcs": [
+        "Clone",
+        "Compare",
+        "Contains",
+        "ContainsAny",
+        "ContainsFunc",
+        "ContainsRune",
+        "Count",
+        "Cut",
+        "CutLast",
+        "CutPrefix",
+        "CutSuffix",
+        "Equal",
+        "EqualFold",
+        "Fields",
+        "FieldsFunc",
+        "FieldsFuncSeq",
+        "FieldsSeq",
+        "HasPrefix",
+        "HasSuffix",
+        "Index",
+        "IndexAny",
+        "IndexByte",
+        "IndexFunc",
+        "IndexRune",
+        "Join",
+        "LastIndex",
+        "LastIndexAny",
+        "LastIndexByte",
+        "LastIndexFunc",
+        "Lines",
+        "Map",
+        "NewBuffer",
+        "NewBufferString",
+        "NewReader",
+        "Repeat",
+        "Replace",
+        "ReplaceAll",
+        "Runes",
+        "Split",
+        "SplitAfter",
+        "SplitAfterN",
+        "SplitAfterSeq",
+        "SplitN",
+        "SplitSeq",
+        "Title",
+        "ToLower",
+        "ToLowerSpecial",
+        "ToTitle",
+        "ToTitleSpecial",
+        "ToUpper",
+        "ToUpperSpecial",
+        "ToValidUTF8",
+        "Trim",
+        "TrimFunc",
+        "TrimLeft",
+        "TrimLeftFunc",
+        "TrimPrefix",
+        "TrimRight",
+        "TrimRightFunc",
+        "TrimSpace",
+        "TrimSuffix"
+      ]
+    },
+    "cmp": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "Ordered"
+      ],
+      "opaque": null,
+      "omitted": [
+        "Compare",
+        "Less",
+        "Or"
+      ],
+      "vars": null,
+      "consts": null,
+      "funcs": null,
+      "omit_reason": {
+        "Compare": "generic function is not in the initial portable contract",
+        "Less": "generic function is not in the initial portable contract",
+        "Or": "generic function is not in the initial portable contract"
+      }
+    },
+    "compress/flate": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "CorruptInputError",
+        "InternalError",
+        "ReadError",
+        "Reader",
+        "Resetter",
+        "WriteError",
+        "Writer"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": [
+        "BestCompression",
+        "BestSpeed",
+        "DefaultCompression",
+        "HuffmanOnly",
+        "NoCompression"
+      ],
+      "funcs": [
+        "NewReader",
+        "NewReaderDict",
+        "NewWriter",
+        "NewWriterDict"
+      ]
+    },
+    "compress/gzip": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "Header",
+        "Reader",
+        "Writer"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": [
+        "ErrChecksum",
+        "ErrHeader"
+      ],
+      "consts": [
+        "BestCompression",
+        "BestSpeed",
+        "DefaultCompression",
+        "HuffmanOnly",
+        "NoCompression"
+      ],
+      "funcs": [
+        "NewReader",
+        "NewWriter",
+        "NewWriterLevel"
+      ]
+    },
+    "context": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "CancelCauseFunc",
+        "CancelFunc",
+        "Context"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": [
+        "Canceled",
+        "DeadlineExceeded"
+      ],
+      "consts": null,
+      "funcs": [
+        "AfterFunc",
+        "Background",
+        "Cause",
+        "TODO",
+        "WithCancel",
+        "WithCancelCause",
+        "WithDeadline",
+        "WithDeadlineCause",
+        "WithTimeout",
+        "WithTimeoutCause",
+        "WithValue",
+        "WithoutCancel"
+      ]
+    },
+    "crypto": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "Decapsulator",
+        "Decrypter",
+        "DecrypterOpts",
+        "Encapsulator",
+        "Hash",
+        "MessageSigner",
+        "PrivateKey",
+        "PublicKey",
+        "Signer",
+        "SignerOpts"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": [
+        "BLAKE2b_256",
+        "BLAKE2b_384",
+        "BLAKE2b_512",
+        "BLAKE2s_256",
+        "MD4",
+        "MD5",
+        "MD5SHA1",
+        "MLDSAMu",
+        "RIPEMD160",
+        "SHA1",
+        "SHA224",
+        "SHA256",
+        "SHA384",
+        "SHA3_224",
+        "SHA3_256",
+        "SHA3_384",
+        "SHA3_512",
+        "SHA512",
+        "SHA512_224",
+        "SHA512_256"
+      ],
+      "funcs": [
+        "RegisterHash",
+        "SignMessage"
+      ]
+    },
+    "crypto/cipher": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "AEAD",
+        "Block",
+        "BlockMode",
+        "Stream",
+        "StreamReader",
+        "StreamWriter"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": null,
+      "funcs": [
+        "NewCBCDecrypter",
+        "NewCBCEncrypter",
+        "NewCFBDecrypter",
+        "NewCFBEncrypter",
+        "NewCTR",
+        "NewGCM",
+        "NewGCMWithNonceSize",
+        "NewGCMWithRandomNonce",
+        "NewGCMWithTagSize",
+        "NewOFB"
+      ]
+    },
+    "crypto/fips140": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": null,
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": null,
+      "funcs": [
+        "Enabled",
+        "Enforced",
+        "Version",
+        "WithoutEnforcement"
+      ]
+    },
+    "crypto/internal/boring": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "BigInt",
+        "PrivateKeyECDH",
+        "PrivateKeyECDSA",
+        "PrivateKeyRSA",
+        "PublicKeyECDH",
+        "PublicKeyECDSA",
+        "PublicKeyRSA"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": [
+        "Enabled",
+        "RandReader"
+      ],
+      "funcs": [
+        "DecryptRSANoPadding",
+        "DecryptRSAOAEP",
+        "DecryptRSAPKCS1",
+        "ECDH",
+        "EncryptRSANoPadding",
+        "EncryptRSAOAEP",
+        "EncryptRSAPKCS1",
+        "GenerateKeyECDH",
+        "GenerateKeyECDSA",
+        "GenerateKeyRSA",
+        "NewAESCipher",
+        "NewGCMTLS",
+        "NewGCMTLS13",
+        "NewHMAC",
+        "NewPrivateKeyECDH",
+        "NewPrivateKeyECDSA",
+        "NewPrivateKeyRSA",
+        "NewPublicKeyECDH",
+        "NewPublicKeyECDSA",
+        "NewPublicKeyRSA",
+        "NewSHA1",
+        "NewSHA224",
+        "NewSHA256",
+        "NewSHA384",
+        "NewSHA512",
+        "SHA1",
+        "SHA224",
+        "SHA256",
+        "SHA384",
+        "SHA512",
+        "SignMarshalECDSA",
+        "SignRSAPKCS1v15",
+        "SignRSAPSS",
+        "Unreachable",
+        "UnreachableExceptTests",
+        "VerifyECDSA",
+        "VerifyRSAPKCS1v15",
+        "VerifyRSAPSS"
+      ]
+    },
+    "crypto/internal/boring/sig": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": null,
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": null,
+      "funcs": [
+        "BoringCrypto",
+        "FIPSOnly",
+        "StandardCrypto"
+      ]
+    },
+    "crypto/internal/constanttime": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": null,
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": null,
+      "funcs": [
+        "ByteEq",
+        "Eq",
+        "LessOrEq",
+        "Select"
+      ]
+    },
+    "crypto/internal/entropy/v1.0.0": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "ScratchBuffer"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": null,
+      "funcs": [
+        "AdaptiveProportionTest",
+        "RepetitionCountTest",
+        "SHA384",
+        "Samples",
+        "Seed",
+        "TestingOnlySHA384",
+        "Version"
+      ]
+    },
+    "crypto/internal/fips140": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": null,
+      "opaque": null,
+      "omitted": null,
+      "vars": [
+        "Enabled"
+      ],
+      "consts": null,
+      "funcs": [
+        "CAST",
+        "Name",
+        "PCT",
+        "RecordApproved",
+        "RecordNonApproved",
+        "ResetServiceIndicator",
+        "ServiceIndicator",
+        "Supported",
+        "Version"
+      ]
+    },
+    "crypto/internal/fips140/aes": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "Block",
+        "CBCDecrypter",
+        "CBCEncrypter",
+        "CTR",
+        "KeySizeError"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": [
+        "BlockSize"
+      ],
+      "funcs": [
+        "EncryptBlockInternal",
+        "EncryptionKeySchedule",
+        "New",
+        "NewCBCDecrypter",
+        "NewCBCEncrypter",
+        "NewCTR",
+        "RoundToBlock"
+      ]
+    },
+    "crypto/internal/fips140/aes/gcm": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "CMAC",
+        "CounterKDF",
+        "GCM",
+        "GCMWithCounterNonce",
+        "GCMWithXORCounterNonce"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": null,
+      "funcs": [
+        "GHASH",
+        "New",
+        "NewCMAC",
+        "NewCounterKDF",
+        "NewGCMForHPKE",
+        "NewGCMForQUIC",
+        "NewGCMForSSH",
+        "NewGCMForTLS12",
+        "NewGCMForTLS13",
+        "NewGCMWithCounterNonce",
+        "NewGCMWithXORCounterNonce",
+        "SealWithRandomNonce"
+      ]
+    },
+    "crypto/internal/fips140/alias": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": null,
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": null,
+      "funcs": [
+        "AnyOverlap",
+        "InexactOverlap"
+      ]
+    },
+    "crypto/internal/fips140/check": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": null,
+      "opaque": null,
+      "omitted": null,
+      "vars": [
+        "Linkinfo",
+        "Verified"
+      ],
+      "consts": null,
+      "funcs": null
+    },
+    "crypto/internal/fips140/drbg": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "Counter",
+        "DefaultReader"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": [
+        "SeedSize"
+      ],
+      "funcs": [
+        "IsDefaultReader",
+        "NewCounter",
+        "Read",
+        "ReadWithReader",
+        "SetTestingReader"
+      ]
+    },
+    "crypto/internal/fips140/hmac": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "HMAC"
+      ],
+      "opaque": null,
+      "omitted": [
+        "New"
+      ],
+      "vars": null,
+      "consts": null,
+      "funcs": [
+        "MarkAsUsedInKDF"
+      ],
+      "omit_reason": {
+        "New": "generic function is not in the initial portable contract"
+      }
+    },
+    "crypto/internal/fips140/sha256": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "Digest"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": null,
+      "funcs": [
+        "New",
+        "New224"
+      ]
+    },
+    "crypto/internal/fips140/sha3": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "Digest",
+        "SHAKE"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": null,
+      "funcs": [
+        "New224",
+        "New256",
+        "New384",
+        "New512",
+        "NewCShake128",
+        "NewCShake256",
+        "NewLegacyKeccak256",
+        "NewLegacyKeccak512",
+        "NewShake128",
+        "NewShake256"
+      ]
+    },
+    "crypto/internal/fips140/sha512": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "Digest"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": null,
+      "funcs": [
+        "New",
+        "New384",
+        "New512_224",
+        "New512_256"
+      ]
+    },
+    "crypto/internal/fips140/subtle": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": null,
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": null,
+      "funcs": [
+        "ConstantTimeCompare",
+        "ConstantTimeCopy",
+        "ConstantTimeLessOrEqBytes",
+        "XORBytes"
+      ]
+    },
+    "crypto/internal/fips140deps/byteorder": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": null,
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": null,
+      "funcs": [
+        "BEAppendUint16",
+        "BEAppendUint32",
+        "BEAppendUint64",
+        "BEPutUint16",
+        "BEPutUint32",
+        "BEPutUint64",
+        "BEUint32",
+        "BEUint64",
+        "LEPutUint16",
+        "LEPutUint64",
+        "LEUint16",
+        "LEUint64"
+      ]
+    },
+    "crypto/internal/fips140deps/cpu": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": null,
+      "opaque": null,
+      "omitted": null,
+      "vars": [
+        "ARM64HasAES",
+        "ARM64HasPMULL",
+        "ARM64HasSHA2",
+        "ARM64HasSHA3",
+        "ARM64HasSHA512",
+        "LOONG64HasLASX",
+        "LOONG64HasLSX",
+        "RISCV64HasV",
+        "S390XHasAES",
+        "S390XHasAESCBC",
+        "S390XHasAESCTR",
+        "S390XHasAESGCM",
+        "S390XHasECDSA",
+        "S390XHasGHASH",
+        "S390XHasSHA256",
+        "S390XHasSHA3",
+        "S390XHasSHA512",
+        "X86HasADX",
+        "X86HasAES",
+        "X86HasAVX",
+        "X86HasAVX2",
+        "X86HasBMI2",
+        "X86HasPCLMULQDQ",
+        "X86HasSHA",
+        "X86HasSSE41",
+        "X86HasSSSE3"
+      ],
+      "consts": [
+        "AMD64",
+        "ARM64",
+        "BigEndian",
+        "PPC64",
+        "PPC64le"
+      ],
+      "funcs": null
+    },
+    "crypto/internal/fips140deps/godebug": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "Setting"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": null,
+      "funcs": [
+        "New",
+        "Value"
+      ]
+    },
+    "crypto/internal/fips140deps/time": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": null,
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": null,
+      "funcs": [
+        "HighPrecisionNow"
+      ]
+    },
+    "crypto/internal/fips140only": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": null,
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": null,
+      "funcs": [
+        "ApprovedHash",
+        "ApprovedRandomReader",
+        "Enforced"
+      ]
+    },
+    "crypto/internal/impl": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": null,
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": null,
+      "funcs": [
+        "List",
+        "Packages",
+        "Register",
+        "Reset",
+        "Select"
+      ]
+    },
+    "crypto/internal/rand": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": null,
+      "opaque": null,
+      "omitted": null,
+      "vars": [
+        "Reader"
+      ],
+      "consts": null,
+      "funcs": [
+        "CustomReader",
+        "IsDefaultReader",
+        "SetTestingReader"
+      ]
+    },
+    "crypto/internal/randutil": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": null,
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": null,
+      "funcs": [
+        "MaybeReadByte"
+      ]
+    },
+    "crypto/internal/sysrand": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": null,
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": null,
+      "funcs": [
+        "Read"
+      ]
+    },
+    "crypto/rand": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": null,
+      "opaque": null,
+      "omitted": null,
+      "vars": [
+        "Reader"
+      ],
+      "consts": null,
+      "funcs": [
+        "Int",
+        "Prime",
+        "Read",
+        "Text"
+      ]
+    },
+    "crypto/sha256": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": null,
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": [
+        "BlockSize",
+        "Size",
+        "Size224"
+      ],
+      "funcs": [
+        "New",
+        "New224",
+        "Sum224",
+        "Sum256"
+      ]
+    },
+    "crypto/subtle": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": null,
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": null,
+      "funcs": [
+        "ConstantTimeByteEq",
+        "ConstantTimeCompare",
+        "ConstantTimeCopy",
+        "ConstantTimeEq",
+        "ConstantTimeLessOrEq",
+        "ConstantTimeSelect",
+        "WithDataIndependentTiming",
+        "XORBytes"
+      ]
+    },
+    "encoding": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "BinaryAppender",
+        "BinaryMarshaler",
+        "BinaryUnmarshaler",
+        "TextAppender",
+        "TextMarshaler",
+        "TextUnmarshaler"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": null,
+      "funcs": null
+    },
+    "encoding/base32": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "CorruptInputError",
+        "Encoding"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": [
+        "HexEncoding",
+        "StdEncoding"
+      ],
+      "consts": [
+        "NoPadding",
+        "StdPadding"
+      ],
+      "funcs": [
+        "NewDecoder",
+        "NewEncoder",
+        "NewEncoding"
+      ]
+    },
+    "encoding/base64": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "CorruptInputError",
+        "Encoding"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": [
+        "RawStdEncoding",
+        "RawURLEncoding",
+        "StdEncoding",
+        "URLEncoding"
+      ],
+      "consts": [
+        "NoPadding",
+        "StdPadding"
+      ],
+      "funcs": [
+        "NewDecoder",
+        "NewEncoder",
+        "NewEncoding"
+      ]
+    },
+    "encoding/binary": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "AppendByteOrder",
+        "ByteOrder"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": [
+        "BigEndian",
+        "LittleEndian",
+        "NativeEndian"
+      ],
+      "consts": [
+        "MaxVarintLen16",
+        "MaxVarintLen32",
+        "MaxVarintLen64"
+      ],
+      "funcs": [
+        "Append",
+        "AppendUvarint",
+        "AppendVarint",
+        "Decode",
+        "Encode",
+        "PutUvarint",
+        "PutVarint",
+        "Read",
+        "ReadUvarint",
+        "ReadVarint",
+        "Size",
+        "Uvarint",
+        "Varint",
+        "Write"
+      ]
+    },
+    "encoding/hex": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "InvalidByteError"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": [
+        "ErrLength"
+      ],
+      "consts": null,
+      "funcs": [
+        "AppendDecode",
+        "AppendEncode",
+        "Decode",
+        "DecodeString",
+        "DecodedLen",
+        "Dump",
+        "Dumper",
+        "Encode",
+        "EncodeToString",
+        "EncodedLen",
+        "NewDecoder",
+        "NewEncoder"
+      ]
+    },
+    "encoding/json": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "Decoder",
+        "Delim",
+        "Encoder",
+        "InvalidUTF8Error",
+        "InvalidUnmarshalError",
+        "Marshaler",
+        "MarshalerError",
+        "Number",
+        "Options",
+        "RawMessage",
+        "SyntaxError",
+        "Token",
+        "UnmarshalFieldError",
+        "UnmarshalTypeError",
+        "Unmarshaler",
+        "UnsupportedTypeError",
+        "UnsupportedValueError"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": null,
+      "funcs": [
+        "CallMethodsWithLegacySemantics",
+        "Compact",
+        "DefaultOptionsV1",
+        "FormatByteArrayAsArray",
+        "FormatBytesWithLegacySemantics",
+        "FormatDurationAsNano",
+        "HTMLEscape",
+        "Indent",
+        "Marshal",
+        "MarshalIndent",
+        "MatchCaseSensitiveDelimiter",
+        "MergeWithLegacySemantics",
+        "MyOSPurgeModuleCaches",
+        "NewDecoder",
+        "NewEncoder",
+        "OmitEmptyWithLegacySemantics",
+        "ParseBytesWithLooseRFC4648",
+        "ParseTimeWithLooseRFC3339",
+        "ReportErrorsWithLegacySemantics",
+        "StringifyWithLegacySemantics",
+        "Unmarshal",
+        "UnmarshalArrayFromAnyLength",
+        "Valid"
+      ]
+    },
+    "encoding/json/internal": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "NotForPublicUse",
+        "ValueError"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": [
+        "AllowInternalUse",
+        "ErrCycle",
+        "ErrNilInterface",
+        "ErrNonNilReference",
+        "NewMarshalerError",
+        "NewRawNumber",
+        "RawNumberOf",
+        "TransformMarshalError",
+        "TransformUnmarshalError"
+      ],
+      "consts": null,
+      "funcs": null
+    },
+    "encoding/json/internal/jsonflags": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "Bools",
+        "Flags"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": [
+        "AllArshalV1Flags",
+        "AllArshalV2Flags",
+        "AllCoderFlags",
+        "AllFlags",
+        "AllowDuplicateNames",
+        "AllowInvalidUTF8",
+        "AnyEscape",
+        "AnyWhitespace",
+        "ByteLimit",
+        "CallMethodsWithLegacySemantics",
+        "CanonicalizeNumbers",
+        "CanonicalizeRawFloats",
+        "CanonicalizeRawInts",
+        "DefaultV1Flags",
+        "DepthLimit",
+        "Deterministic",
+        "EscapeForHTML",
+        "EscapeForJS",
+        "FormatByteArrayAsArray",
+        "FormatBytesWithLegacySemantics",
+        "FormatDurationAsNano",
+        "FormatNilMapAsNull",
+        "FormatNilSliceAsNull",
+        "FormatTag",
+        "FormatTagSupported",
+        "Indent",
+        "IndentPrefix",
+        "Marshalers",
+        "MatchCaseInsensitiveNames",
+        "MatchCaseSensitiveDelimiter",
+        "MergeWithLegacySemantics",
+        "Multiline",
+        "NonBooleanFlags",
+        "OmitEmptyWithLegacySemantics",
+        "OmitTopLevelNewline",
+        "OmitZeroStructFields",
+        "ParseBytesWithLooseRFC4648",
+        "ParseTimeWithLooseRFC3339",
+        "PreserveRawStrings",
+        "RejectUnknownMembers",
+        "ReorderRawObjects",
+        "ReportErrorsWithLegacySemantics",
+        "SpaceAfterColon",
+        "SpaceAfterComma",
+        "StringTag",
+        "StringifyNumbers",
+        "StringifyWithLegacySemantics",
+        "TagFlags",
+        "UnmarshalAnyWithRawNumber",
+        "UnmarshalArrayFromAnyLength",
+        "Unmarshalers",
+        "WhitespaceFlags",
+        "WithinArshalCall"
+      ],
+      "funcs": null
+    },
+    "encoding/json/internal/jsonopts": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "ArshalValues",
+        "ByteLimit",
+        "CoderValues",
+        "DepthLimit",
+        "Indent",
+        "IndentPrefix",
+        "Options",
+        "Struct"
+      ],
+      "opaque": null,
+      "omitted": [
+        "GetOption"
+      ],
+      "vars": [
+        "DefaultOptionsV1",
+        "DefaultOptionsV2",
+        "GetUnknownOption",
+        "JoinUnknownOption"
+      ],
+      "consts": null,
+      "funcs": [
+        "ChangedWhitespace",
+        "ExperimentalSupportFormatTag"
+      ],
+      "omit_reason": {
+        "GetOption": "generic function is not in the initial portable contract"
+      }
+    },
+    "encoding/json/internal/jsonwire": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "ConsumeNumberState",
+        "InvalidTextError",
+        "ValueFlags"
+      ],
+      "opaque": null,
+      "omitted": [
+        "NewInvalidCharacterError",
+        "NewInvalidEscapeSequenceError"
+      ],
+      "vars": [
+        "ErrInvalidUTF8"
+      ],
+      "consts": null,
+      "funcs": [
+        "AppendFloat",
+        "AppendQuote",
+        "AppendUnquote",
+        "CompareUTF16",
+        "ConsumeFalse",
+        "ConsumeLiteral",
+        "ConsumeNull",
+        "ConsumeNumber",
+        "ConsumeNumberResumable",
+        "ConsumeSimpleNumber",
+        "ConsumeSimpleString",
+        "ConsumeString",
+        "ConsumeStringResumable",
+        "ConsumeTrue",
+        "ConsumeWhitespace",
+        "HasSuffixByte",
+        "NeedEscape",
+        "ParseUint",
+        "QuoteRune",
+        "ReformatNumber",
+        "ReformatString",
+        "TrimSuffixByte",
+        "TrimSuffixString",
+        "TrimSuffixWhitespace",
+        "TruncatePointer",
+        "UnquoteMayCopy"
+      ],
+      "omit_reason": {
+        "NewInvalidCharacterError": "generic function is not in the initial portable contract",
+        "NewInvalidEscapeSequenceError": "generic function is not in the initial portable contract"
+      }
+    },
+    "encoding/json/jsontext": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "Decoder",
+        "Encoder",
+        "Kind",
+        "Options",
+        "Pointer",
+        "SyntacticError",
+        "Token",
+        "Value"
+      ],
+      "opaque": null,
+      "omitted": [
+        "AppendFormat",
+        "AppendQuote",
+        "AppendUnquote"
+      ],
+      "vars": [
+        "BeginArray",
+        "BeginObject",
+        "EndArray",
+        "EndObject",
+        "ErrDuplicateName",
+        "ErrNonStringName",
+        "False",
+        "Internal",
+        "Null",
+        "True"
+      ],
+      "consts": [
+        "KindBeginArray",
+        "KindBeginObject",
+        "KindEndArray",
+        "KindEndObject",
+        "KindFalse",
+        "KindInvalid",
+        "KindNull",
+        "KindNumber",
+        "KindString",
+        "KindTrue"
+      ],
+      "funcs": [
+        "AllowDuplicateNames",
+        "AllowInvalidUTF8",
+        "AppendFloat",
+        "Bool",
+        "CanonicalizeRawFloats",
+        "CanonicalizeRawInts",
+        "EscapeForHTML",
+        "EscapeForJS",
+        "Float",
+        "Float32",
+        "Int",
+        "Multiline",
+        "NewDecoder",
+        "NewEncoder",
+        "PreserveRawStrings",
+        "ReorderRawObjects",
+        "SpaceAfterColon",
+        "SpaceAfterComma",
+        "String",
+        "Uint",
+        "WithIndent",
+        "WithIndentPrefix"
+      ],
+      "omit_reason": {
+        "AppendFormat": "generic function is not in the initial portable contract",
+        "AppendQuote": "generic function is not in the initial portable contract",
+        "AppendUnquote": "generic function is not in the initial portable contract"
+      }
+    },
+    "encoding/json/v2": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "Marshaler",
+        "MarshalerTo",
+        "Marshalers",
+        "Options",
+        "SemanticError",
+        "Unmarshaler",
+        "UnmarshalerFrom",
+        "Unmarshalers"
+      ],
+      "opaque": null,
+      "omitted": [
+        "GetOption",
+        "MarshalFunc",
+        "MarshalToFunc",
+        "UnmarshalFromFunc",
+        "UnmarshalFunc"
+      ],
+      "vars": [
+        "ErrUnknownName"
+      ],
+      "consts": null,
+      "funcs": [
+        "DefaultOptionsV2",
+        "Deterministic",
+        "FormatNilMapAsNull",
+        "FormatNilSliceAsNull",
+        "JoinMarshalers",
+        "JoinOptions",
+        "JoinUnmarshalers",
+        "Marshal",
+        "MarshalEncode",
+        "MarshalWrite",
+        "MatchCaseInsensitiveNames",
+        "MyOSPurgeModuleCaches",
+        "OmitZeroStructFields",
+        "RejectUnknownMembers",
+        "StringifyNumbers",
+        "Unmarshal",
+        "UnmarshalDecode",
+        "UnmarshalRead",
+        "WithMarshalers",
+        "WithUnmarshalers"
+      ],
+      "omit_reason": {
+        "GetOption": "generic function is not in the initial portable contract",
+        "MarshalFunc": "generic function is not in the initial portable contract",
+        "MarshalToFunc": "generic function is not in the initial portable contract",
+        "UnmarshalFromFunc": "generic function is not in the initial portable contract",
+        "UnmarshalFunc": "generic function is not in the initial portable contract",
+        "methods of typedArshaler": "methods on generic types are not in the initial portable contract",
+        "methods of typedArshalers": "methods on generic types are not in the initial portable contract"
+      }
+    },
+    "errors": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": null,
+      "opaque": null,
+      "omitted": [
+        "AsType"
+      ],
+      "vars": [
+        "ErrUnsupported"
+      ],
+      "consts": null,
+      "funcs": [
+        "As",
+        "Is",
+        "Join",
+        "New",
+        "Unwrap"
+      ],
+      "omit_reason": {
+        "AsType": "generic function is not in the initial portable contract"
+      }
+    },
+    "fmt": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "Formatter",
+        "GoStringer",
+        "ScanState",
+        "Scanner",
+        "State",
+        "Stringer"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": null,
+      "funcs": [
+        "Append",
+        "Appendf",
+        "Appendln",
+        "Errorf",
+        "FormatString",
+        "Fprint",
+        "Fprintf",
+        "Fprintln",
+        "Fscan",
+        "Fscanf",
+        "Fscanln",
+        "Print",
+        "Printf",
+        "Println",
+        "Scan",
+        "Scanf",
+        "Scanln",
+        "Sprint",
+        "Sprintf",
+        "Sprintln",
+        "Sscan",
+        "Sscanf",
+        "Sscanln"
+      ]
+    },
+    "hash": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "Cloner",
+        "Hash",
+        "Hash32",
+        "Hash64",
+        "XOF"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": null,
+      "funcs": null
+    },
+    "hash/crc32": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "Table"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": [
+        "IEEETable"
+      ],
+      "consts": [
+        "Castagnoli",
+        "IEEE",
+        "Koopman",
+        "Size"
+      ],
+      "funcs": [
+        "Checksum",
+        "ChecksumIEEE",
+        "MakeTable",
+        "New",
+        "NewIEEE",
+        "Update"
+      ]
+    },
+    "internal/abi": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "ArrayType",
+        "BoundsErrorCode",
+        "ChanDir",
+        "ChanType",
+        "CommonInterface",
+        "EmptyInterface",
+        "FuncFlag",
+        "FuncID",
+        "FuncType",
+        "ITab",
+        "Imethod",
+        "IntArgRegBitmap",
+        "InterfaceSwitch",
+        "InterfaceSwitchCache",
+        "InterfaceSwitchCacheEntry",
+        "InterfaceType",
+        "Kind",
+        "MapType",
+        "Method",
+        "Name",
+        "NameOff",
+        "NonEmptyInterface",
+        "PCLnTabMagic",
+        "PtrType",
+        "RF_State",
+        "RegArgs",
+        "SliceType",
+        "StructField",
+        "StructType",
+        "TFlag",
+        "TextOff",
+        "Type",
+        "TypeAssert",
+        "TypeAssertCache",
+        "TypeAssertCacheEntry",
+        "TypeOff",
+        "UncommonType"
+      ],
+      "opaque": null,
+      "omitted": [
+        "Escape",
+        "EscapeNonString",
+        "EscapeToResultNonString",
+        "TypeFor"
+      ],
+      "vars": null,
+      "consts": [
+        "ArgsSizeUnknown",
+        "Array",
+        "Bool",
+        "BothDir",
+        "BoundsConvert",
+        "BoundsIndex",
+        "BoundsMaxConst",
+        "BoundsMaxReg",
+        "BoundsSlice3Acap",
+        "BoundsSlice3Alen",
+        "BoundsSlice3B",
+        "BoundsSlice3C",
+        "BoundsSliceAcap",
+        "BoundsSliceAlen",
+        "BoundsSliceB",
+        "Chan",
+        "Complex128",
+        "Complex64",
+        "CurrentPCLnTabMagic",
+        "EffectiveFloatRegSize",
+        "FUNCDATA_ArgInfo",
+        "FUNCDATA_ArgLiveInfo",
+        "FUNCDATA_ArgsPointerMaps",
+        "FUNCDATA_InlTree",
+        "FUNCDATA_LocalsPointerMaps",
+        "FUNCDATA_OpenCodedDeferInfo",
+        "FUNCDATA_StackObjects",
+        "FUNCDATA_WrapInfo",
+        "Float32",
+        "Float64",
+        "FloatArgRegs",
+        "Func",
+        "FuncFlagAsm",
+        "FuncFlagSPWrite",
+        "FuncFlagTopFrame",
+        "FuncIDNormal",
+        "FuncIDWrapper",
+        "FuncID_abort",
+        "FuncID_asmcgocall",
+        "FuncID_asyncPreempt",
+        "FuncID_cgocallback",
+        "FuncID_corostart",
+        "FuncID_debugCallV2",
+        "FuncID_gcBgMarkWorker",
+        "FuncID_goexit",
+        "FuncID_gogo",
+        "FuncID_gopanic",
+        "FuncID_handleAsyncEvent",
+        "FuncID_mcall",
+        "FuncID_morestack",
+        "FuncID_mstart",
+        "FuncID_panicwrap",
+        "FuncID_rt0_go",
+        "FuncID_runCleanups",
+        "FuncID_runFinalizers",
+        "FuncID_runtime_main",
+        "FuncID_sigpanic",
+        "FuncID_systemstack",
+        "FuncID_systemstack_switch",
+        "FuncTabBucketSize",
+        "Go116PCLnTabMagic",
+        "Go118PCLnTabMagic",
+        "Go120PCLnTabMagic",
+        "Go12PCLnTabMagic",
+        "Int",
+        "Int16",
+        "Int32",
+        "Int64",
+        "Int8",
+        "IntArgRegs",
+        "Interface",
+        "Invalid",
+        "InvalidDir",
+        "KindDirectIface",
+        "MINFUNC",
+        "Map",
+        "MapCtrlEmpty",
+        "MapGroupSlots",
+        "MapGroupSlotsBits",
+        "MapHashMightPanic",
+        "MapIndirectElem",
+        "MapIndirectKey",
+        "MapMaxElemBytes",
+        "MapMaxKeyBytes",
+        "MapNeedKeyUpdate",
+        "MaxPtrmaskBytes",
+        "PCDATA_ArgLiveIndex",
+        "PCDATA_InlTreeIndex",
+        "PCDATA_PanicBounds",
+        "PCDATA_StackMapIndex",
+        "PCDATA_UnsafePoint",
+        "Pointer",
+        "RF_DONE",
+        "RF_EXHAUSTED",
+        "RF_MISSING_PANIC",
+        "RF_PANIC",
+        "RF_READY",
+        "RecvDir",
+        "SendDir",
+        "Slice",
+        "StackBig",
+        "StackNosplitBase",
+        "StackSmall",
+        "String",
+        "Struct",
+        "TFlagDirectIface",
+        "TFlagExtraStar",
+        "TFlagGCMaskOnDemand",
+        "TFlagNamed",
+        "TFlagRegularMemory",
+        "TFlagUncommon",
+        "TraceArgsDotdotdot",
+        "TraceArgsEndAgg",
+        "TraceArgsEndSeq",
+        "TraceArgsLimit",
+        "TraceArgsMaxDepth",
+        "TraceArgsMaxLen",
+        "TraceArgsOffsetTooLarge",
+        "TraceArgsSpecial",
+        "TraceArgsStartAgg",
+        "Uint",
+        "Uint16",
+        "Uint32",
+        "Uint64",
+        "Uint8",
+        "Uintptr",
+        "UnsafePointRestart1",
+        "UnsafePointRestart2",
+        "UnsafePointRestartAtEntry",
+        "UnsafePointSafe",
+        "UnsafePointUnsafe",
+        "UnsafePointer",
+        "ZeroValSize"
+      ],
+      "funcs": [
+        "BoundsDecode",
+        "BoundsEncode",
+        "CommonSize",
+        "FuncPCABI0",
+        "FuncPCABIInternal",
+        "ITabTypeOff",
+        "NewName",
+        "NoEscape",
+        "RTypeSize",
+        "StructFieldSize",
+        "TFlagOff",
+        "TypeOf",
+        "UncommonSize",
+        "UseInterfaceSwitchCache"
+      ],
+      "omit_reason": {
+        "Escape": "generic function is not in the initial portable contract",
+        "EscapeNonString": "generic function is not in the initial portable contract",
+        "EscapeToResultNonString": "generic function is not in the initial portable contract",
+        "TypeFor": "generic function is not in the initial portable contract"
+      }
+    },
+    "internal/asan": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": null,
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": [
+        "Enabled"
+      ],
+      "funcs": [
+        "Read",
+        "Write"
+      ]
+    },
+    "internal/bisect": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "Matcher",
+        "Writer"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": null,
+      "funcs": [
+        "AppendMarker",
+        "CutMarker",
+        "Hash",
+        "Marker",
+        "New",
+        "PrintMarker"
+      ]
+    },
+    "internal/bytealg": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": null,
+      "opaque": null,
+      "omitted": [
+        "IndexRabinKarp",
+        "LastIndexRabinKarp"
+      ],
+      "vars": [
+        "MaxLen"
+      ],
+      "consts": [
+        "MaxBruteForce"
+      ],
+      "funcs": [
+        "Compare",
+        "CompareString",
+        "Count",
+        "CountString",
+        "Cutover",
+        "Equal",
+        "Index",
+        "IndexByte",
+        "IndexByteString",
+        "IndexString",
+        "LastIndexByte",
+        "LastIndexByteString",
+        "MakeNoZero"
+      ],
+      "omit_reason": {
+        "IndexRabinKarp": "generic function is not in the initial portable contract",
+        "LastIndexRabinKarp": "generic function is not in the initial portable contract"
+      }
+    },
+    "internal/byteorder": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": null,
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": null,
+      "funcs": [
+        "BEAppendUint16",
+        "BEAppendUint32",
+        "BEAppendUint64",
+        "BEPutUint16",
+        "BEPutUint32",
+        "BEPutUint64",
+        "BEUint16",
+        "BEUint32",
+        "BEUint64",
+        "LEAppendUint16",
+        "LEAppendUint32",
+        "LEAppendUint64",
+        "LEPutUint16",
+        "LEPutUint32",
+        "LEPutUint64",
+        "LEUint16",
+        "LEUint32",
+        "LEUint64"
+      ]
+    },
+    "internal/chacha8rand": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "State"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": null,
+      "funcs": [
+        "Marshal",
+        "Unmarshal"
+      ]
+    },
+    "internal/coverage/rtcov": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "CovCounterBlob",
+        "CovMetaBlob"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": [
+        "Meta"
+      ],
+      "consts": null,
+      "funcs": [
+        "AddMeta"
+      ]
+    },
+    "internal/cpu": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "CacheLinePad"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": [
+        "ARM",
+        "ARM64",
+        "CacheLineSize",
+        "Loong64",
+        "MIPS64X",
+        "PPC64",
+        "RISCV64",
+        "S390X",
+        "X86"
+      ],
+      "consts": [
+        "CacheLinePadSize"
+      ],
+      "funcs": [
+        "DataCacheSizes",
+        "Initialize",
+        "Name"
+      ]
+    },
+    "internal/filepathlite": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": null,
+      "opaque": null,
+      "omitted": [
+        "IsAbs",
+        "ListSeparator",
+        "Separator"
+      ],
+      "vars": null,
+      "consts": null,
+      "funcs": [
+        "Base",
+        "Clean",
+        "Dir",
+        "Ext",
+        "FromSlash",
+        "IsLocal",
+        "IsPathSeparator",
+        "Localize",
+        "Split",
+        "ToSlash",
+        "VolumeName",
+        "VolumeNameLen"
+      ],
+      "omit_reason": {
+        "IsAbs": "signature differs across OS or missing",
+        "ListSeparator": "value/type differs across OS or missing",
+        "Separator": "value/type differs across OS or missing"
+      }
+    },
+    "internal/fmtsort": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "KeyValue",
+        "SortedMap"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": null,
+      "funcs": [
+        "Sort"
+      ]
+    },
+    "internal/goarch": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "ArchFamilyType"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": [
+        "AMD64",
+        "ARM",
+        "ARM64",
+        "ArchFamily",
+        "BigEndian",
+        "DefaultPhysPageSize",
+        "GOARCH",
+        "I386",
+        "Int64Align",
+        "Is386",
+        "IsAmd64",
+        "IsAmd64p32",
+        "IsArm",
+        "IsArm64",
+        "IsArm64be",
+        "IsArmbe",
+        "IsLoong64",
+        "IsMips",
+        "IsMips64",
+        "IsMips64le",
+        "IsMips64p32",
+        "IsMips64p32le",
+        "IsMipsle",
+        "IsPpc",
+        "IsPpc64",
+        "IsPpc64le",
+        "IsRiscv",
+        "IsRiscv64",
+        "IsS390",
+        "IsS390x",
+        "IsSparc",
+        "IsSparc64",
+        "IsWasm",
+        "LOONG64",
+        "MIPS",
+        "MIPS64",
+        "MinFrameSize",
+        "PCQuantum",
+        "PPC64",
+        "PtrBits",
+        "PtrSize",
+        "RISCV64",
+        "S390X",
+        "StackAlign",
+        "WASM"
+      ],
+      "funcs": null
+    },
+    "internal/godebug": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "Setting"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": null,
+      "funcs": [
+        "New"
+      ]
+    },
+    "internal/godebugs": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "Info",
+        "RemovedInfo"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": [
+        "All",
+        "Removed"
+      ],
+      "consts": null,
+      "funcs": [
+        "Lookup"
+      ]
+    },
+    "internal/goexperiment": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "Flags"
+      ],
+      "opaque": null,
+      "omitted": [
+        "Dwarf5",
+        "Dwarf5Int"
+      ],
+      "vars": null,
+      "consts": [
+        "Arenas",
+        "ArenasInt",
+        "BoringCrypto",
+        "BoringCryptoInt",
+        "CgoCheck2",
+        "CgoCheck2Int",
+        "FieldTrack",
+        "FieldTrackInt",
+        "GreenTeaGC",
+        "GreenTeaGCInt",
+        "HeapMinimum512KiB",
+        "HeapMinimum512KiBInt",
+        "JSONv2",
+        "JSONv2Int",
+        "LoopVar",
+        "LoopVarInt",
+        "MapSplitGroup",
+        "MapSplitGroupInt",
+        "NewInliner",
+        "NewInlinerInt",
+        "PreemptibleLoops",
+        "PreemptibleLoopsInt",
+        "RandomizedHeapBase64",
+        "RandomizedHeapBase64Int",
+        "RegabiArgs",
+        "RegabiArgsInt",
+        "RegabiWrappers",
+        "RegabiWrappersInt",
+        "RuntimeFreegc",
+        "RuntimeFreegcInt",
+        "RuntimeSecret",
+        "RuntimeSecretInt",
+        "SIMD",
+        "SIMDInt",
+        "SizeSpecializedMalloc",
+        "SizeSpecializedMallocInt",
+        "StaticLockRanking",
+        "StaticLockRankingInt"
+      ],
+      "funcs": null,
+      "omit_reason": {
+        "Dwarf5": "value/type differs across OS or missing",
+        "Dwarf5Int": "value/type differs across OS or missing"
+      }
+    },
+    "internal/goos": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": null,
+      "opaque": null,
+      "omitted": [
+        "GOOS",
+        "IsDarwin",
+        "IsLinux",
+        "IsUnix",
+        "IsWindows"
+      ],
+      "vars": null,
+      "consts": [
+        "IsAix",
+        "IsAndroid",
+        "IsDragonfly",
+        "IsFreebsd",
+        "IsHurd",
+        "IsIllumos",
+        "IsIos",
+        "IsJs",
+        "IsNacl",
+        "IsNetbsd",
+        "IsOpenbsd",
+        "IsPlan9",
+        "IsSolaris",
+        "IsWasip1",
+        "IsZos"
+      ],
+      "funcs": null,
+      "omit_reason": {
+        "GOOS": "value/type differs across OS or missing",
+        "IsDarwin": "value/type differs across OS or missing",
+        "IsLinux": "value/type differs across OS or missing",
+        "IsUnix": "value/type differs across OS or missing",
+        "IsWindows": "value/type differs across OS or missing"
+      }
+    },
+    "internal/msan": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": null,
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": [
+        "Enabled"
+      ],
+      "funcs": [
+        "Free",
+        "Malloc",
+        "Move",
+        "Read",
+        "Write"
+      ]
+    },
+    "internal/nettrace": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "LookupIPAltResolverKey",
+        "Trace",
+        "TraceKey"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": null,
+      "funcs": null
+    },
+    "internal/oserror": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": null,
+      "opaque": null,
+      "omitted": null,
+      "vars": [
+        "ErrClosed",
+        "ErrExist",
+        "ErrInvalid",
+        "ErrNotExist",
+        "ErrPermission"
+      ],
+      "consts": null,
+      "funcs": null
+    },
+    "internal/poll": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "DeadlineExceededError",
+        "String"
+      ],
+      "opaque": [
+        "FD",
+        "SysFile"
+      ],
+      "omitted": [
+        "CopyFileRange",
+        "MyOSUringFileCancelSelfTest",
+        "MyOSUringStats",
+        "SendFile",
+        "Splice",
+        "Accept4Func",
+        "AcceptFunc",
+        "CloseFunc"
+      ],
+      "vars": [
+        "ErrDeadlineExceeded",
+        "ErrFileClosing",
+        "ErrNetClosing",
+        "ErrNoDeadline",
+        "ErrNotPollable",
+        "MyOSAsyncFiles",
+        "TestHookDidSendFile",
+        "TestHookDidWritev"
+      ],
+      "consts": null,
+      "funcs": [
+        "DupCloseOnExec",
+        "IsPollDescriptor",
+        "MyOSUringCancelSelfTest",
+        "MyOSUringReadCancelSelfTest"
+      ],
+      "omit_reason": {
+        "Accept4Func": "type differs across OS or missing",
+        "AcceptFunc": "type differs across OS or missing",
+        "CloseFunc": "type differs across OS or missing",
+        "CopyFileRange": "signature differs across OS or missing",
+        "MyOSUringFileCancelSelfTest": "signature differs across OS or missing",
+        "MyOSUringStats": "signature differs across OS or missing",
+        "SendFile": "signature differs across OS or missing",
+        "Splice": "signature differs across OS or missing",
+        "method FD.Accept": "signature differs across OS or missing",
+        "method FD.Dup": "signature differs across OS or missing",
+        "method FD.Fstat": "signature differs across OS or missing",
+        "method FD.Fstatat": "signature differs across OS or missing",
+        "method FD.Pread": "signature differs across OS or missing",
+        "method FD.Pwrite": "signature differs across OS or missing",
+        "method FD.Read": "signature differs across OS or missing",
+        "method FD.ReadDirent": "signature differs across OS or missing",
+        "method FD.ReadFrom": "signature differs across OS or missing",
+        "method FD.ReadFromInet4": "signature differs across OS or missing",
+        "method FD.ReadFromInet6": "signature differs across OS or missing",
+        "method FD.ReadMsg": "not expressible: package syscall is not in the crossos stdlib contract",
+        "method FD.ReadMsgInet4": "not expressible: package syscall is not in the crossos stdlib contract",
+        "method FD.ReadMsgInet6": "not expressible: package syscall is not in the crossos stdlib contract",
+        "method FD.SetBlocking": "signature differs across OS or missing",
+        "method FD.SetsockoptByte": "signature differs across OS or missing",
+        "method FD.SetsockoptIPMreq": "not expressible: package syscall is not in the crossos stdlib contract",
+        "method FD.SetsockoptIPMreqn": "signature differs across OS or missing",
+        "method FD.SetsockoptIPv6Mreq": "not expressible: package syscall is not in the crossos stdlib contract",
+        "method FD.SetsockoptLinger": "not expressible: package syscall is not in the crossos stdlib contract",
+        "method FD.WaitWrite": "signature differs across OS or missing",
+        "method FD.Write": "signature differs across OS or missing",
+        "method FD.WriteMsg": "not expressible: package syscall is not in the crossos stdlib contract",
+        "method FD.WriteMsgInet4": "not expressible: package syscall is not in the crossos stdlib contract",
+        "method FD.WriteMsgInet6": "not expressible: package syscall is not in the crossos stdlib contract",
+        "method FD.WriteOnce": "signature differs across OS or missing",
+        "method FD.WriteTo": "signature differs across OS or missing",
+        "method FD.WriteToInet4": "signature differs across OS or missing",
+        "method FD.WriteToInet6": "signature differs across OS or missing",
+        "method FD.Writev": "signature differs across OS or missing"
+      }
+    },
+    "internal/profilerecord": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "BlockProfileRecord",
+        "MemProfileRecord",
+        "StackRecord"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": null,
+      "funcs": null
+    },
+    "internal/race": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": null,
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": [
+        "Enabled"
+      ],
+      "funcs": [
+        "Acquire",
+        "Disable",
+        "Enable",
+        "Errors",
+        "Read",
+        "ReadObjectPC",
+        "ReadPC",
+        "ReadRange",
+        "Release",
+        "ReleaseMerge",
+        "Write",
+        "WriteObjectPC",
+        "WritePC",
+        "WriteRange"
+      ]
+    },
+    "internal/reflectlite": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "Kind",
+        "Type",
+        "Value",
+        "ValueError"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": [
+        "Interface",
+        "Ptr",
+        "Slice",
+        "String",
+        "Struct"
+      ],
+      "funcs": [
+        "Swapper",
+        "TypeOf",
+        "ValueOf"
+      ]
+    },
+    "internal/runtime/atomic": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "Bool",
+        "Float64",
+        "Int32",
+        "Int64",
+        "Pointer",
+        "Uint32",
+        "Uint64",
+        "Uint8",
+        "Uintptr",
+        "UnsafePointer"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": null,
+      "funcs": [
+        "And",
+        "And32",
+        "And64",
+        "And8",
+        "Anduintptr",
+        "Cas",
+        "Cas64",
+        "CasRel",
+        "Casint32",
+        "Casint64",
+        "Casp1",
+        "Casuintptr",
+        "Load",
+        "Load64",
+        "Load8",
+        "LoadAcq",
+        "LoadAcq64",
+        "LoadAcquintptr",
+        "Loadint32",
+        "Loadint64",
+        "Loadp",
+        "Loaduint",
+        "Loaduintptr",
+        "Or",
+        "Or32",
+        "Or64",
+        "Or8",
+        "Oruintptr",
+        "Store",
+        "Store64",
+        "Store8",
+        "StoreRel",
+        "StoreRel64",
+        "StoreReluintptr",
+        "Storeint32",
+        "Storeint64",
+        "StorepNoWB",
+        "Storeuintptr",
+        "Xadd",
+        "Xadd64",
+        "Xaddint32",
+        "Xaddint64",
+        "Xadduintptr",
+        "Xchg",
+        "Xchg64",
+        "Xchg8",
+        "Xchgint32",
+        "Xchgint64",
+        "Xchguintptr"
+      ],
+      "omit_reason": {
+        "methods of Pointer": "methods on generic types are not in the initial portable contract"
+      }
+    },
+    "internal/runtime/exithook": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "Hook"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": [
+        "Goid",
+        "Gosched",
+        "Throw"
+      ],
+      "consts": null,
+      "funcs": [
+        "Add",
+        "Run"
+      ]
+    },
+    "internal/runtime/gc": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "ObjMask",
+        "PtrMask"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": [
+        "SizeClassToDivMagic",
+        "SizeClassToNPages",
+        "SizeClassToSize",
+        "SizeToSizeClass128",
+        "SizeToSizeClass8"
+      ],
+      "consts": [
+        "LargeSizeDiv",
+        "MallocHeaderSize",
+        "MaxObjsPerSpan",
+        "MaxSizeClassNPages",
+        "MaxSmallSize",
+        "MinHeapAlign",
+        "MinSizeForMallocHeader",
+        "NumSizeClasses",
+        "PageShift",
+        "PageSize",
+        "PageWords",
+        "SmallSizeDiv",
+        "SmallSizeMax",
+        "TinySize",
+        "TinySizeClass"
+      ],
+      "funcs": null
+    },
+    "internal/runtime/gc/scan": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": null,
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": null,
+      "funcs": [
+        "CanAVX512",
+        "ExpandAVX512",
+        "ExpandReference",
+        "FilterNil",
+        "FilterNilAVX512",
+        "HasFastScanSpanPacked",
+        "ScanSpanPacked",
+        "ScanSpanPackedAVX512",
+        "ScanSpanPackedGo",
+        "ScanSpanPackedReference"
+      ]
+    },
+    "internal/runtime/maps": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "Iter",
+        "Map"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": [
+        "UseAeshash"
+      ],
+      "consts": [
+        "Use64BitHash"
+      ],
+      "funcs": [
+        "AlgInit",
+        "MemHash",
+        "MemHash32",
+        "MemHash64",
+        "NewEmptyMap",
+        "NewMap",
+        "StrHash"
+      ]
+    },
+    "internal/runtime/math": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": null,
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": [
+        "MaxInt64",
+        "MaxUint16",
+        "MaxUint32",
+        "MaxUint64",
+        "MaxUintptr"
+      ],
+      "funcs": [
+        "Add64",
+        "MulUintptr"
+      ]
+    },
+    "internal/runtime/pprof/label": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "Label",
+        "Set"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": null,
+      "funcs": [
+        "NewSet"
+      ]
+    },
+    "internal/runtime/sys": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "NotInHeap"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": [
+        "DITSupported"
+      ],
+      "consts": [
+        "DefaultPhysPageSize",
+        "Int64Align",
+        "MinFrameSize",
+        "PCQuantum",
+        "StackAlign",
+        "StackGuardMultiplier"
+      ],
+      "funcs": [
+        "Bswap32",
+        "Bswap64",
+        "DITEnabled",
+        "DisableDIT",
+        "EnableDIT",
+        "GetCallerPC",
+        "GetCallerSP",
+        "GetClosurePtr",
+        "LeadingZeros64",
+        "LeadingZeros8",
+        "Len64",
+        "Len8",
+        "OnesCount64",
+        "Prefetch",
+        "PrefetchStreamed",
+        "TrailingZeros32",
+        "TrailingZeros64",
+        "TrailingZeros8"
+      ]
+    },
+    "internal/singleflight": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "Group",
+        "Result"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": null,
+      "funcs": null
+    },
+    "internal/strconv": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "Error"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": [
+        "ErrBase",
+        "ErrBitSize",
+        "ErrRange",
+        "ErrSyntax",
+        "IntSize"
+      ],
+      "funcs": [
+        "AppendBool",
+        "AppendComplex",
+        "AppendFloat",
+        "AppendInt",
+        "AppendUint",
+        "Atoi",
+        "FormatBool",
+        "FormatComplex",
+        "FormatFloat",
+        "FormatInt",
+        "FormatUint",
+        "Itoa",
+        "ParseBool",
+        "ParseComplex",
+        "ParseFloat",
+        "ParseInt",
+        "ParseUint",
+        "RuntimeFormatBase10"
+      ]
+    },
+    "internal/stringslite": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": null,
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": null,
+      "funcs": [
+        "Clone",
+        "Cut",
+        "CutPrefix",
+        "CutSuffix",
+        "HasPrefix",
+        "HasSuffix",
+        "Index",
+        "IndexByte",
+        "TrimPrefix",
+        "TrimSuffix"
+      ]
+    },
+    "internal/sync": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "HashTrieMap",
+        "Mutex"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": null,
+      "funcs": null,
+      "omit_reason": {
+        "methods of HashTrieMap": "methods on generic types are not in the initial portable contract",
+        "methods of indirect": "methods on generic types are not in the initial portable contract",
+        "methods of node": "methods on generic types are not in the initial portable contract"
+      }
+    },
+    "internal/synctest": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "Association",
+        "Bubble"
+      ],
+      "opaque": null,
+      "omitted": [
+        "Associate",
+        "Disassociate",
+        "IsAssociated"
+      ],
+      "vars": null,
+      "consts": [
+        "CurrentBubble",
+        "OtherBubble",
+        "Unbubbled"
+      ],
+      "funcs": [
+        "Acquire",
+        "IsInBubble",
+        "Run",
+        "Wait"
+      ],
+      "omit_reason": {
+        "Associate": "generic function is not in the initial portable contract",
+        "Disassociate": "generic function is not in the initial portable contract",
+        "IsAssociated": "generic function is not in the initial portable contract"
+      }
+    },
+    "internal/syscall/execenv": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": null,
+      "opaque": null,
+      "omitted": [
+        "Default"
+      ],
+      "vars": null,
+      "consts": null,
+      "funcs": null,
+      "omit_reason": {
+        "Default": "signature differs across OS or missing"
+      }
+    },
+    "internal/testlog": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "Interface"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": null,
+      "funcs": [
+        "Getenv",
+        "Logger",
+        "Open",
+        "PanicOnExit0",
+        "SetLogger",
+        "SetPanicOnExit0",
+        "Stat"
+      ]
+    },
+    "internal/trace/tracev2": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "EventSpec",
+        "EventType",
+        "Experiment",
+        "GoStatus",
+        "ProcStatus"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": [
+        "EventArgTypes"
+      ],
+      "consts": [
+        "AllocFree",
+        "EvCPUSample",
+        "EvCPUSamples",
+        "EvClockSnapshot",
+        "EvEndOfGeneration",
+        "EvEventBatch",
+        "EvExperimentalBatch",
+        "EvFrequency",
+        "EvGCActive",
+        "EvGCBegin",
+        "EvGCEnd",
+        "EvGCMarkAssistActive",
+        "EvGCMarkAssistBegin",
+        "EvGCMarkAssistEnd",
+        "EvGCSweepActive",
+        "EvGCSweepBegin",
+        "EvGCSweepEnd",
+        "EvGoBlock",
+        "EvGoCreate",
+        "EvGoCreateBlocked",
+        "EvGoCreateSyscall",
+        "EvGoDestroy",
+        "EvGoDestroySyscall",
+        "EvGoLabel",
+        "EvGoStart",
+        "EvGoStatus",
+        "EvGoStatusStack",
+        "EvGoStop",
+        "EvGoSwitch",
+        "EvGoSwitchDestroy",
+        "EvGoSyscallBegin",
+        "EvGoSyscallEnd",
+        "EvGoSyscallEndBlocked",
+        "EvGoUnblock",
+        "EvGoroutineStack",
+        "EvGoroutineStackAlloc",
+        "EvGoroutineStackFree",
+        "EvHeapAlloc",
+        "EvHeapGoal",
+        "EvHeapObject",
+        "EvHeapObjectAlloc",
+        "EvHeapObjectFree",
+        "EvNone",
+        "EvProcStart",
+        "EvProcStatus",
+        "EvProcSteal",
+        "EvProcStop",
+        "EvProcsChange",
+        "EvSTWBegin",
+        "EvSTWEnd",
+        "EvSpan",
+        "EvSpanAlloc",
+        "EvSpanFree",
+        "EvStack",
+        "EvStacks",
+        "EvString",
+        "EvStrings",
+        "EvSync",
+        "EvUserLog",
+        "EvUserRegionBegin",
+        "EvUserRegionEnd",
+        "EvUserTaskBegin",
+        "EvUserTaskEnd",
+        "GoBad",
+        "GoRunnable",
+        "GoRunning",
+        "GoSyscall",
+        "GoWaiting",
+        "MaxBatchSize",
+        "MaxEvent",
+        "MaxEventTrailerDataSize",
+        "MaxExperimentalEvent",
+        "MaxFramesPerStack",
+        "MaxTimedEventArgs",
+        "NoExperiment",
+        "NumEvents",
+        "NumExperimentalEvents",
+        "NumExperiments",
+        "ProcBad",
+        "ProcIdle",
+        "ProcRunning",
+        "ProcSyscall",
+        "ProcSyscallAbandoned"
+      ],
+      "funcs": [
+        "EventNames",
+        "Experiments",
+        "Specs"
+      ]
+    },
+    "internal/unsafeheader": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "Slice",
+        "String"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": null,
+      "funcs": null
+    },
+    "io": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "ByteReader",
+        "ByteScanner",
+        "ByteWriter",
+        "Closer",
+        "LimitedReader",
+        "OffsetWriter",
+        "PipeReader",
+        "PipeWriter",
+        "ReadCloser",
+        "ReadSeekCloser",
+        "ReadSeeker",
+        "ReadWriteCloser",
+        "ReadWriteSeeker",
+        "ReadWriter",
+        "Reader",
+        "ReaderAt",
+        "ReaderFrom",
+        "RuneReader",
+        "RuneScanner",
+        "SectionReader",
+        "Seeker",
+        "StringWriter",
+        "WriteCloser",
+        "WriteSeeker",
+        "Writer",
+        "WriterAt",
+        "WriterTo"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": [
+        "Discard",
+        "EOF",
+        "ErrClosedPipe",
+        "ErrNoProgress",
+        "ErrShortBuffer",
+        "ErrShortWrite",
+        "ErrUnexpectedEOF"
+      ],
+      "consts": [
+        "SeekCurrent",
+        "SeekEnd",
+        "SeekStart"
+      ],
+      "funcs": [
+        "Copy",
+        "CopyBuffer",
+        "CopyN",
+        "LimitReader",
+        "MultiReader",
+        "MultiWriter",
+        "NewOffsetWriter",
+        "NewSectionReader",
+        "NopCloser",
+        "Pipe",
+        "ReadAll",
+        "ReadAtLeast",
+        "ReadFull",
+        "TeeReader",
+        "WriteString"
+      ]
+    },
+    "io/fs": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "DirEntry",
+        "FS",
+        "File",
+        "FileInfo",
+        "FileMode",
+        "GlobFS",
+        "PathError",
+        "ReadDirFS",
+        "ReadDirFile",
+        "ReadFileFS",
+        "ReadLinkFS",
+        "StatFS",
+        "SubFS",
+        "WalkDirFunc"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": [
+        "ErrClosed",
+        "ErrExist",
+        "ErrInvalid",
+        "ErrNotExist",
+        "ErrPermission",
+        "SkipAll",
+        "SkipDir"
+      ],
+      "consts": [
+        "ModeAppend",
+        "ModeCharDevice",
+        "ModeDevice",
+        "ModeDir",
+        "ModeExclusive",
+        "ModeIrregular",
+        "ModeNamedPipe",
+        "ModePerm",
+        "ModeSetgid",
+        "ModeSetuid",
+        "ModeSocket",
+        "ModeSticky",
+        "ModeSymlink",
+        "ModeTemporary",
+        "ModeType"
+      ],
+      "funcs": [
+        "FileInfoToDirEntry",
+        "FormatDirEntry",
+        "FormatFileInfo",
+        "Glob",
+        "Lstat",
+        "ReadDir",
+        "ReadFile",
+        "ReadLink",
+        "Stat",
+        "Sub",
+        "ValidPath",
+        "WalkDir"
+      ]
+    },
+    "iter": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "Seq",
+        "Seq2"
+      ],
+      "opaque": null,
+      "omitted": [
+        "Pull",
+        "Pull2"
+      ],
+      "vars": null,
+      "consts": null,
+      "funcs": null,
+      "omit_reason": {
+        "Pull": "generic function is not in the initial portable contract",
+        "Pull2": "generic function is not in the initial portable contract",
+        "methods of Seq": "methods on generic types are not in the initial portable contract",
+        "methods of Seq2": "methods on generic types are not in the initial portable contract"
+      }
+    },
+    "log": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "Logger"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": [
+        "LUTC",
+        "Ldate",
+        "Llongfile",
+        "Lmicroseconds",
+        "Lmsgprefix",
+        "Lshortfile",
+        "LstdFlags",
+        "Ltime"
+      ],
+      "funcs": [
+        "Default",
+        "Fatal",
+        "Fatalf",
+        "Fatalln",
+        "Flags",
+        "New",
+        "Output",
+        "Panic",
+        "Panicf",
+        "Panicln",
+        "Prefix",
+        "Print",
+        "Printf",
+        "Println",
+        "SetFlags",
+        "SetOutput",
+        "SetPrefix",
+        "Writer"
+      ]
+    },
+    "log/internal": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": null,
+      "opaque": null,
+      "omitted": null,
+      "vars": [
+        "DefaultOutput"
+      ],
+      "consts": null,
+      "funcs": null
+    },
+    "math": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": null,
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": [
+        "E",
+        "Ln10",
+        "Ln2",
+        "Log10E",
+        "Log2E",
+        "MaxFloat32",
+        "MaxFloat64",
+        "MaxInt",
+        "MaxInt16",
+        "MaxInt32",
+        "MaxInt64",
+        "MaxInt8",
+        "MaxUint",
+        "MaxUint16",
+        "MaxUint32",
+        "MaxUint64",
+        "MaxUint8",
+        "MinInt",
+        "MinInt16",
+        "MinInt32",
+        "MinInt64",
+        "MinInt8",
+        "Phi",
+        "Pi",
+        "SmallestNonzeroFloat32",
+        "SmallestNonzeroFloat64",
+        "Sqrt2",
+        "SqrtE",
+        "SqrtPhi",
+        "SqrtPi"
+      ],
+      "funcs": [
+        "Abs",
+        "Acos",
+        "Acosh",
+        "Asin",
+        "Asinh",
+        "Atan",
+        "Atan2",
+        "Atanh",
+        "Cbrt",
+        "Ceil",
+        "Copysign",
+        "Cos",
+        "Cosh",
+        "Dim",
+        "Erf",
+        "Erfc",
+        "Erfcinv",
+        "Erfinv",
+        "Exp",
+        "Exp2",
+        "Expm1",
+        "FMA",
+        "Float32bits",
+        "Float32frombits",
+        "Float64bits",
+        "Float64frombits",
+        "Floor",
+        "Frexp",
+        "Gamma",
+        "Hypot",
+        "Ilogb",
+        "Inf",
+        "IsInf",
+        "IsNaN",
+        "J0",
+        "J1",
+        "Jn",
+        "Ldexp",
+        "Lgamma",
+        "Log",
+        "Log10",
+        "Log1p",
+        "Log2",
+        "Logb",
+        "Max",
+        "Min",
+        "Mod",
+        "Modf",
+        "NaN",
+        "Nextafter",
+        "Nextafter32",
+        "Pow",
+        "Pow10",
+        "Remainder",
+        "Round",
+        "RoundToEven",
+        "Signbit",
+        "Sin",
+        "Sincos",
+        "Sinh",
+        "Sqrt",
+        "Tan",
+        "Tanh",
+        "Trunc",
+        "Y0",
+        "Y1",
+        "Yn"
+      ]
+    },
+    "math/big": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "Accuracy",
+        "ErrNaN",
+        "Float",
+        "Int",
+        "Rat",
+        "RoundingMode",
+        "Word"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": [
+        "Above",
+        "AwayFromZero",
+        "Below",
+        "Ceil",
+        "Exact",
+        "Floor",
+        "MaxBase",
+        "MaxExp",
+        "MaxPrec",
+        "MinExp",
+        "Round",
+        "ToNearestAway",
+        "ToNearestEven",
+        "ToNegativeInf",
+        "ToPositiveInf",
+        "ToZero",
+        "Trunc"
+      ],
+      "funcs": [
+        "Jacobi",
+        "NewFloat",
+        "NewInt",
+        "NewRat",
+        "ParseFloat"
+      ]
+    },
+    "math/bits": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": null,
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": [
+        "UintSize"
+      ],
+      "funcs": [
+        "Add",
+        "Add32",
+        "Add64",
+        "Div",
+        "Div32",
+        "Div64",
+        "LeadingZeros",
+        "LeadingZeros16",
+        "LeadingZeros32",
+        "LeadingZeros64",
+        "LeadingZeros8",
+        "Len",
+        "Len16",
+        "Len32",
+        "Len64",
+        "Len8",
+        "Mul",
+        "Mul32",
+        "Mul64",
+        "OnesCount",
+        "OnesCount16",
+        "OnesCount32",
+        "OnesCount64",
+        "OnesCount8",
+        "Rem",
+        "Rem32",
+        "Rem64",
+        "Reverse",
+        "Reverse16",
+        "Reverse32",
+        "Reverse64",
+        "Reverse8",
+        "ReverseBytes",
+        "ReverseBytes16",
+        "ReverseBytes32",
+        "ReverseBytes64",
+        "RotateLeft",
+        "RotateLeft16",
+        "RotateLeft32",
+        "RotateLeft64",
+        "RotateLeft8",
+        "Sub",
+        "Sub32",
+        "Sub64",
+        "TrailingZeros",
+        "TrailingZeros16",
+        "TrailingZeros32",
+        "TrailingZeros64",
+        "TrailingZeros8"
+      ]
+    },
+    "math/rand": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "Rand",
+        "Source",
+        "Source64",
+        "Zipf"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": null,
+      "funcs": [
+        "ExpFloat64",
+        "Float32",
+        "Float64",
+        "Int",
+        "Int31",
+        "Int31n",
+        "Int63",
+        "Int63n",
+        "Intn",
+        "New",
+        "NewSource",
+        "NewZipf",
+        "NormFloat64",
+        "Perm",
+        "Read",
+        "Seed",
+        "Shuffle",
+        "Uint32",
+        "Uint64"
+      ]
+    },
+    "math/rand/v2": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "ChaCha8",
+        "PCG",
+        "Rand",
+        "Source",
+        "Zipf"
+      ],
+      "opaque": null,
+      "omitted": [
+        "N"
+      ],
+      "vars": null,
+      "consts": null,
+      "funcs": [
+        "ExpFloat64",
+        "Float32",
+        "Float64",
+        "Int",
+        "Int32",
+        "Int32N",
+        "Int64",
+        "Int64N",
+        "IntN",
+        "New",
+        "NewChaCha8",
+        "NewPCG",
+        "NewZipf",
+        "NormFloat64",
+        "Perm",
+        "Shuffle",
+        "Uint",
+        "Uint32",
+        "Uint32N",
+        "Uint64",
+        "Uint64N",
+        "UintN"
+      ],
+      "omit_reason": {
+        "N": "generic function is not in the initial portable contract",
+        "method Rand.N": "generic method is not in the initial crossos contract"
+      }
+    },
+    "net": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "Addr",
+        "AddrError",
+        "Buffers",
+        "Conn",
+        "DNSConfigError",
+        "DNSError",
+        "Dialer",
+        "Error",
+        "Flags",
+        "HardwareAddr",
+        "IP",
+        "IPAddr",
+        "IPConn",
+        "IPMask",
+        "IPNet",
+        "Interface",
+        "InvalidAddrError",
+        "KeepAliveConfig",
+        "ListenConfig",
+        "Listener",
+        "MX",
+        "NS",
+        "OpError",
+        "PacketConn",
+        "ParseError",
+        "Resolver",
+        "SRV",
+        "TCPAddr",
+        "TCPConn",
+        "TCPListener",
+        "UDPAddr",
+        "UDPConn",
+        "UnixAddr",
+        "UnixConn",
+        "UnixListener",
+        "UnknownNetworkError"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": [
+        "DefaultResolver",
+        "ErrClosed",
+        "ErrWriteToConnected",
+        "IPv4allrouter",
+        "IPv4allsys",
+        "IPv4bcast",
+        "IPv4zero",
+        "IPv6interfacelocalallnodes",
+        "IPv6linklocalallnodes",
+        "IPv6linklocalallrouters",
+        "IPv6loopback",
+        "IPv6unspecified",
+        "IPv6zero"
+      ],
+      "consts": [
+        "FlagBroadcast",
+        "FlagLoopback",
+        "FlagMulticast",
+        "FlagPointToPoint",
+        "FlagRunning",
+        "FlagUp",
+        "IPv4len",
+        "IPv6len"
+      ],
+      "funcs": [
+        "CIDRMask",
+        "Dial",
+        "DialIP",
+        "DialTCP",
+        "DialTimeout",
+        "DialUDP",
+        "DialUnix",
+        "FileConn",
+        "FileListener",
+        "FilePacketConn",
+        "IPv4",
+        "IPv4Mask",
+        "InterfaceAddrs",
+        "InterfaceByIndex",
+        "InterfaceByName",
+        "Interfaces",
+        "JoinHostPort",
+        "Listen",
+        "ListenIP",
+        "ListenMulticastUDP",
+        "ListenPacket",
+        "ListenTCP",
+        "ListenUDP",
+        "ListenUnix",
+        "ListenUnixgram",
+        "LookupAddr",
+        "LookupCNAME",
+        "LookupHost",
+        "LookupIP",
+        "LookupMX",
+        "LookupNS",
+        "LookupPort",
+        "LookupSRV",
+        "LookupTXT",
+        "ParseCIDR",
+        "ParseIP",
+        "ParseMAC",
+        "Pipe",
+        "ResolveIPAddr",
+        "ResolveTCPAddr",
+        "ResolveUDPAddr",
+        "ResolveUnixAddr",
+        "SplitHostPort",
+        "TCPAddrFromAddrPort",
+        "UDPAddrFromAddrPort"
+      ],
+      "omit_reason": {
+        "method IPConn.SyscallConn": "not expressible: package syscall is not in the crossos stdlib contract",
+        "method TCPConn.SyscallConn": "not expressible: package syscall is not in the crossos stdlib contract",
+        "method TCPListener.SyscallConn": "not expressible: package syscall is not in the crossos stdlib contract",
+        "method UDPConn.SyscallConn": "not expressible: package syscall is not in the crossos stdlib contract",
+        "method UnixConn.SyscallConn": "not expressible: package syscall is not in the crossos stdlib contract",
+        "method UnixListener.SyscallConn": "not expressible: package syscall is not in the crossos stdlib contract",
+        "method netFD.accept": "signature differs across OS or missing",
+        "method netFD.addrFunc": "not expressible: package syscall is not in the crossos stdlib contract",
+        "method netFD.connect": "signature differs across OS or missing",
+        "method netFD.dial": "not expressible: package syscall is not in the crossos stdlib contract",
+        "method netFD.dup": "signature differs across OS or missing",
+        "method netFD.listenDatagram": "not expressible: package syscall is not in the crossos stdlib contract",
+        "method netFD.listenStream": "not expressible: package syscall is not in the crossos stdlib contract",
+        "method netFD.readFrom": "not expressible: package syscall is not in the crossos stdlib contract",
+        "method netFD.readFromInet4": "not expressible: package syscall is not in the crossos stdlib contract",
+        "method netFD.readFromInet6": "not expressible: package syscall is not in the crossos stdlib contract",
+        "method netFD.readMsg": "not expressible: package syscall is not in the crossos stdlib contract",
+        "method netFD.readMsgInet4": "not expressible: package syscall is not in the crossos stdlib contract",
+        "method netFD.readMsgInet6": "not expressible: package syscall is not in the crossos stdlib contract",
+        "method netFD.writeBuffers": "signature differs across OS or missing",
+        "method netFD.writeMsg": "not expressible: package syscall is not in the crossos stdlib contract",
+        "method netFD.writeMsgInet4": "not expressible: package syscall is not in the crossos stdlib contract",
+        "method netFD.writeMsgInet6": "not expressible: package syscall is not in the crossos stdlib contract",
+        "method netFD.writeTo": "not expressible: package syscall is not in the crossos stdlib contract",
+        "method netFD.writeToInet4": "not expressible: package syscall is not in the crossos stdlib contract",
+        "method netFD.writeToInet6": "not expressible: package syscall is not in the crossos stdlib contract"
+      }
+    },
+    "net/netip": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "Addr",
+        "AddrPort",
+        "Prefix"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": null,
+      "funcs": [
+        "AddrFrom16",
+        "AddrFrom4",
+        "AddrFromSlice",
+        "AddrPortFrom",
+        "IPv4Unspecified",
+        "IPv6LinkLocalAllNodes",
+        "IPv6LinkLocalAllRouters",
+        "IPv6Loopback",
+        "IPv6Unspecified",
+        "MustParseAddr",
+        "MustParseAddrPort",
+        "MustParsePrefix",
+        "ParseAddr",
+        "ParseAddrPort",
+        "ParsePrefix",
+        "PrefixFrom"
+      ]
+    },
+    "os": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "DirEntry",
+        "File",
+        "FileInfo",
+        "FileMode",
+        "LinkError",
+        "MyOSDirInfo",
+        "PathError",
+        "ProcAttr",
+        "Process",
+        "ProcessState",
+        "Root",
+        "Signal",
+        "SyscallError"
+      ],
+      "opaque": null,
+      "omitted": [
+        "DevNull",
+        "O_APPEND",
+        "O_CREATE",
+        "O_EXCL",
+        "O_SYNC",
+        "O_TRUNC",
+        "PathListSeparator",
+        "PathSeparator"
+      ],
+      "vars": [
+        "Args",
+        "ErrClosed",
+        "ErrDeadlineExceeded",
+        "ErrExist",
+        "ErrInvalid",
+        "ErrNoDeadline",
+        "ErrNoHandle",
+        "ErrNotExist",
+        "ErrPermission",
+        "ErrProcessDone",
+        "Interrupt",
+        "Kill",
+        "MyOSExitHook",
+        "MyOSStdioHook",
+        "Stderr",
+        "Stdin",
+        "Stdout"
+      ],
+      "consts": [
+        "ModeAppend",
+        "ModeCharDevice",
+        "ModeDevice",
+        "ModeDir",
+        "ModeExclusive",
+        "ModeIrregular",
+        "ModeNamedPipe",
+        "ModePerm",
+        "ModeSetgid",
+        "ModeSetuid",
+        "ModeSocket",
+        "ModeSticky",
+        "ModeSymlink",
+        "ModeTemporary",
+        "ModeType",
+        "O_RDONLY",
+        "O_RDWR",
+        "O_WRONLY",
+        "SEEK_CUR",
+        "SEEK_END",
+        "SEEK_SET"
+      ],
+      "funcs": [
+        "Chdir",
+        "Chmod",
+        "Chown",
+        "Chtimes",
+        "Clearenv",
+        "CopyFS",
+        "Create",
+        "CreateTemp",
+        "DirFS",
+        "Environ",
+        "Executable",
+        "Exit",
+        "Expand",
+        "ExpandEnv",
+        "FindProcess",
+        "Getegid",
+        "Getenv",
+        "Geteuid",
+        "Getgid",
+        "Getgroups",
+        "Getpagesize",
+        "Getpid",
+        "Getppid",
+        "Getuid",
+        "Getwd",
+        "Hostname",
+        "IsExist",
+        "IsNotExist",
+        "IsPathSeparator",
+        "IsPermission",
+        "IsTimeout",
+        "Lchown",
+        "Link",
+        "LookupEnv",
+        "Lstat",
+        "Mkdir",
+        "MkdirAll",
+        "MkdirTemp",
+        "NewFile",
+        "NewSyscallError",
+        "Open",
+        "OpenFile",
+        "OpenInRoot",
+        "OpenRoot",
+        "Pipe",
+        "ReadDir",
+        "ReadFile",
+        "Readlink",
+        "Remove",
+        "RemoveAll",
+        "Rename",
+        "SameFile",
+        "Setenv",
+        "StartProcess",
+        "Stat",
+        "Symlink",
+        "TempDir",
+        "Truncate",
+        "Unsetenv",
+        "UserCacheDir",
+        "UserConfigDir",
+        "UserHomeDir",
+        "WriteFile"
+      ],
+      "omit_reason": {
+        "DevNull": "value/type differs across OS or missing",
+        "O_APPEND": "value/type differs across OS or missing",
+        "O_CREATE": "value/type differs across OS or missing",
+        "O_EXCL": "value/type differs across OS or missing",
+        "O_SYNC": "value/type differs across OS or missing",
+        "O_TRUNC": "value/type differs across OS or missing",
+        "PathListSeparator": "value/type differs across OS or missing",
+        "PathSeparator": "value/type differs across OS or missing",
+        "method File.SyscallConn": "not expressible: package syscall is not in the crossos stdlib contract"
+      }
+    },
+    "path": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": null,
+      "opaque": null,
+      "omitted": null,
+      "vars": [
+        "ErrBadPattern"
+      ],
+      "consts": null,
+      "funcs": [
+        "Base",
+        "Clean",
+        "Dir",
+        "Ext",
+        "IsAbs",
+        "Join",
+        "Match",
+        "Split"
+      ]
+    },
+    "reflect": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "ChanDir",
+        "Kind",
+        "MapIter",
+        "Method",
+        "MyOSFlag",
+        "SelectCase",
+        "SelectDir",
+        "SliceHeader",
+        "StringHeader",
+        "StructField",
+        "StructTag",
+        "Type",
+        "Value",
+        "ValueError"
+      ],
+      "opaque": null,
+      "omitted": [
+        "TypeAssert",
+        "TypeFor"
+      ],
+      "vars": null,
+      "consts": [
+        "Array",
+        "Bool",
+        "BothDir",
+        "Chan",
+        "Complex128",
+        "Complex64",
+        "Float32",
+        "Float64",
+        "Func",
+        "Int",
+        "Int16",
+        "Int32",
+        "Int64",
+        "Int8",
+        "Interface",
+        "Invalid",
+        "Map",
+        "Pointer",
+        "Ptr",
+        "RecvDir",
+        "SelectDefault",
+        "SelectRecv",
+        "SelectSend",
+        "SendDir",
+        "Slice",
+        "String",
+        "Struct",
+        "Uint",
+        "Uint16",
+        "Uint32",
+        "Uint64",
+        "Uint8",
+        "Uintptr",
+        "UnsafePointer"
+      ],
+      "funcs": [
+        "Append",
+        "AppendSlice",
+        "ArrayOf",
+        "ChanOf",
+        "Copy",
+        "DeepEqual",
+        "FuncOf",
+        "Indirect",
+        "MakeChan",
+        "MakeFunc",
+        "MakeMap",
+        "MakeMapWithSize",
+        "MakeSlice",
+        "MapOf",
+        "MyOSFlagKind",
+        "MyOSFlagMustBe",
+        "MyOSFlagMustBeAssignable",
+        "MyOSFlagMustBeAssignableSlow",
+        "MyOSFlagMustBeExported",
+        "MyOSFlagMustBeExportedSlow",
+        "MyOSFlagPanicNotMap",
+        "MyOSFlagRo",
+        "MyOSPurgeModuleCaches",
+        "MyOSTypeFromABI",
+        "New",
+        "NewAt",
+        "PointerTo",
+        "PtrTo",
+        "Select",
+        "SliceAt",
+        "SliceOf",
+        "StructOf",
+        "Swapper",
+        "TypeOf",
+        "ValueOf",
+        "VisibleFields",
+        "Zero"
+      ],
+      "omit_reason": {
+        "TypeAssert": "generic function is not in the initial portable contract",
+        "TypeFor": "generic function is not in the initial portable contract"
+      }
+    },
+    "regexp": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "Regexp"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": null,
+      "funcs": [
+        "Compile",
+        "CompilePOSIX",
+        "Match",
+        "MatchReader",
+        "MatchString",
+        "MustCompile",
+        "MustCompilePOSIX",
+        "QuoteMeta"
+      ]
+    },
+    "regexp/syntax": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "EmptyOp",
+        "Error",
+        "ErrorCode",
+        "Flags",
+        "Inst",
+        "InstOp",
+        "Op",
+        "Prog",
+        "Regexp"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": [
+        "ClassNL",
+        "DotNL",
+        "EmptyBeginLine",
+        "EmptyBeginText",
+        "EmptyEndLine",
+        "EmptyEndText",
+        "EmptyNoWordBoundary",
+        "EmptyWordBoundary",
+        "ErrInternalError",
+        "ErrInvalidCharClass",
+        "ErrInvalidCharRange",
+        "ErrInvalidEscape",
+        "ErrInvalidNamedCapture",
+        "ErrInvalidPerlOp",
+        "ErrInvalidRepeatOp",
+        "ErrInvalidRepeatSize",
+        "ErrInvalidUTF8",
+        "ErrLarge",
+        "ErrMissingBracket",
+        "ErrMissingParen",
+        "ErrMissingRepeatArgument",
+        "ErrNestingDepth",
+        "ErrTrailingBackslash",
+        "ErrUnexpectedParen",
+        "FoldCase",
+        "InstAlt",
+        "InstAltMatch",
+        "InstCapture",
+        "InstEmptyWidth",
+        "InstFail",
+        "InstMatch",
+        "InstNop",
+        "InstRune",
+        "InstRune1",
+        "InstRuneAny",
+        "InstRuneAnyNotNL",
+        "Literal",
+        "MatchNL",
+        "NonGreedy",
+        "OneLine",
+        "OpAlternate",
+        "OpAnyChar",
+        "OpAnyCharNotNL",
+        "OpBeginLine",
+        "OpBeginText",
+        "OpCapture",
+        "OpCharClass",
+        "OpConcat",
+        "OpEmptyMatch",
+        "OpEndLine",
+        "OpEndText",
+        "OpLiteral",
+        "OpNoMatch",
+        "OpNoWordBoundary",
+        "OpPlus",
+        "OpQuest",
+        "OpRepeat",
+        "OpStar",
+        "OpWordBoundary",
+        "POSIX",
+        "Perl",
+        "PerlX",
+        "Simple",
+        "UnicodeGroups",
+        "WasDollar"
+      ],
+      "funcs": [
+        "Compile",
+        "EmptyOpContext",
+        "IsWordChar",
+        "Parse"
+      ]
+    },
+    "runtime": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "BlockProfileRecord",
+        "Cleanup",
+        "Error",
+        "Frame",
+        "Frames",
+        "Func",
+        "MemProfileRecord",
+        "MemStats",
+        "MyOSScase",
+        "PanicNilError",
+        "Pinner",
+        "StackRecord",
+        "TypeAssertionError"
+      ],
+      "opaque": null,
+      "omitted": [
+        "AddCleanup",
+        "GOOS"
+      ],
+      "vars": [
+        "MemProfileRate",
+        "MyOSDebugItab",
+        "MyOSUnloadDebug"
+      ],
+      "consts": [
+        "Compiler",
+        "GOARCH"
+      ],
+      "funcs": [
+        "BlockProfile",
+        "Breakpoint",
+        "CPUProfile",
+        "Caller",
+        "Callers",
+        "CallersFrames",
+        "FuncForPC",
+        "GC",
+        "GOMAXPROCS",
+        "GOROOT",
+        "Goexit",
+        "GoroutineProfile",
+        "Gosched",
+        "KeepAlive",
+        "LockOSThread",
+        "MemProfile",
+        "MutexProfile",
+        "MyOSCurrentModule",
+        "MyOSDiscardModuleUnload",
+        "MyOSGetItab",
+        "MyOSHostTypes",
+        "MyOSLookupTypeMap",
+        "MyOSModuleHasItabs",
+        "MyOSModuleInUse",
+        "MyOSPrepareModuleUnload",
+        "MyOSRegisterModule",
+        "MyOSRestoreModuleTypemap",
+        "MyOSRestoreModuleUnload",
+        "MyOSRunInitTask",
+        "MyOSSetDebugItab",
+        "MyOSSetModule",
+        "MyOSUnregisterModule",
+        "NumCPU",
+        "NumCgoCall",
+        "NumGoroutine",
+        "ReadMemStats",
+        "ReadTrace",
+        "SetBlockProfileRate",
+        "SetCPUProfileRate",
+        "SetCgoTraceback",
+        "SetDefaultGOMAXPROCS",
+        "SetFinalizer",
+        "SetMutexProfileFraction",
+        "Stack",
+        "StartTrace",
+        "StopTrace",
+        "ThreadCreateProfile",
+        "UnlockOSThread",
+        "Version"
+      ],
+      "omit_reason": {
+        "AddCleanup": "generic function is not in the initial portable contract",
+        "GOOS": "value/type differs across OS or missing"
+      }
+    },
+    "slices": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": null,
+      "opaque": null,
+      "omitted": [
+        "All",
+        "AppendSeq",
+        "Backward",
+        "BinarySearch",
+        "BinarySearchFunc",
+        "Chunk",
+        "Clip",
+        "Clone",
+        "Collect",
+        "Compact",
+        "CompactFunc",
+        "Compare",
+        "CompareFunc",
+        "Concat",
+        "Contains",
+        "ContainsFunc",
+        "Delete",
+        "DeleteFunc",
+        "Equal",
+        "EqualFunc",
+        "Grow",
+        "Index",
+        "IndexFunc",
+        "Insert",
+        "IsSorted",
+        "IsSortedFunc",
+        "Max",
+        "MaxFunc",
+        "Min",
+        "MinFunc",
+        "Repeat",
+        "Replace",
+        "Reverse",
+        "Sort",
+        "SortFunc",
+        "SortStableFunc",
+        "Sorted",
+        "SortedFunc",
+        "SortedStableFunc",
+        "Values"
+      ],
+      "vars": null,
+      "consts": null,
+      "funcs": null,
+      "omit_reason": {
+        "All": "generic function is not in the initial portable contract",
+        "AppendSeq": "generic function is not in the initial portable contract",
+        "Backward": "generic function is not in the initial portable contract",
+        "BinarySearch": "generic function is not in the initial portable contract",
+        "BinarySearchFunc": "generic function is not in the initial portable contract",
+        "Chunk": "generic function is not in the initial portable contract",
+        "Clip": "generic function is not in the initial portable contract",
+        "Clone": "generic function is not in the initial portable contract",
+        "Collect": "generic function is not in the initial portable contract",
+        "Compact": "generic function is not in the initial portable contract",
+        "CompactFunc": "generic function is not in the initial portable contract",
+        "Compare": "generic function is not in the initial portable contract",
+        "CompareFunc": "generic function is not in the initial portable contract",
+        "Concat": "generic function is not in the initial portable contract",
+        "Contains": "generic function is not in the initial portable contract",
+        "ContainsFunc": "generic function is not in the initial portable contract",
+        "Delete": "generic function is not in the initial portable contract",
+        "DeleteFunc": "generic function is not in the initial portable contract",
+        "Equal": "generic function is not in the initial portable contract",
+        "EqualFunc": "generic function is not in the initial portable contract",
+        "Grow": "generic function is not in the initial portable contract",
+        "Index": "generic function is not in the initial portable contract",
+        "IndexFunc": "generic function is not in the initial portable contract",
+        "Insert": "generic function is not in the initial portable contract",
+        "IsSorted": "generic function is not in the initial portable contract",
+        "IsSortedFunc": "generic function is not in the initial portable contract",
+        "Max": "generic function is not in the initial portable contract",
+        "MaxFunc": "generic function is not in the initial portable contract",
+        "Min": "generic function is not in the initial portable contract",
+        "MinFunc": "generic function is not in the initial portable contract",
+        "Repeat": "generic function is not in the initial portable contract",
+        "Replace": "generic function is not in the initial portable contract",
+        "Reverse": "generic function is not in the initial portable contract",
+        "Sort": "generic function is not in the initial portable contract",
+        "SortFunc": "generic function is not in the initial portable contract",
+        "SortStableFunc": "generic function is not in the initial portable contract",
+        "Sorted": "generic function is not in the initial portable contract",
+        "SortedFunc": "generic function is not in the initial portable contract",
+        "SortedStableFunc": "generic function is not in the initial portable contract",
+        "Values": "generic function is not in the initial portable contract"
+      }
+    },
+    "sort": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "Float64Slice",
+        "IntSlice",
+        "Interface",
+        "StringSlice"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": null,
+      "funcs": [
+        "Find",
+        "Float64s",
+        "Float64sAreSorted",
+        "Ints",
+        "IntsAreSorted",
+        "IsSorted",
+        "Reverse",
+        "Search",
+        "SearchFloat64s",
+        "SearchInts",
+        "SearchStrings",
+        "Slice",
+        "SliceIsSorted",
+        "SliceStable",
+        "Sort",
+        "Stable",
+        "Strings",
+        "StringsAreSorted"
+      ]
+    },
+    "strconv": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "NumError"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": [
+        "ErrRange",
+        "ErrSyntax"
+      ],
+      "consts": [
+        "IntSize"
+      ],
+      "funcs": [
+        "AppendBool",
+        "AppendFloat",
+        "AppendInt",
+        "AppendQuote",
+        "AppendQuoteRune",
+        "AppendQuoteRuneToASCII",
+        "AppendQuoteRuneToGraphic",
+        "AppendQuoteToASCII",
+        "AppendQuoteToGraphic",
+        "AppendUint",
+        "Atoi",
+        "CanBackquote",
+        "FormatBool",
+        "FormatComplex",
+        "FormatFloat",
+        "FormatInt",
+        "FormatUint",
+        "IsGraphic",
+        "IsPrint",
+        "Itoa",
+        "ParseBool",
+        "ParseComplex",
+        "ParseFloat",
+        "ParseInt",
+        "ParseUint",
+        "Quote",
+        "QuoteRune",
+        "QuoteRuneToASCII",
+        "QuoteRuneToGraphic",
+        "QuoteToASCII",
+        "QuoteToGraphic",
+        "QuotedPrefix",
+        "Unquote",
+        "UnquoteChar"
+      ]
+    },
+    "strings": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "Builder",
+        "Reader",
+        "Replacer"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": null,
+      "funcs": [
+        "Clone",
+        "Compare",
+        "Contains",
+        "ContainsAny",
+        "ContainsFunc",
+        "ContainsRune",
+        "Count",
+        "Cut",
+        "CutLast",
+        "CutPrefix",
+        "CutSuffix",
+        "EqualFold",
+        "Fields",
+        "FieldsFunc",
+        "FieldsFuncSeq",
+        "FieldsSeq",
+        "HasPrefix",
+        "HasSuffix",
+        "Index",
+        "IndexAny",
+        "IndexByte",
+        "IndexFunc",
+        "IndexRune",
+        "Join",
+        "LastIndex",
+        "LastIndexAny",
+        "LastIndexByte",
+        "LastIndexFunc",
+        "Lines",
+        "Map",
+        "NewReader",
+        "NewReplacer",
+        "Repeat",
+        "Replace",
+        "ReplaceAll",
+        "Split",
+        "SplitAfter",
+        "SplitAfterN",
+        "SplitAfterSeq",
+        "SplitN",
+        "SplitSeq",
+        "Title",
+        "ToLower",
+        "ToLowerSpecial",
+        "ToTitle",
+        "ToTitleSpecial",
+        "ToUpper",
+        "ToUpperSpecial",
+        "ToValidUTF8",
+        "Trim",
+        "TrimFunc",
+        "TrimLeft",
+        "TrimLeftFunc",
+        "TrimPrefix",
+        "TrimRight",
+        "TrimRightFunc",
+        "TrimSpace",
+        "TrimSuffix"
+      ]
+    },
+    "sync": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "Cond",
+        "Locker",
+        "Map",
+        "Mutex",
+        "Once",
+        "Pool",
+        "RWMutex",
+        "WaitGroup"
+      ],
+      "opaque": null,
+      "omitted": [
+        "OnceValue",
+        "OnceValues"
+      ],
+      "vars": null,
+      "consts": null,
+      "funcs": [
+        "NewCond",
+        "OnceFunc"
+      ],
+      "omit_reason": {
+        "OnceValue": "generic function is not in the initial portable contract",
+        "OnceValues": "generic function is not in the initial portable contract"
+      }
+    },
+    "sync/atomic": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "Bool",
+        "Int32",
+        "Int64",
+        "MyOSNoCopy",
+        "Pointer",
+        "Uint32",
+        "Uint64",
+        "Uintptr",
+        "Value"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": null,
+      "funcs": [
+        "AddInt32",
+        "AddInt64",
+        "AddUint32",
+        "AddUint64",
+        "AddUintptr",
+        "AndInt32",
+        "AndInt64",
+        "AndUint32",
+        "AndUint64",
+        "AndUintptr",
+        "CompareAndSwapInt32",
+        "CompareAndSwapInt64",
+        "CompareAndSwapPointer",
+        "CompareAndSwapUint32",
+        "CompareAndSwapUint64",
+        "CompareAndSwapUintptr",
+        "LoadInt32",
+        "LoadInt64",
+        "LoadPointer",
+        "LoadUint32",
+        "LoadUint64",
+        "LoadUintptr",
+        "OrInt32",
+        "OrInt64",
+        "OrUint32",
+        "OrUint64",
+        "OrUintptr",
+        "StoreInt32",
+        "StoreInt64",
+        "StorePointer",
+        "StoreUint32",
+        "StoreUint64",
+        "StoreUintptr",
+        "SwapInt32",
+        "SwapInt64",
+        "SwapPointer",
+        "SwapUint32",
+        "SwapUint64",
+        "SwapUintptr"
+      ],
+      "omit_reason": {
+        "methods of Pointer": "methods on generic types are not in the initial portable contract"
+      }
+    },
+    "time": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "Duration",
+        "Location",
+        "Month",
+        "ParseError",
+        "Ticker",
+        "Time",
+        "Timer",
+        "Weekday"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": [
+        "Local",
+        "UTC"
+      ],
+      "consts": [
+        "ANSIC",
+        "April",
+        "August",
+        "DateOnly",
+        "DateTime",
+        "December",
+        "February",
+        "Friday",
+        "Hour",
+        "January",
+        "July",
+        "June",
+        "Kitchen",
+        "Layout",
+        "March",
+        "May",
+        "Microsecond",
+        "Millisecond",
+        "Minute",
+        "Monday",
+        "Nanosecond",
+        "November",
+        "October",
+        "RFC1123",
+        "RFC1123Z",
+        "RFC3339",
+        "RFC3339Nano",
+        "RFC822",
+        "RFC822Z",
+        "RFC850",
+        "RubyDate",
+        "Saturday",
+        "Second",
+        "September",
+        "Stamp",
+        "StampMicro",
+        "StampMilli",
+        "StampNano",
+        "Sunday",
+        "Thursday",
+        "TimeOnly",
+        "Tuesday",
+        "UnixDate",
+        "Wednesday"
+      ],
+      "funcs": [
+        "After",
+        "AfterFunc",
+        "Date",
+        "FixedZone",
+        "LoadLocation",
+        "LoadLocationFromTZData",
+        "NewTicker",
+        "NewTimer",
+        "Now",
+        "Parse",
+        "ParseDuration",
+        "ParseInLocation",
+        "Since",
+        "Sleep",
+        "Tick",
+        "Unix",
+        "UnixMicro",
+        "UnixMilli",
+        "Until"
+      ]
+    },
+    "unicode": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "CaseRange",
+        "Range16",
+        "Range32",
+        "RangeTable",
+        "SpecialCase"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": [
+        "ASCII_Hex_Digit",
+        "Adlam",
+        "Ahom",
+        "Anatolian_Hieroglyphs",
+        "Arabic",
+        "Armenian",
+        "Avestan",
+        "AzeriCase",
+        "Balinese",
+        "Bamum",
+        "Bassa_Vah",
+        "Batak",
+        "Bengali",
+        "Beria_Erfe",
+        "Bhaiksuki",
+        "Bidi_Control",
+        "Bopomofo",
+        "Brahmi",
+        "Braille",
+        "Buginese",
+        "Buhid",
+        "C",
+        "Canadian_Aboriginal",
+        "Carian",
+        "CaseRanges",
+        "Categories",
+        "CategoryAliases",
+        "Caucasian_Albanian",
+        "Cc",
+        "Cf",
+        "Chakma",
+        "Cham",
+        "Cherokee",
+        "Chorasmian",
+        "Cn",
+        "Co",
+        "Common",
+        "Coptic",
+        "Cs",
+        "Cuneiform",
+        "Cypriot",
+        "Cypro_Minoan",
+        "Cyrillic",
+        "Dash",
+        "Deprecated",
+        "Deseret",
+        "Devanagari",
+        "Diacritic",
+        "Digit",
+        "Dives_Akuru",
+        "Dogra",
+        "Duployan",
+        "Egyptian_Hieroglyphs",
+        "Elbasan",
+        "Elymaic",
+        "Ethiopic",
+        "Extender",
+        "FoldCategory",
+        "FoldScript",
+        "Garay",
+        "Georgian",
+        "Glagolitic",
+        "Gothic",
+        "Grantha",
+        "GraphicRanges",
+        "Greek",
+        "Gujarati",
+        "Gunjala_Gondi",
+        "Gurmukhi",
+        "Gurung_Khema",
+        "Han",
+        "Hangul",
+        "Hanifi_Rohingya",
+        "Hanunoo",
+        "Hatran",
+        "Hebrew",
+        "Hex_Digit",
+        "Hiragana",
+        "Hyphen",
+        "IDS_Binary_Operator",
+        "IDS_Trinary_Operator",
+        "IDS_Unary_Operator",
+        "ID_Compat_Math_Continue",
+        "ID_Compat_Math_Start",
+        "Ideographic",
+        "Imperial_Aramaic",
+        "Inherited",
+        "Inscriptional_Pahlavi",
+        "Inscriptional_Parthian",
+        "Javanese",
+        "Join_Control",
+        "Kaithi",
+        "Kannada",
+        "Katakana",
+        "Kawi",
+        "Kayah_Li",
+        "Kharoshthi",
+        "Khitan_Small_Script",
+        "Khmer",
+        "Khojki",
+        "Khudawadi",
+        "Kirat_Rai",
+        "L",
+        "LC",
+        "Lao",
+        "Latin",
+        "Lepcha",
+        "Letter",
+        "Limbu",
+        "Linear_A",
+        "Linear_B",
+        "Lisu",
+        "Ll",
+        "Lm",
+        "Lo",
+        "Logical_Order_Exception",
+        "Lower",
+        "Lt",
+        "Lu",
+        "Lycian",
+        "Lydian",
+        "M",
+        "Mahajani",
+        "Makasar",
+        "Malayalam",
+        "Mandaic",
+        "Manichaean",
+        "Marchen",
+        "Mark",
+        "Masaram_Gondi",
+        "Mc",
+        "Me",
+        "Medefaidrin",
+        "Meetei_Mayek",
+        "Mende_Kikakui",
+        "Meroitic_Cursive",
+        "Meroitic_Hieroglyphs",
+        "Miao",
+        "Mn",
+        "Modi",
+        "Modifier_Combining_Mark",
+        "Mongolian",
+        "Mro",
+        "Multani",
+        "Myanmar",
+        "N",
+        "Nabataean",
+        "Nag_Mundari",
+        "Nandinagari",
+        "Nd",
+        "New_Tai_Lue",
+        "Newa",
+        "Nko",
+        "Nl",
+        "No",
+        "Noncharacter_Code_Point",
+        "Number",
+        "Nushu",
+        "Nyiakeng_Puachue_Hmong",
+        "Ogham",
+        "Ol_Chiki",
+        "Ol_Onal",
+        "Old_Hungarian",
+        "Old_Italic",
+        "Old_North_Arabian",
+        "Old_Permic",
+        "Old_Persian",
+        "Old_Sogdian",
+        "Old_South_Arabian",
+        "Old_Turkic",
+        "Old_Uyghur",
+        "Oriya",
+        "Osage",
+        "Osmanya",
+        "Other",
+        "Other_Alphabetic",
+        "Other_Default_Ignorable_Code_Point",
+        "Other_Grapheme_Extend",
+        "Other_ID_Continue",
+        "Other_ID_Start",
+        "Other_Lowercase",
+        "Other_Math",
+        "Other_Uppercase",
+        "P",
+        "Pahawh_Hmong",
+        "Palmyrene",
+        "Pattern_Syntax",
+        "Pattern_White_Space",
+        "Pau_Cin_Hau",
+        "Pc",
+        "Pd",
+        "Pe",
+        "Pf",
+        "Phags_Pa",
+        "Phoenician",
+        "Pi",
+        "Po",
+        "Prepended_Concatenation_Mark",
+        "PrintRanges",
+        "Properties",
+        "Ps",
+        "Psalter_Pahlavi",
+        "Punct",
+        "Quotation_Mark",
+        "Radical",
+        "Regional_Indicator",
+        "Rejang",
+        "Runic",
+        "S",
+        "STerm",
+        "Samaritan",
+        "Saurashtra",
+        "Sc",
+        "Scripts",
+        "Sentence_Terminal",
+        "Sharada",
+        "Shavian",
+        "Siddham",
+        "Sidetic",
+        "SignWriting",
+        "Sinhala",
+        "Sk",
+        "Sm",
+        "So",
+        "Soft_Dotted",
+        "Sogdian",
+        "Sora_Sompeng",
+        "Soyombo",
+        "Space",
+        "Sundanese",
+        "Sunuwar",
+        "Syloti_Nagri",
+        "Symbol",
+        "Syriac",
+        "Tagalog",
+        "Tagbanwa",
+        "Tai_Le",
+        "Tai_Tham",
+        "Tai_Viet",
+        "Tai_Yo",
+        "Takri",
+        "Tamil",
+        "Tangsa",
+        "Tangut",
+        "Telugu",
+        "Terminal_Punctuation",
+        "Thaana",
+        "Thai",
+        "Tibetan",
+        "Tifinagh",
+        "Tirhuta",
+        "Title",
+        "Todhri",
+        "Tolong_Siki",
+        "Toto",
+        "Tulu_Tigalari",
+        "TurkishCase",
+        "Ugaritic",
+        "Unified_Ideograph",
+        "Upper",
+        "Vai",
+        "Variation_Selector",
+        "Vithkuqi",
+        "Wancho",
+        "Warang_Citi",
+        "White_Space",
+        "Yezidi",
+        "Yi",
+        "Z",
+        "Zanabazar_Square",
+        "Zl",
+        "Zp",
+        "Zs"
+      ],
+      "consts": [
+        "LowerCase",
+        "MaxASCII",
+        "MaxCase",
+        "MaxLatin1",
+        "MaxRune",
+        "ReplacementChar",
+        "TitleCase",
+        "UpperCase",
+        "UpperLower",
+        "Version"
+      ],
+      "funcs": [
+        "In",
+        "Is",
+        "IsControl",
+        "IsDigit",
+        "IsGraphic",
+        "IsLetter",
+        "IsLower",
+        "IsMark",
+        "IsNumber",
+        "IsOneOf",
+        "IsPrint",
+        "IsPunct",
+        "IsSpace",
+        "IsSymbol",
+        "IsTitle",
+        "IsUpper",
+        "SimpleFold",
+        "To",
+        "ToLower",
+        "ToTitle",
+        "ToUpper"
+      ]
+    },
+    "unicode/utf16": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": null,
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": null,
+      "funcs": [
+        "AppendRune",
+        "Decode",
+        "DecodeRune",
+        "Encode",
+        "EncodeRune",
+        "IsSurrogate",
+        "RuneLen"
+      ]
+    },
+    "unicode/utf8": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": null,
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": [
+        "MaxRune",
+        "RuneError",
+        "RuneSelf",
+        "UTFMax"
+      ],
+      "funcs": [
+        "AppendRune",
+        "DecodeLastRune",
+        "DecodeLastRuneInString",
+        "DecodeRune",
+        "DecodeRuneInString",
+        "EncodeRune",
+        "FullRune",
+        "FullRuneInString",
+        "RuneCount",
+        "RuneCountInString",
+        "RuneLen",
+        "RuneStart",
+        "Valid",
+        "ValidRune",
+        "ValidString"
+      ]
+    },
+    "unique": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "Handle"
+      ],
+      "opaque": null,
+      "omitted": [
+        "Make"
+      ],
+      "vars": null,
+      "consts": null,
+      "funcs": null,
+      "omit_reason": {
+        "Make": "generic function is not in the initial portable contract",
+        "methods of Handle": "methods on generic types are not in the initial portable contract"
+      }
+    },
+    "weak": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "Pointer"
+      ],
+      "opaque": null,
+      "omitted": [
+        "Make"
+      ],
+      "vars": null,
+      "consts": null,
+      "funcs": null,
+      "omit_reason": {
+        "Make": "generic function is not in the initial portable contract",
+        "methods of Pointer": "methods on generic types are not in the initial portable contract"
+      }
+    }
+  }
+}

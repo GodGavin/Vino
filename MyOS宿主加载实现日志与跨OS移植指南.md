@@ -2244,6 +2244,15 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 4. **本地验证**：重建 go/compile/asm（`cmd/go` 构建临时补 dist 生成的 `zdefaultcc.go`，构建后删除）→ `GOOS=myos go env`=`myos amd64`；`go tool dist list` 含 `myos/amd64`；`GOOS=myos go build` 编译 `probe/foo`/`probe/app` 成功（对象 3926B/3092B）；`go test internal/platform go/build cmd/dist` 通过。
 5. **未完成**：M2 标准库桩生成器/合同；M3 模块链接模式 + `-myos-abi=canonical` 镜像/loader；M4 全部 Portable 镜像用 GOOS=myos 重建+hash；M5 三端重验；126 分支未同步。
 
+
+### 2.132 需求更新（crossos/host/依赖机制/测试纪律）+ M2 合同桩与全语料编译通过 + Windows CRLF 修复
+
+1. **需求更新**：portable→crossos（`GOOS=myos` 未指定 host 默认 `host=crossos`）；`GOOS=myos` 可 `host=windows|linux|darwin`，原生 `GOOS=windows|linux|darwin` 对应 `host=windows|linux|darwin`；模块依赖机制（crossos→crossos、crossos→host=windows、按宿主选择依赖、缺失/不匹配报错、引用计数/卸载/热更新、跨模块导出解析；WeCronGo 案例）；充分测试纪律（单测/集成/三端 E2E/真实应用，不接受未测半成品）。写入目标、`MyOS crossos 实现方案.md` §0/§3/§4、规格 §0 需求更新。
+2. **M2 生成器**（`research/verify/stdgen/`）修复链：跨包未导出类型只按名引用、不再深入其底层（`time.Time→Location→zone` 曾致 io/fs 大面积误排除）；`#rv1` 合成结果名→签名丢弃参数名（`sigTail`）；接口逐方法输出（`ifaceBody`）；`math/rand/v2` 泛型方法（方法自带类型参数）跳过；`Hmyos` 之外不涉及；`syscall` 等合同外包→引用即不可表达→排除/不透明；合同域=三端交集（121 包）；不透明接口占位用合法 `interface{ myosCrossosOpaque() }`。
+3. **实测**：桩包 121/121 `go build` 通过；语料 `66/66` prog 目录模块包 `GOOS=myos` 编译通过；`mod98` 对象 6618B 含 stdlib 外部引用（`fmt.Println`/`bufio.Scanner`/`os.File`/`io.Reader`/`strings.TrimSpace` 等）。
+4. **Windows CI CRLF 根因与修复**：GitHub Windows checkout 输出 CRLF（`patch` 日志 “Stripping trailing CRs” 佐证）；`apply-fork.sh` 从工作区 `cp` 的 `zosarch.go` 等带 CRLF 进 GOROOT；`internal/platform TestGenerated` 的 `gofmt` want 为 LF → 字节不等。`apply-fork.sh` 增 `stripcr`（copyfile/copydir 文本文件去 CR）；本机 LF 对比通过，待 CI 复核。
+5. 命名：`check-crossos-source.py`、`gen-crossos-stdlib.sh`、`crossos-stdlib-contract.json`（旧 gate 文件删除）；`rebuild-portable-images.py` 等全量更名留待 M3/M4 一并做。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
