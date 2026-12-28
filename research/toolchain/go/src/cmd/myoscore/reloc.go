@@ -6,6 +6,7 @@ package myoscore
 
 import (
 	"fmt"
+	"os"
 	"strings"
 	"unsafe"
 )
@@ -53,10 +54,11 @@ type RelocState struct {
 	TypesBase      uintptr
 	TypesLimit     uintptr
 
-	NextTypeSlot uintptr
-	NextTramp    uintptr
-	TypeSlots    map[string]uintptr
-	Tramps       map[string]uintptr
+	NextTypeSlot  uintptr
+	NextTramp     uintptr
+	TrampLimit    uintptr // end of the call-trampoline area (0 = legacy fixed gap)
+	TypeSlots     map[string]uintptr
+	Tramps        map[string]uintptr
 	CanonicalOffs map[int32]uintptr
 }
 
@@ -80,7 +82,11 @@ func (s *RelocState) rewriteType(site uintptr, name string, exp HostExport) {
 }
 
 func (s *RelocState) allocTramp() uintptr {
-	if s.NextTramp+16 > s.Base+s.TextSize+s.DataSize+4096 {
+	limit := s.TrampLimit
+	if limit == 0 {
+		limit = s.Base + s.TextSize + s.DataSize + 4096
+	}
+	if s.NextTramp+16 > limit {
 		panic("trampoline area full")
 	}
 	t := s.NextTramp
@@ -100,7 +106,11 @@ func Relocate(s *RelocState) {
 	if s.CanonicalOffs == nil {
 		s.CanonicalOffs = map[int32]uintptr{}
 	}
-	for _, r := range s.Relocs {
+	trace := os.Getenv("MYOS_LOAD_TRACE") != ""
+	for ri, r := range s.Relocs {
+		if trace && ri%20000 == 0 {
+			fmt.Fprintf(os.Stderr, "reloc %d/%d typ=%d sec=%d off=%d\n", ri, len(s.Relocs), r.Typ, r.Section, r.Offset)
+		}
 		site := s.Base + uintptr(r.Offset)
 		if r.Section == 1 {
 			site = s.DataBase + uintptr(r.Offset)
@@ -108,7 +118,13 @@ func Relocate(s *RelocState) {
 		var target uintptr
 		var hostTypeAddr uintptr
 		typ := r.Typ & 0x7fff
-		if typ == 23 || typ == 24 || typ == 10 || typ == 99 || typ == 25 || typ == 102 {
+		// Marker / reachability relocations carry no code or data to patch:
+		// R_CALLIND (10), R_USEFIELD (21), R_USETYPE (22), R_USEIFACE (23),
+		// R_USEIFACEMETHOD (24), R_USENAMEDMETHOD (25), R_KEEP (27) and the
+		// DWARF/PE markers (99, 102). Real applications built from many
+		// third-party packages carry R_KEEP/R_USETYPE relocations that the tiny
+		// demo modules never produced.
+		if typ == 10 || typ == 21 || typ == 22 || typ == 23 || typ == 24 || typ == 25 || typ == 27 || typ == 99 || typ == 102 {
 			continue
 		}
 		if r.SymIndex != 0xffffffff && int(r.SymIndex) < len(s.SymAddr) {
@@ -150,7 +166,7 @@ func Relocate(s *RelocState) {
 			name := imp.Name
 			if name == "runtime.writeBarrier" {
 				start := site - 2
-				if *(*byte)(unsafe.Pointer(start)) != 0x83 || *(*byte)(unsafe.Pointer(start+1)) != 0x3d {
+				if *(*byte)(unsafe.Pointer(start)) != 0x83 || *(*byte)(unsafe.Pointer(start + 1)) != 0x3d {
 					panic("unexpected writeBarrier instruction")
 				}
 				exp, ok := s.Exports[name]

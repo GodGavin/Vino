@@ -2205,12 +2205,27 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 
 ### 2.128 中文双语 help/欢迎卡 + 滚轮增量字段修复（dwButtonState 高 16 位）
 
+> 注：随后把真实大型应用 WeCronGo（77 文件/47 包）整体编译为原生模块并在宿主中实测，期间加固了加载器（汇编桩、动态 trampoline/类型槽区、标记重定位、findfunc 桶表），见 2.129。
+
 1. **滚轮 bug 根因**：`term_windows.go` 把滚轮增量读成 `ControlKeyState >> 16`；MSDN 规定 `MOUSE_WHEELED` 的增量在 `dwButtonState` 高 16 位。真实硬件 `ControlKeyState` 高位恒为 0 → 所有滚轮事件都映射为 `MouseWheelUp`，到顶后无法下滑（用户所见"滑一次卡住"）。修复：`delta := int16(m.ButtonState >> 16)`，为 0 时回退读 `ControlKeyState` 高 16 位（兼容旧注入脚本）；按钮位 `buttons := m.ButtonState & 0xFFFF`；`inject.py` 的 wheel 改写到 `ButtonState` 高 16 位（与真实硬件一致）。新增 `term_windows_test.go`（2 项：双向/交替/小增量/回退/按钮位不受污染）。
 2. **中文双语 help**：新增 `help_zh.go`（`helpOverviewZH` + `helpPagesZH`，全部 24 命令 + 12 专题）；`help.go` `printHelp`：总览英文后中文、详细页中文后英文；`printBlock` 逐行输出。
 3. **中文双语欢迎卡**：`ui.go` `renderWelcome` 增中英文副标题/标语/提示（7 条提示英文+中文，行宽 ≤ 面板内宽）；`notice` 4s→8s。
 4. **测试**：`cmd/myoscore` 26 项（main+1.26 工作树）；`gencheck` 两树 `myosgen-ok`；两份真实控制台 E2E 全过（E2E1 9 节 + E2E2 0/1/1b 新断言）；E2E 行宽与切片改为显示宽度（`cut`/`cells`，CJK=2 列）。
 5. **预览**：`render_buffer.py` 支持 CJK（consola + 微软雅黑逐格绘制）；重生成 10 张预览图（含中文 welcome/help）。
 6. **文档**：指南 §4.1、README、报告 1.179/本日志 2.128/规格 189（1.26：1.177/2.121/187）。
+
+### 2.129 真实大型应用（WeCronGo）模块化与加载器加固（多包模块、无汇编镜像、动态 trampoline、findfunc 桶表）
+
+1. **多包模块**：`-myosmoduleobjs` 传入 46–47 个包归档（`go list -deps` 的非标准库包），metadata exe 链接输出 70 MB 镜像（3.9 MB text/22.8 MB data/86 588 符号/289 710 重定位/914 导入）；入口 `myos/wecron.Run`。
+2. **加载器加固**（windows/linux/darwin 三端主分支 `cmd/myosmeta|linux|darwin/main.go`、`cmd/myoscore/reloc.go`）：
+   - `function size too small`：pclntab 大小为函数边界权威，对象符号更大时用于 `Maxpc` 上界（汇编桩 `x/sys/cpu.cpuid`）。
+   - `scratchBudget(img)` + `RelocState.TrampLimit`：类型槽（8 字节/不同宿主类型）与 trampoline（16 字节/宿主调用重定位、每个 writeBarrier 检查点、32 备用）布局到 rodata 之后，修复大模块 `trampoline area full`（实测 582 tramp/115 type slot）。
+   - `R_KEEP(27)`/`R_USEFIELD(21)`/`R_USETYPE(22)` 标记重定位跳过。
+   - `buildFindFuncData`：按 Go 链接器 `findfunctab` 生成每 4096 字节 20 字节 bucket（16 subbucket、差值钳制 255）的表，修复 3.9 MB 模块文本下 `findfunc` 越界（`fatal error: index out of range` in `copystack`→`unwinder.next`→`findfunc`）。
+   - `MYOS_LOAD_TRACE=1`：重定位进度、阶段、init task 名追踪。
+3. **去汇编**：`prep-wecron-module.py` vendor 后移除 `x/sys/cpu`（汇编 cpuid）并把 `x/image/vector/acc_amd64.s` 换成纯 Go 空实现；`build-wecron-module.sh` 走 `-myostarget=windows/amd64`（portable 镜像会带 Linux 系统调用）。
+4. **实测**：`load`→44 init tasks/82 init fns→`start 1`→HTTP：`/` 200 6306B（微定时标题）、`/static/css/common_home.css` 200 2929B、`/reminds/api/` `/eosram/api/` 401 JSON、`/wxhook` 200；SQLite 落盘 4096B；出站微信 API 40013（假 appid）；`list` gen1 running current；`quit` rc=0。
+5. **回归**：26 项 `cmd/myoscore` 单测、`gencheck`、两份真实控制台 E2E、`module-ctl-demo`、现有镜像在新宿主上全部通过；脚本 `research/verify/build-wecron-module.sh` + `prep-wecron-module.py`；文档 1.180/2.129/190。
 
 ## 3. 关键设计判断（给未来 OS 移植）
 

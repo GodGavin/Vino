@@ -2888,6 +2888,8 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 
 ### 1.179 中文双语 help 与欢迎卡 + 修复真实滚轮"只能上滑一次后卡住"（滚轮增量字段读错）
 
+> 注：随后把真实大型应用 WeCronGo（77 文件/47 包）整体编译为原生模块并在宿主中实测，期间加固了加载器（汇编桩、动态 trampoline/类型槽区、标记重定位、findfunc 桶表），见 1.180。
+
 - **用户反馈**：① 上下滚轮"滑动一次之后就卡住"，不能来回滑；② `help` 说明要有中文（中英双语）；③ Vino 开屏介绍要有中文（中英双语）。
 - **滚轮卡住的根因**：Windows `MOUSE_EVENT_RECORD` 的滚轮增量在 **`dwButtonState` 高 16 位**（有符号），而 `term_windows.go` 的 `translate` 从 `dwControlKeyState` 高 16 位取（真实硬件那里是 0）。于是每个滚轮事件（包括下滑 -120）都被当成"上滑"，第一次上滑到顶后无论怎么滚都停在顶部——即"滑一次就卡住"。我们的注入脚本当时也按错误字段构造事件，所以 E2E 自洽地"通过"，没能暴露。修复：`delta := int16(m.ButtonState >> 16)`（保留 `dwControlKeyState` 高 16 位作为旧脚本兼容回退）；按钮位只取 `ButtonState & 0xFFFF`（避免把滚轮高字误当按键）；`inject.py` 改为按真实硬件布局把增量写进 `ButtonState` 高 16 位。新增 Windows 专用单测 `term_windows_test.go`（`TestWindowsWheelDeltaUsesButtonStateHighWord`：±120 双向、8 轮上/下交替、小增量 ±30/-30、旧回退；`TestWindowsButtonBitsIgnoreWheelHighWord`：滚轮不污染 lastButtons、press/drag/release 正常）。
 - **中文双语 help**（新 `cmd/myoscore/help_zh.go`，`help.go` `printHelp` 双语输出）：`help` 总览 = 英文指南在前、中文指南（快速指南、屏幕、鼠标、复制/粘贴、键盘、命令、镜像路径、专题、演示脚本）在后；`help <command|topic>` = 中文页在前、英文页在后；覆盖全部 24 个命令 + `generations`/`keys`/`mouse`/`layout`/`io`/`modules`/`routes`/`refs`/`copy`/`complete`/`faults` 专题；每条命令页保留 `用法 / usage`、`示例 / example`，与英文页一一对应。
@@ -2895,6 +2897,28 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 - **其它**：复制/粘贴/补全的绿色 `✔` 提示（notice）显示时间 4s→8s，便于阅读与截图；`render_buffer.py` 预览渲染器改为窄字体 + 微软雅黑逐字符按单元格绘制（中文预览不再显示成方框）；新增/更新预览图（welcome、help、copy、complete、unload、unloaded 等均含中文）。
 - **测试**：`cmd/myoscore` 26 项单测（新增 2 项 Windows 滚轮解析回归、欢迎卡双语、help 双语/顺序断言）；真实 Windows 控制台 E2E：`tui_e2e.py`（9 节，滚轮用真实 ButtonState 布局：上滚 170 格→逐格下移找到英文指南→下滚 200 格）与 `tui_e2e2.py`（新增第 0 节双语欢迎卡、第 1 节中文 `help echo` 同屏双语、第 1b 节滚轮上/上/下/下/上/交替回归，断言 `▴ N` 递增/递减/归零/再次上滑成功）全部通过；E2E 行宽校验与列切片改为按**显示宽度**（CJK 占 2 列），适配中文控制台输出。
 - **文档**：指南 §4.1（help 中英双语、欢迎卡双语、滚轮说明、26 项单测/两份 E2E）、README 中英文要点；本报告 1.179/日志 2.128/规格 189。
+
+### 1.180 真实大型 Go 应用（WeCronGo，77 文件/47 包）整体编译为一个原生模块并在宿主中实测
+
+- **目标**：把 `C:\Users\gaowei1-tw\cherrystudioprojects\wecrongo`（微定时 WeCronGo：`net/http` Web 服务 + 调度器 + 微信回调 + EOS RAM 价格检查 + `embed` 前端资源 + modernc SQLite + `x/image` 海报渲染 + `x/image/font/opentype` 等，`go 1.26.6`，含 4 个外部依赖树/37→47 个非标准库包）**整体**编译成一个 MyOS 模块镜像，交给宿主加载、启动并实测真实 HTTP 服务。
+- **构建方式**（新增 [build-wecron-module.sh](<research/verify/build-wecron-module.sh>)、[prep-wecron-module.py](<research/verify/prep-wecron-module.py>)）：
+  - 复制项目到 `research/proto/progwecron`（跳过 `.git`/`.tests`/`cache`，保留 `WeCron/WeCron` 内嵌资源树），模块路径 `wecrongo`→`myos`，根包 `main`→`wecron` 且 `main()`→`Run() int`（默认 serve；运维子命令由 `WECRON_ARGS` 指定）；新增入口包 `myos/wecron`（`Run()` 调根包 `Run()`）与 `meta/main.go`（`-myosout` metadata 链接用）。
+  - **多包模块**：`-myosmoduleobjs` 接受逗号分隔的包归档列表——用 `go list -deps` 列出 46/47 个非标准库包（应用 `internal/*` + `x/image`、`x/text`、`google/uuid`、`modernc.org/sqlite`、`modernc.org/libc`、`go-humanize`、`bigfft`、`x/sys/windows` 等），逐包 `go build -trimpath -gcflags=all=-l -o <pkg>.o`，再链接 metadata exe 同时输出 `modwecron-win-meta.myx`（**70 MB**，text 3.9 MB / data 22.8 MB / 86 588 符号 / 289 710 重定位 / 914 导入）；标准库符号仍由宿主 ABI/manifest 解析。
+  - **Windows 目标**（`-myostarget=windows/amd64`）：该应用的第三方依赖（modernc SQLite 的 libc、`x/sys`）含平台相关代码，portable 镜像（linux/amd64 对象）会在 Windows 宿主里执行 Linux 系统调用；真实集成用 Windows 目标镜像，由 `myosmeta.exe`（1.27.5 宿主）加载。
+  - **去掉第三方汇编**：模块镜像只携带各包归档里的 Go 代码（汇编对象不会进入镜像）；`golang.org/x/sys/cpu`（`cpuid`/`xgetbv` 汇编）与 `golang.org/x/image/vector`（`acc_amd64.s` SIMD 内核）改为 vendor 内纯 Go 回退：vector 设 `haveAccumulateSIMD=false` 并提供空实现，移除 `acc_amd64.s` 与 `x/sys/cpu`（仅 vector 引用它）。
+- **为真实应用加固宿主加载器**（`cmd/myosmeta|linux|darwin/main.go` 与 `cmd/myoscore/reloc.go`；小的演示模块都不触发这些路径）：
+  1. **汇编桩函数大小**：`golang.org/x/sys/cpu.cpuid` 等汇编符号的对象体积大于 pclntab 函数大小，原先直接 `panic("function size too small: ...")` 拒绝整个模块；改为以 pclntab 为函数边界权威、保留对象大小作为文本范围（`Maxpc`）上界。
+  2. **动态 trampoline/type-slot 暂存区**：原先固定 256 字节类型槽 + 4 KiB 区域（仅够 ~250 次宿主调用）；WeCronGo 需要 **582 个 trampoline** 与 **115 个宿主类型槽**。新增 `scratchBudget(img)`：按镜像重定位统计（每个不同的宿主类型一次 8 字节槽；每个宿主函数调用重定位一次 16 字节 trampoline（按重定位计数上界，另加每个 `runtime.writeBarrier` 检查点与 32 个备用））；布局改为 **rodata 之后**：类型槽区 + trampoline 区（不再覆盖 rodata），`RelocState.TrampLimit` 限定上界。
+  3. **标记类重定位**：`R_KEEP(27)`、`R_USEFIELD(21)`、`R_USETYPE(22)`（以及原有 `R_CALLIND`/`R_USEIFACE*`/`R_USENAMEDMETHOD`/DWARF 标记）不改写代码/数据，直接跳过；第三方包才会产生 `R_KEEP`。
+  4. **findfunc 桶表**：原先固定 20 字节（一个 bucket，仅覆盖 4 KiB 文本）；3.9 MB 模块文本在栈增长 `copystack`→`findfunc` 时越界（`fatal error: index out of range`）。按 Go 链接器 `findfunctab` 方案（每 4096 字节一个 20 字节 bucket，16 个 256 字节 subbucket，索引为 ftab 下标、差值 >255 时钳制为 255（向前扫描仍正确））为模块完整文本范围生成桶表。
+  5. 可开关的加载追踪 `MYOS_LOAD_TRACE=1`（重定位进度、Stage、init task 名），用于定位上述问题。
+- **实测结果**（`research/verify/bin/myosmeta.exe` 或开发宿主，`WECRON_ADDR=127.0.0.1:18080 WECRON_DB_PATH=...`，`ctl` 脚本 `load` → `start 1` → `sleep 45000` → `list` → `quit`）：
+  - `load` 成功：`gen 1 loaded: myos/wecron.Run`；**44 个 init task / 82 个 init 函数**（含 `modernc.org/sqlite/lib` 的 41 个）按依赖顺序执行，无崩溃。
+  - `start 1` 后运行：模块日志经 `[gen 1]` 前缀进入控制台：`WeCronGo 启动: host=http://wecron.betacat.io tz=Asia/Shanghai`、`SQLite 持久化：...wecron-test.db`（真实写入 4096 字节 SQLite 库文件）、`HTTP 监听 127.0.0.1:18080`、`scheduler: no more jobs, waiting until a job is added`、`Current price is 0.347056`；对微信 API 的 HTTPS 调用真实发出并收到业务错误 `wechat api error 40013: invalid appid`（测试用假 appid，网络/TLS/JSON 路径正常）。
+  - HTTP 实测：`GET /` → **200**，6306 字节，`<title>微定时(WeCron) - 微信上的定时提醒</title>`（`embed.FS` 前端模板/静态资源经宿主 `io/fs`/`net/http` 正常读取）；`GET /static/css/common_home.css` → **200**，2929 字节 `text/css`（模块 `embed.FS` 实现的 `fs.FS` 被宿主标准库读取）；`GET /reminds/api/`、`GET /eosram/api/` → **401** `{"detail":"Authentication credentials were not provided."}`（应用鉴权逻辑正常）；`GET /wxhook?...` → 200 `Welcome to WeCron`；`/reminds/`、`/eosram/` 页面返回 500 是应用在假 appid 下取微信用户资料失败（日志对应 `wechat api error 40013`），非加载/运行故障；`/profile/` 404（应用路由为 `/profile/api/`）。
+  - 宿主 `list` 显示 gen 1 `Active 0 running current`；`quit` 干净退出（`rc=0`）；宿主在模块运行期间控制台/其它命令照常工作。
+- **结论/边界**：MyOS 的"纯 Go 原生机器码模块"可以承载真实大型应用（Web 服务 + SQLite + 嵌入资源 + 图片渲染）：`os.Stdin/out/err` 隔离、`embed.FS`/`fs.FS`、`database/sql` 驱动注册、`net/http`、出站 HTTPS、cron/定时器、GC/栈增长均在宿主中实际跑通。约束：① 模块镜像不带汇编，第三方汇编需纯 Go 回退或改 vendor；② 含平台相关系统调用的第三方包应做 OS 定向镜像（portable 仅适合只用标准库/宿主路由 I/O 的模块）；③ 镜像与宿主 ABI 绑定（本镜像为 1.27.5 宿主；1.26 分支加载器未同步这些加固）；④ `Run()` 常驻服务不返回，`unload` 需先让其结束（宿主 `quit`/进程退出释放映射）。
+- **测试/文档**：现有 26 项 `cmd/myoscore` 单测、两份真实控制台 E2E、`myosgencheck`、`module-ctl-demo` 与全部现有模块镜像在加固后的宿主上回归通过；新增脚本 [build-wecron-module.sh](<research/verify/build-wecron-module.sh>)/[prep-wecron-module.py](<research/verify/prep-wecron-module.py>)（可用 `WECRON_SRC` 指向用户项目重建）；本报告 1.180/日志 2.129/规格 190。
 
 ## 2. 跨 OS 与宿主机制验证
 

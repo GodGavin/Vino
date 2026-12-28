@@ -42,7 +42,6 @@ func hostManifestPath() string {
 	return "/init.myosmanifest"
 }
 
-
 func hostAnchor() {}
 
 //go:linkname hostMorestack runtime.morestack_noctxt
@@ -117,7 +116,7 @@ func runtimeGetItab(inter *abi.InterfaceType, typ *abi.Type, canfail bool) *abi.
 
 type typeAssertionErrorMirror struct {
 	iface, concrete, asserted unsafe.Pointer
-	missingMethod           string
+	missingMethod             string
 }
 
 func tryGetItab(inter *abi.InterfaceType, typ *abi.Type) (it *abi.ITab, msg string) {
@@ -139,6 +138,7 @@ var hostGCBits02 = [8]byte{0x02}
 var hostGCBits04 = [8]byte{0x04}
 var hostGCBits0f06 = [8]byte{0x0f, 0x06}
 var hostI mod46.I = mod46.MakeI()
+
 func forceInterface() int {
 	return hostI.M()
 }
@@ -164,6 +164,7 @@ func hostEqualFunc(t reflect.Type) uintptr {
 	at := (*abi.Type)(unsafe.Pointer(hostTypePtr(t)))
 	return *(*uintptr)(unsafe.Pointer(&at.Equal))
 }
+
 var hostMemequal0Func = hostMemequal0
 
 func hostMemequal0Funcval() uintptr {
@@ -172,12 +173,11 @@ func hostMemequal0Funcval() uintptr {
 
 type hostExport = myoscore.HostExport
 
-
 func hostExports(syms map[string]uintptr, hostBase uintptr, manifest *myoscore.Manifest) map[string]hostExport {
 	manual := map[string]hostExport{
-		"runtime.memequal0·f":      {ABI: 0, Addr: hostMemequal0Funcval()},
-		"runtime.memequal64·f":     {ABI: 0, Addr: hostEqualFunc(reflect.TypeOf(0))},
-		"runtime.interequal·f":     {ABI: 0, Addr: hostEqualFunc(reflect.TypeOf((*any)(nil)).Elem())},
+		"runtime.memequal0·f":  {ABI: 0, Addr: hostMemequal0Funcval()},
+		"runtime.memequal64·f": {ABI: 0, Addr: hostEqualFunc(reflect.TypeOf(0))},
+		"runtime.interequal·f": {ABI: 0, Addr: hostEqualFunc(reflect.TypeOf((*any)(nil)).Elem())},
 	}
 	return myoscore.BuildHostExports(syms, hostBase, manifest, manual)
 }
@@ -250,18 +250,50 @@ type itab = myoscore.Itab
 type _type = myoscore.Type
 type moduledata = myoscore.ModuleData
 
-
 var (
-	gcDummy       byte
-	moduleGCMasks [][]byte
-	loadedModules []*loadedModule
-	unloadTestRef uintptr
+	gcDummy           byte
+	moduleGCMasks     [][]byte
+	loadedModules     []*loadedModule
+	unloadTestRef     uintptr
 	unloadTestClosure func()
-	unloadTestSlice []unsafe.Pointer
-	imagePath     = "/mod8-meta.myx"
+	unloadTestSlice   []unsafe.Pointer
+	imagePath         = "/mod8-meta.myx"
 )
 
 func alignUp(x, a int) int { return (x + a - 1) &^ (a - 1) }
+
+func scratchBudget(img myImage) (typeSlotBytes, trampBytes int) {
+	nTypes, nTramps := 0, 0
+	seenTypes := map[string]bool{}
+	for _, r := range img.relocs {
+		typ := r.typ & 0x7fff
+		name := ""
+		if r.symIndex != 0xffffffff && int(r.symIndex) < len(img.syms) {
+			name = img.syms[r.symIndex].name
+		} else if r.importIdx != 0xffffffff && int(r.importIdx) < len(img.imports) {
+			name = img.imports[r.importIdx].name
+		}
+		if typ == 14 && strings.HasPrefix(name, "type:") {
+			if !seenTypes[name] {
+				seenTypes[name] = true
+				nTypes++
+			}
+		}
+		if r.importIdx != 0xffffffff && int(r.importIdx) < len(img.imports) {
+			iname := img.imports[r.importIdx].name
+			if iname == "runtime.writeBarrier" {
+				nTramps++
+			} else if typ == 7 && !strings.HasPrefix(iname, "type:") && iname != "runtime.morestack" && iname != "runtime.morestack_noctxt" {
+				nTramps++
+			}
+		}
+	}
+	// Over-provision: one 8-byte slot per distinct host-type name used by a
+	// type-load reloc (module-local names included, they cost nothing) and one
+	// 16-byte trampoline per host-call reloc (not just per distinct name) plus
+	// one per writeBarrier site and 32 spare trampolines.
+	return alignUp(8*(nTypes+32), 16), alignUp(16*(nTramps+32), 16)
+}
 
 func mmapNear(size int, anchor uintptr) ([]byte, error) {
 	// Try hint addresses around the host anchor. MAP_FIXED is deliberately not
@@ -294,10 +326,10 @@ func mmapNear(size int, anchor uintptr) ([]byte, error) {
 
 type imgSection struct{ data []byte }
 type imgSymbol struct {
-	name             string
-	section          uint32
-	offset, size     uint64
-	kind, abi        uint32
+	name         string
+	section      uint32
+	offset, size uint64
+	kind, abi    uint32
 }
 type imgImport struct {
 	name string
@@ -305,23 +337,23 @@ type imgImport struct {
 	sig  string
 }
 type imgReloc struct {
-	section            uint32
-	offset             uint64
-	typ                uint32
+	section             uint32
+	offset              uint64
+	typ                 uint32
 	symIndex, importIdx uint32
-	addend             int64
+	addend              int64
 }
 type myImage struct {
-	sections    []imgSection
-	syms        []imgSymbol
-	imports     []imgImport
-	relocs      []imgReloc
-	sigAware    bool
-	target      string
-	abi         string
-	pclntab     []byte
+	sections     []imgSection
+	syms         []imgSymbol
+	imports      []imgImport
+	relocs       []imgReloc
+	sigAware     bool
+	target       string
+	abi          string
+	pclntab      []byte
 	gofuncOffset int
-	entry       int
+	entry        int
 	// Go 1.27 contiguous types region metadata (image record 11).
 	typeDescLen uint64
 	itabOffset  uint64
@@ -368,7 +400,7 @@ func (b *imageBuilder) AddReloc(section uint32, offset uint64, typ uint32, symIn
 	b.img.relocs = append(b.img.relocs, imgReloc{section: section, offset: offset, typ: typ, symIndex: symIndex, importIdx: importIdx, addend: addend})
 }
 func (b *imageBuilder) SetTarget(target string) { b.img.target = target }
-func (b *imageBuilder) SetABI(abi string) { b.img.abi = abi }
+func (b *imageBuilder) SetABI(abi string)       { b.img.abi = abi }
 func (b *imageBuilder) SetPclntab(data []byte)  { b.img.pclntab = data }
 func (b *imageBuilder) SetGofuncOffset(off int) { b.img.gofuncOffset = off }
 func (b *imageBuilder) SetEntry(entry int)      { b.img.entry = entry }
@@ -479,9 +511,9 @@ type harnessEnv struct {
 	gcData    *uint8
 }
 
-func (e *harnessEnv) EntryName() string { return e.entryName }
-func (e *harnessEnv) EntryAddr() uintptr { return e.entryAddr }
-func (e *harnessEnv) Call(fn uintptr, a, b int) int { return callAdd(fn, a, b) }
+func (e *harnessEnv) EntryName() string                   { return e.entryName }
+func (e *harnessEnv) EntryAddr() uintptr                  { return e.entryAddr }
+func (e *harnessEnv) Call(fn uintptr, a, b int) int       { return callAdd(fn, a, b) }
 func (e *harnessEnv) SymAddr(name string) (uintptr, bool) { v, ok := e.syms[name]; return v, ok }
 func (e *harnessEnv) SymInt(name string) (int, bool) {
 	v, ok := e.syms[name]
@@ -907,7 +939,9 @@ func loadModule(path string, exports map[string]hostExport) *loadedModule {
 	}
 	textSize := alignUp(len(text), 16)
 	dataSize := alignUp(len(data), 16)
-	total := textSize + dataSize + len(rodata) + 4096
+	rodataSize := alignUp(len(rodata), 16)
+	typeSlotBytes, trampBytes := scratchBudget(img)
+	total := textSize + dataSize + rodataSize + typeSlotBytes + trampBytes + 4096
 	mem, err := mmapNear(total, hostTypePtr(reflect.TypeOf(func() int { return 0 })))
 	if err != nil {
 		panic(err)
@@ -961,7 +995,13 @@ func loadModule(path string, exports map[string]hostExport) *loadedModule {
 			continue
 		}
 		if sz < uint32(s.size) {
-			panic("function size too small: " + s.name)
+			// Assembly stubs that come in through third-party packages (for
+			// example golang.org/x/sys/cpu.cpuid, whose object symbol size is
+			// padded past the pclntab function size) must not reject the whole
+			// module: the pclntab entry is authoritative for the function
+			// boundaries, and the larger object size is kept for the module's
+			// text range so Maxpc still covers the whole symbol.
+			sz = uint32(s.size)
 		}
 		off := uint32(s.offset)
 		binary.LittleEndian.PutUint32(pclnData[pclnOff+int(fc):], off)
@@ -980,11 +1020,75 @@ func loadModule(path string, exports map[string]hostExport) *loadedModule {
 	}
 	ftabData = append(ftabData, functab{Entryoff: maxEnd, Funcoff: 0})
 	binary.LittleEndian.PutUint64(pclnData[8:], uint64(len(funcs)))
-	findFuncData = make([]byte, 20)
-	nextTypeSlot := base + uintptr(textSize) + uintptr(len(data))
-	nextTypeSlot = base + uintptr(alignUp(int(nextTypeSlot-base), 8))
-	nextTramp := base + uintptr(textSize) + uintptr(len(data)) + 256
-	nextTramp = base + uintptr(alignUp(int(nextTramp-base), 16))
+	// Build the findfunc bucket table for the module's whole text range (one
+	// 20-byte bucket per 4096 bytes, 16 subbuckets of 256 bytes; same scheme
+	// as the Go linker's findfunctab). The old single 20-byte table only
+	// covered tiny demo modules: with megabytes of text findfunc() indexed
+	// outside ftab while unwinding a module stack (fatal "index out of range").
+	buildFindFuncData := func(minOff, maxOff uint32) []byte {
+		const subBuckets = 16
+		const subBucketSize = 256 // abi.FuncTabBucketSize / subBuckets (bucket = 4096)
+		const bucketSize = subBucketSize * subBuckets
+		const noIdx = int32(0x7fffffff)
+		n := int32((maxOff - minOff + subBucketSize - 1) / subBucketSize)
+		nBuckets := int((maxOff - minOff + bucketSize - 1) / bucketSize)
+		if nBuckets < 1 {
+			nBuckets = 1
+		}
+		indexes := make([]int32, n)
+		for i := range indexes {
+			indexes[i] = noIdx
+		}
+		for i := range funcs {
+			p := funcs[i].offset
+			q := maxOff
+			if i+1 < len(funcs) {
+				q = funcs[i+1].offset
+			}
+			if q <= p {
+				q = p + 1
+			}
+			for off := p; off < q; off += subBucketSize {
+				k := int32((off - minOff) / subBucketSize)
+				if k >= 0 && k < n && indexes[k] > int32(i) {
+					indexes[k] = int32(i)
+				}
+			}
+			k := int32((q - 1 - minOff) / subBucketSize)
+			if k >= 0 && k < n && indexes[k] > int32(i) {
+				indexes[k] = int32(i)
+			}
+		}
+		out := make([]byte, nBuckets*20)
+		for b := 0; b < nBuckets; b++ {
+			base := indexes[b*subBuckets]
+			if base == noIdx {
+				base = 0
+			}
+			binary.LittleEndian.PutUint32(out[b*20:], uint32(base))
+			for j := 0; j < subBuckets && b*subBuckets+j < int(n); j++ {
+				idx := indexes[b*subBuckets+j]
+				v := byte(0)
+				if idx != noIdx && idx > base {
+					d := idx - base
+					if d > 255 {
+						d = 255 // scanning forward from an earlier index is still correct
+					}
+					v = byte(d)
+				}
+				out[b*20+4+j] = v
+			}
+		}
+		return out
+	}
+	findFuncData = buildFindFuncData(funcs[0].offset, maxEnd)
+	// The scratch area lives after the rodata copy: host-type slots
+	// first, then call trampolines (sized from the image, see
+	// scratchBudget).
+	scratchBase := dataBase + uintptr(dataSize+rodataSize)
+	nextTypeSlot := base + uintptr(alignUp(int(scratchBase-base), 8))
+	nextTramp := base + uintptr(alignUp(int(nextTypeSlot-base)+typeSlotBytes, 16))
+	trampLimit := nextTramp + uintptr(trampBytes)
 	// R_ADDROFF is section-relative in the Go linker (target offset within the
 	// types section), and the runtime resolves NameOff/TypeOff as md.Types+off.
 	// Compute the module types base before relocations so type descriptors encode
@@ -1015,11 +1119,11 @@ func loadModule(path string, exports map[string]hostExport) *loadedModule {
 	state := &myoscore.RelocState{
 		Base: base, DataBase: dataBase,
 		TextSize: uintptr(textSize), DataSize: uintptr(len(data)),
-		SymAddr: symAddr,
-		Exports: exports,
+		SymAddr:  symAddr,
+		Exports:  exports,
 		HostSigs: hostSigs, SigAware: img.sigAware,
 		TypesBase: typesBase, TypesLimit: typesLimit,
-		NextTypeSlot: nextTypeSlot, NextTramp: nextTramp,
+		NextTypeSlot: nextTypeSlot, NextTramp: nextTramp, TrampLimit: trampLimit,
 	}
 	state.Syms = make([]myoscore.RelocSymbol, len(img.syms))
 	for i, s := range img.syms {
@@ -1048,7 +1152,7 @@ func loadModule(path string, exports map[string]hostExport) *loadedModule {
 		FuncnameOff: funcnameOff, CuOff: cuOff, FiletabOff: filetabOff, PctabOff: pctabOff, PclnOff: pclnOff,
 		GofuncOffset: img.gofuncOffset,
 		Rodata:       rodataBase,
-		Base: base, DataBase: dataBase, TextSize: uintptr(textSize), DataSize: uintptr(len(data)),
+		Base:         base, DataBase: dataBase, TextSize: uintptr(textSize), DataSize: uintptr(len(data)),
 		Minpc: base + uintptr(funcs[0].offset), Maxpc: base + uintptr(maxEnd),
 		TypesBase: typesBase, TypesEnd: typesLimit, Typelinks: typelinks,
 		TypeDescLen: uintptr(img.typeDescLen), ItabOffset: uintptr(img.itabOffset), ItabSize: uintptr(img.itabSize),

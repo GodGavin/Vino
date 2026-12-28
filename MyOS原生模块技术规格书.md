@@ -723,6 +723,9 @@ UnloadModule(handle) -> status
 > 注：随后新增中文双语 help 与欢迎卡，并修复真实滚轮"只能上滑一次后卡住"（滚轮增量应从 `dwButtonState` 高 16 位读取），见 189。
 
 189. **中文双语 help/欢迎卡与滚轮增量修复**：`term_windows.go` 滚轮增量改读 `dwButtonState` 高 16 位（`ControlKeyState` 回退），按钮位 `ButtonState & 0xFFFF`；`inject.py` 同步真实布局；新增 `term_windows_test.go` 2 项（双向/交替/小增量/回退/按钮位）；新增 `help_zh.go`（`helpOverviewZH` + `helpPagesZH`，24 命令 + 12 专题），`printHelp` 输出中英双语（总览英→中，命令页中→英）；`renderWelcome` 中英双语标语/提示（窄行宽不截断）；`notice` 8s；`cmd/myoscore` 26 项单测与两份真实控制台 E2E（含滚轮上下往返回归）通过；预览渲染器支持 CJK，重生成 10 张预览图。
+> 注：随后把真实大型应用 WeCronGo（77 文件/47 包）整体编译为原生模块并在宿主中实测，期间加固了加载器（汇编桩、动态 trampoline/类型槽区、标记重定位、findfunc 桶表），见 190。
+
+190. **真实大型应用模块化（WeCronGo）+ 加载器加固**：多包模块（`-myosmoduleobjs` 逗号分隔 46–47 个包归档，70 MB 镜像、289 710 重定位）；三端主分支加载器：汇编桩函数大小以 pclntab 为权威、`scratchBudget` 动态 trampoline/类型槽区（置于 rodata 后、`TrampLimit` 限界，实测 582 tramp/115 槽）、跳过 `R_KEEP/R_USEFIELD/R_USETYPE` 标记重定位、`buildFindFuncData` 按链接器方案生成完整 findfunc 桶表（修复大文本 `findfunc` 越界）；`MYOS_LOAD_TRACE` 诊断；`research/verify/prep-wecron-module.py` + `build-wecron-module.sh`（vendor 去第三方汇编、`-myostarget=windows/amd64`）；实测 `load`→44 init task→HTTP `/` 200、`/static/*` 200（embed.FS 跨模块 fs.FS）、`/reminds/api//eosram/api/` 401、`/wxhook` 200、SQLite 落盘、出站 HTTPS 微信 API、`quit` rc=0；现有单测/E2E/镜像回归通过。
 
 
 ### 7.2 尚未验证/下一步门禁
