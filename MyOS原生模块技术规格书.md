@@ -28,6 +28,7 @@
 > - `GOOS=myos GOARCH=amd64` 独立目标与 `-myos-abi=canonical|native` **尚未实现**：`GOOS=myos go list std` 对所有标准库包报 `not in std`；`internal/goos`/`go/build` 无 `myos` 目标；linker 只有 `-myosout`/`-myosmoduleobjs`/`-myosentry`/`-myostarget`，没有 `-myos-abi`。
 > - 仓库现有 60+ “Portable” 镜像与全部跨 OS 验证均以 **`GOOS=linux` 对象 + `-myostarget=portable`** 构建（正是 v11.0 禁止的“Linux 别名”）；`-myostarget` 只写入镜像并在加载时校验允许的宿主；Portable 与 OS-targeted 共用同一套 hostExports/manifest ABI 校验、重定位与加载路径（`myoscore.Relocate`）。
 > - 这些跨 OS 结果证明的是“OS 无关源码 + 通用 loader/宿主符号绑定”链路在三个宿主上可用，**不构成 Portable 规范目标的实现**。源码 OS 无关性此前无人校验；2026-12-28 新增构建期门禁 `research/verify/check-portable-source.py`：审计 99 个 prog 目录，95 个 OS 无关，OS 专用源码仅 prog23/prog29/prog82（既有 OS-targeted）与 progwecron（真实应用，按规则走 OS-targeted）。
+> - 实施计划、架构与里程碑（M1–M6）见 [MyOS Portable GOOS=myos 实现方案.md](<MyOS Portable GOOS=myos 实现方案.md>)。
 > - 剩余工作见 §7.2“Portable 规范目标”门禁：实现独立 `GOOS=myos` 目标、Portable 标准库/ABI 合同与模块链接模式、构建期拒绝 OS 专用源码，用 `GOOS=myos` 重建全部 Portable 镜像并在三端重验；在此之前不得以 Linux 别名宣称 Portable 已实现。
 
 ---
