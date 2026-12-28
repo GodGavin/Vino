@@ -224,7 +224,7 @@ rem 2) 链接 metadata exe 的同一次链接中直接写出 .myx（-myosout）
   - `mod79b`：`prog79b`，入口 `myos/mod79.Run`；
   - `mod85a` / `mod85b`：`prog85a` / `prog85b`，入口 `myos/mod85.Run`（`Type()` / `Itab()` 用于跨代类型/itab 检查）。
 - **metadata exe 必须与模块对象使用相同 GOOS**（可移植镜像用 `GOOS=linux`）；混用 Windows metadata exe 可能报 `function size too small`。
-> **注意（2026-12-28 更正）**：本节的“可移植镜像”目前使用 `GOOS=linux` 对象构建（过渡实现）；规格/v11.0 要求的独立 `GOOS=myos` 目标与 `-myos-abi=canonical|native` **尚未实现**，v11.0 明确禁止以 Linux 别名替代独立目标。Portable 源码必须 OS 无关：构建前先跑 `python3 research/verify/check-portable-source.py research/proto/progNN`（通过才可用 `-myostarget=portable`；返回 1 说明含 OS 专用源码，必须改用 OS-targeted 目标）。详见规格 §0/§7.2 与验证报告 1.181。
+> **注意（2026-12-28 更正）**：本节的“可移植镜像”目前使用 `GOOS=linux` 对象构建（过渡实现）；规格/v11.0 要求的独立 `GOOS=myos` 目标与 `-myos-abi=canonical|native` **尚未实现**，v11.0 明确禁止以 Linux 别名替代独立目标。Portable 源码必须 OS 无关：构建前先跑 `python3 research/verify/check-crossos-source.py research/proto/progNN`（通过才可用 `-myostarget=portable`；返回 1 说明含 OS 专用源码，必须改用 OS-targeted 目标）。详见规格 §0/§7.2 与验证报告 1.181。
 
 - 仓库自带镜像位于 `research/proto/build/`；62 个可移植镜像的 SHA256 记录在 [research/verify/portable-image-hashes.txt](<research/verify/portable-image-hashes.txt>)，可用 `bash research/verify/check-image-hashes.sh` 校验。
 - 单独加载一个镜像确认宿主正常：

@@ -2158,8 +2158,17 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 
 1. 核查：`GOOS=myos go list std` 全部 `not in std`；`internal/goos`/`go/build` 无 myos；linker 仅 `-myosout/-myosmoduleobjs/-myosentry/-myostarget`（无 `-myos-abi`）；`-myostarget` 仅写镜像并做加载允许校验（`imageparse.go:161`）；portable 镜像一律 `GOOS=linux` 构建（`rebuild-portable-images.py`）；报告/日志/§7.2 此前未记录该缺口。
 2. 撤回与更正：规格 §0 增“实现状态与纠正”、§7.2 增门禁；README（中英）与指南 §3.3 更正；本日志与报告补记；跨 OS 结果重新界定为“OS 无关源码 + 通用 loader/宿主导出绑定”的过渡证据；OS-targeted（含 WeCronGo）结论不变。
-3. 门禁：新增 `research/verify/check-portable-source.py`（OS 标签/文件名后缀、syscall/x-sys/cgo、runtime.GOOS/GOARCH、PathSeparator/Separator/DevNull、syscall.*；unsafe 警告）；审计 99 prog：95 OS 无关，OS 专用仅 prog23/29/82 与 progwecron。
+3. 门禁：新增 `research/verify/check-crossos-source.py`（OS 标签/文件名后缀、syscall/x-sys/cgo、runtime.GOOS/GOARCH、PathSeparator/Separator/DevNull、syscall.*；unsafe 警告）；审计 99 prog：95 OS 无关，OS 专用仅 prog23/29/82 与 progwecron。
 4. 后续：A1（`-myos-abi` 合同字段 + 构建入口强制门禁）→ A2（真 `GOOS=myos` 目标 + Portable 标准库/ABI + 模块链接模式 + 构建期拒绝）→ A3（用 myos 目标重建全部 Portable 镜像、hash、三端 CI 重验、文档）。
+
+
+### 2.132 需求更新（crossos/host/依赖机制/测试纪律）+ M2 合同桩与全语料编译通过 + Windows CRLF 修复
+
+1. **需求更新**：portable→crossos（`GOOS=myos` 未指定 host 默认 `host=crossos`）；`GOOS=myos` 可 `host=windows|linux|darwin`，原生 `GOOS=windows|linux|darwin` 对应 `host=windows|linux|darwin`；模块依赖机制（crossos→crossos、crossos→host=windows、按宿主选择依赖、缺失/不匹配报错、引用计数/卸载/热更新、跨模块导出解析；WeCronGo 案例）；充分测试纪律（单测/集成/三端 E2E/真实应用，不接受未测半成品）。写入目标、`MyOS crossos 实现方案.md` §0/§3/§4、规格 §0 需求更新。
+2. **M2 生成器**（`research/verify/stdgen/`）修复链：跨包未导出类型只按名引用、不再深入其底层（`time.Time→Location→zone` 曾致 io/fs 大面积误排除）；`#rv1` 合成结果名→签名丢弃参数名（`sigTail`）；接口逐方法输出（`ifaceBody`）；`math/rand/v2` 泛型方法（方法自带类型参数）跳过；`Hmyos` 之外不涉及；`syscall` 等合同外包→引用即不可表达→排除/不透明；合同域=三端交集（121 包）；不透明接口占位用合法 `interface{ myosCrossosOpaque() }`。
+3. **实测**：桩包 121/121 `go build` 通过；语料 `66/66` prog 目录模块包 `GOOS=myos` 编译通过；`mod98` 对象 6618B 含 stdlib 外部引用（`fmt.Println`/`bufio.Scanner`/`os.File`/`io.Reader`/`strings.TrimSpace` 等）。
+4. **Windows CI CRLF 根因与修复**：GitHub Windows checkout 输出 CRLF（`patch` 日志 “Stripping trailing CRs” 佐证）；`apply-fork.sh` 从工作区 `cp` 的 `zosarch.go` 等带 CRLF 进 GOROOT；`internal/platform TestGenerated` 的 `gofmt` want 为 LF → 字节不等。`apply-fork.sh` 增 `stripcr`（copyfile/copydir 文本文件去 CR）；本机 LF 对比通过，待 CI 复核。
+5. 命名：`check-crossos-source.py`、`gen-crossos-stdlib.sh`、`crossos-stdlib-contract.json`（旧 gate 文件删除）；`rebuild-portable-images.py` 等全量更名留待 M3/M4 一并做。
 
 ## 3. 关键设计判断（给未来 OS 移植）
 

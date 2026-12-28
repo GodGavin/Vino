@@ -102,7 +102,7 @@ def pkg_map(src):
     return m, root_has_go
 
 
-PORTABLE_GATE = os.path.join(HERE, 'check-portable-source.py')
+PORTABLE_GATE = os.path.join(HERE, 'check-crossos-source.py')
 
 
 def build(name, prog, obj, entry, target, goos):

@@ -27,7 +27,7 @@ build() {
   local name=$1 prog=$2 pkg=$3 entry=$4
   # Portable demo modules must be OS-neutral source (spec section 0); the gate
   # refuses OS-specific source (use an OS-targeted target for those).
-  "$PY" "$ROOT/research/verify/check-portable-source.py" "$ROOT/research/proto/$prog" >/dev/null || {
+  "$PY" "$ROOT/research/verify/check-crossos-source.py" "$ROOT/research/proto/$prog" >/dev/null || {
     echo "portable source gate failed for $prog (OS-specific source; use an OS-targeted target)" >&2
     return 1
   }
