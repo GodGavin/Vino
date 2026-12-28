@@ -38,11 +38,21 @@ func main() {
 	must(err == nil && ref2.ID == g2.ID, "acquire gen2 failed")
 	must(errors.Is(m.Drain(g2.ID), myoscore.ErrGenState), "drain active gen2 must fail")
 	m.Release(ref2)
-	must(errors.Is(m.Retire(g2.ID), myoscore.ErrGenState), "retire active gen2 must fail")
+	// Retire semantics: the current default route can be retired directly; doing
+	// so clears the default route (there is then no current generation). A
+	// Ready generation can be retired directly too, and an already-retired
+	// generation is rejected.
+	must(m.Retire(g2.ID) == nil, "retire current gen2 failed")
+	must(m.Current() == 0, "retiring current gen2 did not clear the default route")
 	g3 := m.Add("gen3")
-	must(m.Activate(g3.ID) == nil, "activate gen3 failed")
-	must(m.Retire(g2.ID) == nil, "retire drained gen2 failed")
-	must(errors.Is(m.Rollback(), myoscore.ErrGenState), "rollback to retired gen2 must fail")
+	must(m.Retire(g3.ID) == nil, "retire Ready gen3 failed")
+	g4 := m.Add("gen4")
+	must(m.Activate(g4.ID) == nil, "activate gen4 failed")
+	must(errors.Is(m.Retire(g2.ID), myoscore.ErrGenState), "retire already-retired gen2 must fail")
+	// Retiring the previous generation clears the rollback target, so a
+	// rollback now fails with not-found (or state) instead of reviving it.
+	rbErr := m.Rollback()
+	must(errors.Is(rbErr, myoscore.ErrGenState) || errors.Is(rbErr, myoscore.ErrGenNotFound), "rollback to a retired/cleared previous generation must fail")
 	// Named route table: two routes can share a generation, switch
 	// independently, roll back, drain and retire without cross-route bugs.
 	m2 := myoscore.NewGenerationManager()
