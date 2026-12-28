@@ -350,6 +350,9 @@ type myImage struct {
 	relocs       []imgReloc
 	sigAware     bool
 	target       string
+	host         string
+	abiMode      string
+	goos         string
 	abi          string
 	pclntab      []byte
 	gofuncOffset int
@@ -400,6 +403,9 @@ func (b *imageBuilder) AddReloc(section uint32, offset uint64, typ uint32, symIn
 	b.img.relocs = append(b.img.relocs, imgReloc{section: section, offset: offset, typ: typ, symIndex: symIndex, importIdx: importIdx, addend: addend})
 }
 func (b *imageBuilder) SetTarget(target string) { b.img.target = target }
+func (b *imageBuilder) SetHost(host string)     { b.img.host = host }
+func (b *imageBuilder) SetAbiMode(abi string)   { b.img.abiMode = abi }
+func (b *imageBuilder) SetGoos(goos string)     { b.img.goos = goos }
 func (b *imageBuilder) SetABI(abi string)       { b.img.abi = abi }
 func (b *imageBuilder) SetPclntab(data []byte)  { b.img.pclntab = data }
 func (b *imageBuilder) SetGofuncOffset(off int) { b.img.gofuncOffset = off }
@@ -421,6 +427,9 @@ func loadImage(path string) myImage {
 	}
 	if img.abi != "" && img.abi != runtime.Version()+"/"+runtime.GOARCH {
 		panic("ABI mismatch: image " + img.abi + " host " + runtime.Version() + "/" + runtime.GOARCH)
+	}
+	if err := myoscore.ValidateHost(img.target, img.host, img.abiMode, img.goos, runtime.GOOS, runtime.GOARCH); err != nil {
+		panic(err.Error())
 	}
 	return img
 }

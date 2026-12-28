@@ -2253,6 +2253,15 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 4. **Windows CI CRLF 根因与修复**：GitHub Windows checkout 输出 CRLF（`patch` 日志 “Stripping trailing CRs” 佐证）；`apply-fork.sh` 从工作区 `cp` 的 `zosarch.go` 等带 CRLF 进 GOROOT；`internal/platform TestGenerated` 的 `gofmt` want 为 LF → 字节不等。`apply-fork.sh` 增 `stripcr`（copyfile/copydir 文本文件去 CR）；本机 LF 对比通过，待 CI 复核。
 5. 命名：`check-crossos-source.py`、`gen-crossos-stdlib.sh`、`crossos-stdlib-contract.json`（旧 gate 文件删除）；`rebuild-portable-images.py` 等全量更名留待 M3/M4 一并做。
 
+
+### 2.133 M3：模块链接模式 + 镜像 host/abi/goos 字段 + loader fail-closed 校验 + 导入签名表；66/66 crossos 镜像构建加载
+
+1. **linker 模块链接**（`-myosmodulelink`）：`errors.go` 未解析不报错；`data.go`/`pcln.go` 跳过未解析/funcdata nil 段重定位；`deadcode` 跳过 mapinitcleanup；`dwarfEnabled` 关闭；`lib.go` 入口 `main.main`/`Entryvalue=0`；`main.go` metadata 容器 ELF；`myosimage.go` 按 magic 读 ELF/PE；`loader.AllowMissingBuiltin` 缺失 builtin 建 Sxxx 占位；`myosimportsigs` 签名表回退。
+2. **签名表**：`gen-crossos-sigs.py` 从三端 host manifest 求交（`crossos-import-sigs.txt`，33,778 条，2,846 条不一致被排除），保证与宿主 ABI 校验字符串逐字一致（`...interface {}`、`[]uint8`、receiver 形式的签名等）。
+3. **镜像/loader**：记录 12/13/14=host/abi/goos；`-myoshost`/`-myosabi`；`target` 默认 crossos；`myoscore.ValidateHost`（crossos/目标 canonical/native 规则、arch/OS 检查、旧镜像推导）；三端 `loadImage` 调用；`imageparse_test.go` 17 用例通过。
+4. **实测**：mod98 crossos 6423B：加载/启动/`input`→`[gen 1] echo:hello-crossos`；负向 host/abi 篡改报错信息正确；旧 portable/native 镜像仍加载；`crossos-build-smoke.py` **66/66** 成功构建并由新宿主加载（含 mod44 根 main；修复 funcdata/wrapinfo、builtin、入口等）。
+5. **CI**：f98c7eaf windows-native 仍因 checkout CRLF 失败（stripcr 在 CRLF 脚本内被行尾 CR 破坏）；改加 `.gitattributes`（`* text=auto eol=lf`）强制 LF，stripcr 保留双保险；apply-fork 增加 6 个改动的上游 linker/loader 文件。126 的 48165332 三端绿；main 新提交待 CI。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。

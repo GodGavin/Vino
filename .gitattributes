@@ -1,0 +1,7 @@
+* text=auto eol=lf
+*.myx binary
+*.png binary
+*.exe binary
+*.o binary
+*.a binary
+*.dll binary

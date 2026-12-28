@@ -141,7 +141,7 @@ func (d *deadcodePass) init() {
 	}
 
 	d.mapinitnoop = d.ldr.Lookup("runtime.mapinitnoop", abiInternalVer)
-	if d.mapinitnoop == 0 {
+	if d.mapinitnoop == 0 && !*flagMyOSModuleLink {
 		panic("could not look up runtime.mapinitnoop")
 	}
 	if d.ctxt.mainInittasks != 0 {
@@ -345,6 +345,13 @@ func (d *deadcodePass) flood() {
 // to mapinit symbols that are no longer reachable. It rewrites
 // the relocs to target a new no-op routine in the runtime.
 func (d *deadcodePass) mapinitcleanup() {
+	if *flagMyOSModuleLink {
+		// Module link mode has no linked runtime (no runtime.mapinitnoop); the
+		// module objects' weak map-init relocations become imports and are not
+		// rewritten. Reachability still marks the init functions through the
+		// inittask graph.
+		return
+	}
 	for _, idx := range d.pkginits {
 		relocs := d.ldr.Relocs(idx)
 		var su *loader.SymbolBuilder

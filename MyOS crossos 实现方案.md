@@ -1,6 +1,6 @@
 # MyOS crossos（独立 `GOOS=myos` 目标）实现方案
 
-**状态：进行中（2026-12-28 启动；M1 已落地，M2 进行中，M3–M9 未完成——crossos 仍未交付）**
+**状态：进行中（2026-12-29；M1/M2 完成；M3 已打通模块链接与模块 host/abi 校验、66/66 语料冒烟通过，M4–M9 未完成——crossos 镜像尚未替换旧镜像/进 CI/三端重验，仍不宣称交付）**
 
 相关：[MyOS原生模块技术规格书.md](<MyOS原生模块技术规格书.md>) §0/§1.2/§7.2、[MyOS原始要求.md](<MyOS原始要求.md>) §3.1/§4.1、[MyOS终版方案v11.0.md](<MyOS终版方案v11.0.md>) §2、报告 1.181/1.182、日志 2.130/2.131。
 
@@ -96,8 +96,8 @@
 | 里程碑 | 内容 | 验收 |
 |---|---|---|
 | **M1** ✅ | 独立 `GOOS=myos` 目标（syslist/goos/platform/cmd/dist/objabi Hmyos/apply-fork）+ 门禁 | `GOOS=myos` env/dist list/build 探针通过；`go test internal/platform go/build cmd/dist` 通过（见 §1） |
-| **M2** 🔄 | 标准库合同生成器 + 桩树 + 合同 JSON + 全语料编译通过 | 全部桩包 `go build`（GOOS=myos）通过；66 个 crossos 模块目录 100% 在 `GOOS=myos`+桩下编译成功；合同清单/omit 原因可审计；生成器可重现 |
-| **M3** | 模块链接模式（无 OS stdlib 链接生成 pclntab/rodata/ftab）+ 镜像字段（target/host/abi/goos）+ loader host/abi 校验 + 门禁接入构建入口；术语 `portable`→`crossos`（镜像 target、脚本/CI/文档） | 无 OS stdlib 链接的 crossos 镜像可加载运行；`target=crossos` 默认；host/abi 负向测试（host mismatch、abi mismatch、缺 dep）通过；OS-targeted/WeCronGo 回归通过 |
+| **M2** ✅（2026-12-29） | 标准库合同生成器 + 桩树 + 合同 JSON + 全语料编译通过 | ✅ 121/121 桩包 `go build`（GOOS=myos）通过；66/66 语料模块目录在 `GOOS=myos`+桩下编译通过；`crossos-stdlib-contract.json` 逐包 emitted/opaque/omitted/原因可审计；生成器可重现（`stdgen`+`gen-crossos-stdlib.sh`） |
+| **M3** 🔄（核心已打通，待收口） | 模块链接模式（无 OS stdlib 链接）+ 镜像字段（target/host/abi/goos）+ loader 校验 + 签名表 + 门禁接入构建入口 | ✅ 已：`-myosmodulelink` 模块链接（无 OS stdlib；66/66 镜像由 GOOS=myos 对象构建）；`crossos-import-sigs.txt` 签名表；镜像记录 12/13/14；`ValidateHost` + 17 用例 + 三端 loader 调用；mod98 加载/启动/`input` 回显；host/abi 篡改负向报错；旧镜像兼容；`crossos-build-smoke.py` 66/66。**待**：门禁接入 crossos 构建入口（M4 脚本统一）、`portable`→`crossos` 脚本/哈希/CI 更名、host=windows canonical / native 回归并入 CI、M4 镜像替换与 hash |
 | **M4** | 全部 crossos 镜像用 `GOOS=myos` 重建（target=crossos）；更新 hash 清单；构建脚本无 GOOS=linux 别名 | 60+ 镜像全部由 `GOOS=myos` + 合同桩构建并加载运行；hash 清单更新；构建脚本/CI 校验 |
 | **M5** | 三端重验：Windows 本地 + Linux native CI + macOS CI 同一 SHA 加载/运行全部 crossos 镜像；回归其它测试；CI 全绿 | 三端 CI 绿；同一 SHA 集合三端 `meta-image-*-ok`；报告/日志/规格/README/指南同步并恢复 crossos 宣称 |
 | **M6** | 模块依赖机制（按 §0.2：deps 声明/host 选择/跨模块导出解析/依赖引用计数与卸载/热更新/控制台/help/文档） | 单元测试覆盖解析/选择/缺失/冲突/循环/卸载；crossos→crossos、crossos→host=windows 端到端过；负向错误消息；文档/help 中文 |

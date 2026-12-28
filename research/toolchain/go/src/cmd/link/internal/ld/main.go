@@ -38,6 +38,7 @@ import (
 	"cmd/internal/sys"
 	"cmd/internal/telemetry/counter"
 	"cmd/link/internal/benchmark"
+	"cmd/link/internal/loader"
 	"flag"
 	"internal/buildcfg"
 	"log"
@@ -111,8 +112,8 @@ var (
 	FlagFuncAlign     = flag.Int("funcalign", 0, "set function align to `N` bytes")
 	flagEntrySymbol   = flag.String("E", "", "set `entry` symbol name")
 	flagPruneWeakMap  = flag.Bool("pruneweakmap", true, "prune weak mapinit refs")
-    flagMyOSKeepAll = flag.Bool("myoskeepall", false, "keep all defined symbols for MyOS host export")
-    flagMyOSManifest = flag.String("myosmanifest", "", "write MyOS host export manifest to `file`")
+	flagMyOSKeepAll   = flag.Bool("myoskeepall", false, "keep all defined symbols for MyOS host export")
+	flagMyOSManifest  = flag.String("myosmanifest", "", "write MyOS host export manifest to `file`")
 	flagRandLayout    = flag.Int64("randlayout", 0, "randomize function layout")
 	flagAllErrors     = flag.Bool("e", false, "no limit on number of errors reported")
 	cpuprofile        = flag.String("cpuprofile", "", "write cpu profile to `file`")
@@ -216,6 +217,7 @@ func Main(arch *sys.Arch, theArch Arch) {
 	objabi.Flagfn1("importcfg", "read import configuration from `file`", ctxt.readImportCfg)
 
 	objabi.Flagparse(usage)
+	loader.AllowMissingBuiltin = *flagMyOSModuleLink
 	counter.CountFlags("link/flag:", *flag.CommandLine)
 
 	if ctxt.Debugvlog > 0 {
@@ -244,6 +246,13 @@ func Main(arch *sys.Arch, theArch Arch) {
 	}
 	if ctxt.HeadType == objabi.Hunknown {
 		ctxt.HeadType.Set(buildcfg.GOOS)
+	}
+	if *flagMyOSModuleLink && ctxt.HeadType == objabi.Hmyos {
+		// Module link mode links module objects against the crossos contract
+		// stubs (all stdlib/runtime references stay unresolved imports). The
+		// metadata executable is only a container used to extract pclntab and
+		// rodata; write it as ELF, no OS stdlib code is linked in.
+		ctxt.HeadType = objabi.Hlinux
 	}
 
 	if !*flagAslr && ctxt.BuildMode != BuildModeCShared {
@@ -479,8 +488,8 @@ func Main(arch *sys.Arch, theArch Arch) {
 
 	bench.Start("Munmap")
 	ctxt.Out.Close() // Close handles Munmapping if necessary.
-    myosWriteManifest(ctxt)
-    myosWriteImage(ctxt)
+	myosWriteManifest(ctxt)
+	myosWriteImage(ctxt)
 
 	bench.Start("hostlink")
 	ctxt.hostlink()

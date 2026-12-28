@@ -745,6 +745,9 @@ UnloadModule(handle) -> status
 193. **需求更新（crossos 命名/host/模块依赖/测试纪律）与 M2 合同桩里程碑**：Portable→crossos（默认 `host=crossos`）；`GOOS=myos` 可 `host=windows|linux|darwin`，原生 GOOS 对应同名 host；模块依赖机制设计（deps 声明/宿主选择/跨模块导出解析/引用计数/卸载/热更新，WeCronGo 案例）；测试矩阵与 DoD（单测/集成/三端 E2E/真实应用，不允许未测半成品）；方案 `MyOS crossos 实现方案.md`。M2：`stdgen` 从三端 export data 生成 121 个 API-only 合同桩（`crossos-stdlib-contract.json`：emitted/opaque/omitted+原因；syscall 等合同外引用排除/不透明；泛型函数/方法首期排除）；桩 121/121 编译通过、语料 66/66 prog 目录在 `GOOS=myos` 下编译通过（mod98 对象 6618B，stdlib 调用成为外部 import 引用）；apply-fork 增文本去 CR（修 Windows CI `internal/platform TestGenerated`：Windows checkout CRLF 拷入 GOROOT 与 gofmt LF 不符）；旧 gate 更名 `check-crossos-source.py`。M3–M9 未完成，crossos 仍标未实现。
 
 
+194. **M3：模块链接模式 + 镜像 host/abi/goos + loader fail-closed 校验 + 导入签名表（crossos）**：linker `-myosmodulelink`（未解析外引=import、跳过 funcdata/wrapinfo nil 段、builtin 占位、无 DWARF、ELF 容器、入口 main.main）；新增 `-myoshost`/`-myosabi`；镜像记录 12/13/14=host/abi/goos，`target` 默认 `crossos`；`myoscore.ValidateHost`（crossos=host crossos+canonical+goos myos；目标镜像 canonical 需 goos myos、native 需 goos=OS；arch/OS 校验；旧镜像按 target 推导）与三端 loader 调用；`imageparse_test.go` 17 用例通过；`gen-crossos-sigs.py` 从三端宿主 manifest 求交生成 `crossos-import-sigs.txt`（33,778 条）供 `-myosimportsigs`；实测 mod98 crossos 镜像 6423B 加载/启动/`input` 回显 `echo:hello-crossos`；host/abi 篡改负向报错正确；旧镜像兼容；`crossos-build-smoke.py` 66/66 语料构建+加载通过。修 Windows CI：`.gitattributes`（`* text=auto eol=lf`）强制 LF（旧 stripcr 在 CRLF checkout 的脚本中被行尾 CR 破坏）；apply-fork 补 6 个上游 linker/loader 文件。未完成：M4 替换旧镜像/hash 与脚本更名、M5 三端重验、M6 依赖、M7 WeCronGo、M8 测试矩阵、M9；126 未同步。
+
+
 ### 7.2 尚未验证/下一步门禁
 
 - **Portable 规范目标未实现（2026-12-28 纠正）**：`GOOS=myos` 独立目标、`-myos-abi=canonical|native`、Portable 标准库/ABI 合同、模块链接模式（不经 metadata exe 的 OS 标准库链接生成 pclntab/rodata）均未实现；现有 60+ “Portable” 镜像为 `GOOS=linux` 别名构建（v11.0 禁止），需用 `GOOS=myos` 重建并三端重验；Portable 源码 OS 无关性门禁已加入（`research/verify/check-portable-source.py`，95/99 OS 无关；OS 专用源码 prog23/29/82 与 progwecron 必须用 OS-targeted）。

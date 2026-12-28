@@ -119,6 +119,13 @@ for f in \
   reflect/myos_alias.go \
   sync/atomic/myos_alias.go \
   cmd/link/internal/ld/deadcode.go \
+  cmd/link/internal/ld/main.go \
+  cmd/link/internal/ld/errors.go \
+  cmd/link/internal/ld/data.go \
+  cmd/link/internal/ld/dwarf.go \
+  cmd/link/internal/ld/lib.go \
+  cmd/link/internal/ld/pcln.go \
+  cmd/link/internal/loader/loader.go \
   internal/syslist/syslist.go \
   internal/goos/zgoos_myos.go \
   internal/platform/zosarch.go \

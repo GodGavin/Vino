@@ -14,6 +14,8 @@ import (
 	"encoding/binary"
 	"flag"
 	"fmt"
+	"internal/buildcfg"
+	"io"
 	"os"
 	"runtime"
 	"strings"
@@ -23,7 +25,11 @@ var (
 	flagMyOSOut        = flag.String("myosout", "", "write MyOS module image to `file`")
 	flagMyOSModuleObjs = flag.String("myosmoduleobjs", "", "comma-separated module object files for -myosout")
 	flagMyOSEntry      = flag.String("myosentry", "", "entry symbol for -myosout")
-	flagMyOSTarget     = flag.String("myostarget", "portable", "target for -myosout")
+	flagMyOSTarget     = flag.String("myostarget", "crossos", "target for -myosout (crossos or <os>/<arch>)")
+	flagMyOSHost       = flag.String("myoshost", "", "host for -myosout: crossos|windows|linux|darwin (default inferred)")
+	flagMyOSAbi        = flag.String("myosabi", "", "ABI mode for -myosout: canonical|native (default inferred from GOOS)")
+	flagMyOSModuleLink = flag.Bool("myosmodulelink", false, "module link mode: unresolved symbols are imports (crossos image from contract stubs)")
+	flagMyOSImportSigs = flag.String("myosimportsigs", "", "crossos import signature table (name|sig|abi1) for module link mode")
 )
 
 // myosWriteImage lets the linker emit the module .myx container from the same
@@ -33,6 +39,37 @@ var (
 func myosWriteImage(ctxt *Link) {
 	if *flagMyOSOut == "" {
 		return
+	}
+	// Crossos import signatures: in module link mode the stdlib/runtime symbols
+	// are unresolved (contract stubs have no definitions), so their Go type
+	// signatures come from the three-host manifest intersection instead of the
+	// linked loader. The signature strings are the host manifests' own strings,
+	// so the loader ABI check compares like for like.
+	type sigEntry struct {
+		sig string
+		abi uint32
+	}
+	importSigs := map[string]sigEntry{}
+	if p := *flagMyOSImportSigs; p != "" {
+		b, err := os.ReadFile(p)
+		if err != nil {
+			Exitf("myosimportsigs: %v", err)
+		}
+		for _, line := range strings.Split(string(b), "\n") {
+			line = strings.TrimSpace(line)
+			if line == "" || strings.HasPrefix(line, "#") {
+				continue
+			}
+			parts := strings.SplitN(line, "|", 3)
+			if len(parts) != 3 {
+				continue
+			}
+			var abi uint32
+			if parts[2] == "1" {
+				abi = 1
+			}
+			importSigs[parts[0]] = sigEntry{sig: parts[1], abi: abi}
+		}
 	}
 	lookup := func(name string) (string, uint32) {
 		s1 := ctxt.loader.Lookup(name, 1)
@@ -52,6 +89,14 @@ func myosWriteImage(ctxt *Link) {
 		if s1 != 0 && name != "runtime.morestack" && name != "runtime.morestack_noctxt" {
 			abi = 1
 		}
+		if e, ok := importSigs[name]; ok {
+			if sig == "" {
+				sig = e.sig
+			}
+			if abi == 0 && e.abi == 1 && name != "runtime.morestack" && name != "runtime.morestack_noctxt" {
+				abi = 1
+			}
+		}
 		return sig, abi
 	}
 	var objs []string
@@ -61,10 +106,30 @@ func myosWriteImage(ctxt *Link) {
 			objs = append(objs, p)
 		}
 	}
+	target := *flagMyOSTarget
+	host := *flagMyOSHost
+	if host == "" {
+		if target == "crossos" || target == "portable" {
+			host = "crossos"
+		} else if i := strings.IndexByte(target, '/'); i > 0 {
+			host = target[:i]
+		}
+	}
+	abi := *flagMyOSAbi
+	if abi == "" {
+		if buildcfg.GOOS == "myos" {
+			abi = "canonical"
+		} else {
+			abi = "native"
+		}
+	}
 	res, err := myosBuildImage(myosImgOptions{
 		Objects:     objs,
 		Entry:       *flagMyOSEntry,
-		Target:      *flagMyOSTarget,
+		Target:      target,
+		Host:        host,
+		AbiMode:     abi,
+		Goos:        buildcfg.GOOS,
 		MetadataExe: *flagOutfile,
 		Lookup:      lookup,
 	})
@@ -81,6 +146,9 @@ type myosImgOptions struct {
 	Objects     []string
 	Entry       string
 	Target      string
+	Host        string
+	AbiMode     string
+	Goos        string
 	MetadataExe string
 	// Lookup returns the compiler type-signature identity and ABI version for
 	// an imported symbol. It may be nil for legacy images without signatures.
@@ -110,8 +178,25 @@ func myosBuildImage(opts myosImgOptions) (res myosImgResult, err error) {
 	entryName := opts.Entry
 	target := opts.Target
 	if target == "" {
-		target = "portable"
+		target = "crossos"
 	}
+	host := opts.Host
+	if host == "" {
+		if target == "crossos" || target == "portable" {
+			host = "crossos"
+		} else if i := strings.IndexByte(target, '/'); i > 0 {
+			host = target[:i]
+		}
+	}
+	abiMode := opts.AbiMode
+	if abiMode == "" {
+		if target == "crossos" || target == "portable" {
+			abiMode = "canonical"
+		} else {
+			abiMode = "native"
+		}
+	}
+	goos := opts.Goos
 	metadataExe := opts.MetadataExe
 	type objCtx struct {
 		r      *goobj.Reader
@@ -331,12 +416,12 @@ func myosBuildImage(opts myosImgOptions) (res myosImgResult, err error) {
 	importABI := make([]uint32, 0)
 	importIndex := make(map[string]int)
 	type relInfo struct {
-		section    int
-		offset     int
-		typ        int
-		symIndex   int
-		importIdx  int
-		addend     int64
+		section   int
+		offset    int
+		typ       int
+		symIndex  int
+		importIdx int
+		addend    int64
 	}
 	var rels []relInfo
 	for i := range syms {
@@ -446,6 +531,15 @@ func myosBuildImage(opts myosImgOptions) (res myosImgResult, err error) {
 	var tbuf bytes.Buffer
 	myosImgPutString(&tbuf, target)
 	myosImgPutRecord(&recs, 5, tbuf.Bytes())
+	var hbuf bytes.Buffer
+	myosImgPutString(&hbuf, host)
+	myosImgPutRecord(&recs, 12, hbuf.Bytes())
+	var abuf2 bytes.Buffer
+	myosImgPutString(&abuf2, abiMode)
+	myosImgPutRecord(&recs, 13, abuf2.Bytes())
+	var gbuf bytes.Buffer
+	myosImgPutString(&gbuf, goos)
+	myosImgPutRecord(&recs, 14, gbuf.Bytes())
 	if metadataExe != "" {
 		bi, err := gobuildinfo.ReadFile(metadataExe)
 		if err != nil {
@@ -464,7 +558,7 @@ func myosBuildImage(opts myosImgOptions) (res myosImgResult, err error) {
 	sectionCount := uint32(2)
 	if metadataExe != "" {
 		var rodata []byte
-		if strings.HasSuffix(strings.ToLower(metadataExe), ".exe") {
+		if myosImgIsPE(metadataExe) {
 			pclnData, goFuncOffset, rodata = myosImgReadPEMetadata(metadataExe)
 		} else {
 			f, err := elf.Open(metadataExe)
@@ -517,6 +611,22 @@ func myosBuildImage(opts myosImgOptions) (res myosImgResult, err error) {
 	_ = binary.Write(&hdr, binary.LittleEndian, uint32(entryIndex))
 	hdr.Write(recs.Bytes())
 	return myosImgResult{Data: hdr.Bytes(), Symbols: len(syms), Imports: len(imports), Relocs: len(rels), Entry: entryIndex, Text: len(text), DataLen: len(data)}, nil
+}
+
+// myosImgIsPE reports whether path is a PE image (by magic, not by name): a
+// module-link metadata executable is an ELF container even when the linker
+// runs on Windows or the output path ends in .exe.
+func myosImgIsPE(path string) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	var b [2]byte
+	if _, err := io.ReadFull(f, b[:]); err != nil {
+		return false
+	}
+	return b[0] == 'M' && b[1] == 'Z'
 }
 
 func myosImgFindELFSymbol(syms []elf.Symbol, name string) *elf.Symbol {
@@ -691,4 +801,3 @@ func myosImgPutRecord(w *bytes.Buffer, tag uint32, payload []byte) {
 	_ = binary.Write(w, binary.LittleEndian, uint32(len(payload)))
 	w.Write(payload)
 }
-
