@@ -756,6 +756,9 @@ UnloadModule(handle) -> status
 196. **M6：模块依赖机制**：镜像记录 15=module name / 16=deps（`-myosmodname`/`-myosdeps`）；`myoscore.ResolveDeps` fail-closed 宿主选择（crossos/`host=<os>`、声明 host 需当前宿主匹配、候选 host 匹配或 crossos、优先声明 host > 当前宿主 > 跨宿主、同名多代取最新兼容；缺失/不匹配/导出冲突/sha 钉扎拒绝）；`RelocState.DepExports` 跨模块导入绑定（先宿主、再声明依赖导出；跳过宿主签名比对、保留 ABI 检查）；依赖先加载；`Dependents` + 控制台 `unload`/`retire` 依赖保护 + `Unload` backstop；`deps [id]` 命令 + 中英 help/补全；fixtures `progdep1/progapp1/progplat1/progappwin` + `build-crossos-deps-demo.sh`（5 镜像）+ `crossos-deps-test.py`（5/5）+ `run-crossos-deps-test.sh`（CI 三端，本机 5/5）+ 3 workflow 步骤；`go test cmd/myoscore` 全绿、三端 loader 编译通过。边界：跨模块类型/接口身份未验证；无自动加载；依赖热更新仅实现不可卸载/退役被依赖代；sha 钉扎未实现；M7 WeCronGo 待做；M4 CI 待核对；126 未同步。
 
 
+197. **M7：WeCronGo crossos→host=windows 依赖实测**：平台模块 `myos/wecron`（真实 WeCronGo，原生 host=windows，`-myosmodname=myos/wecron`，70MB 不入库，需外部 wecrongo 源码）；crossos 入口 `myos/wecronx`（`progwecronx`：合同桩 `myos/wecron` + 启动交接入 entry；GOOS=myos + 合同桩 + 模块链接；`-myosdeps=myos/wecron|windows|`；5.7KB 入库）；`wecron-crossos-test.py` 13/13 PASS（加载/deps/横幅/真实 WeCronGo HTTP `/`200 6306B、CSS 200 2929B、`/reminds/api/` `/eosram/api/` 401、`/wxhook` 200、SQLite 4096B、unload 平台被拒、缺依赖报错）；`run-crossos-deps-test.sh` 非 Windows 分支新增 `load wecronx` → `dependency myos/wecron requires host=windows, this host=<os>/amd64` 断言（CI 验证）。边界：crossos 侧仅启动/交接+合同桩，真实业务在平台模块；更细拆分/跨模块类型身份/自动加载/依赖热更新重绑/sha 钉扎留 M8/M9；M6 CI 与 M4 darwin 待新提交复核；126 未同步。
+
+
 ### 7.2 尚未验证/下一步门禁
 
 - **crossos 规范目标未实现（2026-12-28 纠正）**：`GOOS=myos` 独立目标、`-myos-abi=canonical|native`、crossos 标准库/ABI 合同、模块链接模式（不经 metadata exe 的 OS 标准库链接生成 pclntab/rodata）均未实现；现有 60+ “crossos” 镜像为 `GOOS=linux` 别名构建（v11.0 禁止），需用 `GOOS=myos` 重建并三端重验；crossos 源码 OS 无关性门禁已加入（`research/verify/check-crossos-source.py`，95/99 OS 无关；OS 专用源码 prog23/29/82 与 progwecron 必须用 OS-targeted）。

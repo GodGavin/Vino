@@ -20,7 +20,7 @@ case "$(uname -s)" in
   *) echo "unsupported host: $(uname -s)" >&2; exit 2 ;;
 esac
 [ -x "$HOST" ] || { echo "missing host binary: $HOST" >&2; exit 2; }
-for img in dep1 app1 app1-linuxdep plat1-win appwin; do
+for img in dep1 app1 app1-linuxdep plat1-win appwin wecronx; do
   [ -f "$ROOT/research/proto/build/$img-meta.myx" ] || { echo "missing dependency demo image: $img-meta.myx (run build-crossos-deps-demo.sh)" >&2; exit 2; }
 done
 WORK="$ROOT/.gotmp/deps-demo"
@@ -111,6 +111,16 @@ load research/proto/build/app1-linuxdep-meta.myx
 deps 2
 start 2
 sleep 1500
+quit
+EOF
+fi
+
+if [ "$HOSTOS" != windows ]; then
+  # A crossos module whose dependency is a host=windows platform module
+  # (WeCronGo's launcher myos/wecronx) must be rejected on non-Windows hosts
+  # before any dependency lookup, with a clear host error.
+  run_case host_dep_requires_windows     "dependency: dependency myos/wecron requires host=windows, this host=$HOSTOS/amd64" <<'EOF'
+load research/proto/build/wecronx-meta.myx
 quit
 EOF
 fi

@@ -1,6 +1,6 @@
 # MyOS crossos（独立 `GOOS=myos` 目标）实现方案
 
-**状态：进行中（2026-12-29；M1–M4 完成：独立 GOOS=myos、crossos 合同桩、模块链接、host/abi 校验、66 crossos+4 native 镜像重建；M6 依赖机制核心完成并本地 5/5 测试通过；M5 三端 CI 复核、M7 WeCronGo、M8 完整测试矩阵/CI、M9 待完成——crossos 最终交付以这些门禁为准）**
+**状态：进行中（2026-12-29；M1–M4、M6 核心完成；M7 WeCronGo crossos→host=windows 依赖实测 13/13 通过（crossos 侧为入口/交接+合同桩，真实业务在平台模块）；M5 三端 CI 复核、M8 完整测试矩阵/CI 收口、M9 待完成——crossos 最终交付以这些门禁为准）**
 
 相关：[MyOS原生模块技术规格书.md](<MyOS原生模块技术规格书.md>) §0/§1.2/§7.2、[MyOS原始要求.md](<MyOS原始要求.md>) §3.1/§4.1、[MyOS终版方案v11.0.md](<MyOS终版方案v11.0.md>) §2、报告 1.181/1.182、日志 2.130/2.131。
 
@@ -101,7 +101,7 @@
 | **M4** ✅（2026-12-29，本地；CI 待 M5 复核） | 全部 crossos 镜像用 `GOOS=myos` 重建；hash/脚本/CI 更名；桩树提交 | ✅ 桩树 `research/verify/crossos-stdlib/`（121 包）+ `prepare-crossos-toolchain.sh`；`rebuild-crossos-images.py` 重建 66 crossos + 4 native（`done 70/70`）；`crossos-image-hashes.txt` 66 条 + `check-image-hashes.sh` 全 OK；删除 portable 别名脚本/清单；`build-demo-modules.sh`/`build-wecron-module.sh`/CI 文案更名；文档术语 crossos；本地 Windows harness 67/67 适用 + ctl 演示/故障隔离通过 |
 | **M5** 🔄（进行中） | 三端重验：Windows 本地 + Linux native CI + macOS CI 同一 SHA 加载/运行全部 crossos 镜像；回归其它测试；CI 全绿 | 待：`9d3d2ac6`（.gitattributes LF 修复）与 M4 提交的 CI 三端结果；三端同一 SHA 集合通过；CI 全绿后恢复 crossos 交付宣称；本地 Windows 侧 harness/ctl 已过 |
 | **M6** 🔄（核心完成，待 M8 扩展） | 模块依赖机制（§0.2：deps 声明/host 选择/跨模块导出解析/依赖引用计数/卸载/热更新/控制台/help/文档） | ✅ 记录 15/16 + `-myosmodname/-myosdeps`；`ResolveDeps` fail-closed；`DepExports` 绑定；`deps [id]` + 中英 help；`unload`/`retire` 依赖保护；crossos→crossos 与 crossos→host=windows 实测（5 镜像 + `crossos-deps-test.py` 5/5 + CI bash 测试 5/5）；`go test cmd/myoscore` 绿。**待**：跨模块类型/接口身份验证、自动加载、依赖热更新重绑策略、sha 钉扎、Linux/darwin 全场景入 CI（M8） |
-| **M7** | WeCronGo 案例：拆 crossos 主模块 + `host=windows` 平台模块；Windows 实测全功能；Linux 明确拒绝；可选 linux 平台变体 | Windows 完整 WeCronGo 实测（HTTP/SQLite/微信/静态资源）；依赖缺失/宿主不匹配报错；三端回归 |
+| **M7** 🔄（核心实测完成；更细拆分待 M8） | WeCronGo 案例：crossos 主模块 + `host=windows` 平台模块；Windows 实测全功能；非 Windows 拒绝 | ✅ 平台模块 `myos/wecron`（真实 WeCronGo，原生 windows，70MB 不入库，需外部源码）+ crossos 入口 `myos/wecronx`（5.7KB 入库，`-myosdeps=myos/wecron|windows`，合同桩编译）；`wecron-crossos-test.py` 13/13（加载/deps/横幅/`/` 200 6306B/CSS 200 2929B/401/`/wxhook` 200/SQLite 4096B/unload 平台被拒/缺依赖报错）；`run-crossos-deps-test.sh` 非 Windows 分支加 `requires host=windows` 断言（CI 验证）。**边界**：crossos 侧仅启动/交接+合同桩，真实业务在平台模块；更细业务拆分、跨模块类型/接口身份、依赖热更新重绑、自动加载、sha 钉扎列 M8/M9 |
 | **M8** | 充分测试与全面更名收口：完整测试矩阵（见 §4）；CI 加入 crossos 构建/加载/合同/门禁/依赖测试；全仓库 `portable`→`crossos` 术语（镜像、脚本、哈希清单、CI、文档、help 提示）；`check-crossos-source.py`/`rebuild-crossos-images.py`/`crossos-stdlib-contract.json` 等 | 测试矩阵全部通过；CI 三端绿且含 crossos/依赖/负向测试；文档/CI/脚本/镜像命名一致；无“crossos 已实现”残留 |
 | **M9** | 完整标准库覆盖；不透明类型按值使用门禁（类型检查/AST）；泛型函数/方法按需合同；`myos build`/`verify` CLI；1.26 分支同步评估 | 规格 §3.4/§7.2 逐项对照；不透明按值负向用例拒绝；覆盖清单/剩余门禁公开 |
 

@@ -2997,6 +2997,19 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 - **CI**：3 个 workflow 在 native 测试后新增 `Test module dependency mechanism`（`bash research/verify/run-crossos-deps-test.sh`）。
 - **边界/待办**：跨模块**类型**导入路径已在 DepExports 中预留（`type:` 导入同样查依赖导出），但本轮测试边界只用可移植类型（int/string/error 等），跨模块类型/接口/反射身份与不透明类型按值使用尚未验证——列入 M8/M9 门禁；依赖暂不支持自动加载（先 load 依赖）与热更新时依赖方重绑策略仅实现“依赖代不可在依赖方加载时卸载/退役”；sha256 钉扎未实现（显式拒绝）。**M7 WeCronGo 拆分（crossos 主模块 + host=windows 平台模块）未做**；M4 的 CI（`62f5a1bc`）在本轮检查时仍在运行，下一轮核对；126 未同步。
 
+
+### 1.187 M7：WeCronGo 实测——crossos 入口模块 `myos/wecronx` 依赖 `host=windows` 平台模块 `myos/wecron`（真实应用全功能）
+
+- **设计/边界（如实说明）**：WeCronGo 的 modernc SQLite（libc）、go-isatty、x/sys、`syscall` 信号处理属 OS 专用代码，因此整份真实应用作为原生 `host=windows` 平台模块 `myos/wecron`（entry `myos/wecron.Run`，module name 记录 15=`myos/wecron`；`build-wecron-module.sh` 加 `-myosmodname` 重建，约 70MB，**未入库**——依赖外部 wecrongo 源码）；crossos 模块 `myos/wecronx`（`progwecronx`，GOOS=myos + crossos 标准库合同桩 + 模块链接，5.7KB 已入库）编译期只用 `myos/wecron` 的合同桩（`wecron/wecron.go`），镜像声明 `-myosdeps=myos/wecron|windows|`；入口打印交接横幅后调用 `myos/wecron.Run`，运行时导入由 loader 绑定到已加载平台模块的导出符号。**注意**：本轮 crossos 侧是 WeCronGo 的启动/交接模块 + 合同桩；真实业务（HTTP/DB/微信/调度）仍在 `host=windows` 平台模块中；把便携业务层也拆进 crossos（平台模块只保留 SQLite/OS 能力）需要跨模块类型/接口身份与更细 DB 适配边界，列为 M8/M9 扩展，本轮不宣称完成更细拆分。
+- **实测（Windows 宿主，`research/verify/wecron-crossos-test.py`：13/13 PASS）**：
+  - 加载：`gen 1 loaded: myos/wecron.Run`（平台模块）、`gen 2 loaded: myos/wecronx.Run`（crossos）；`deps 2` → `myos/wecron  host=windows  ->  resolved: loaded module (host=windows)`；`start 2` → `[gen 2] wecronx: crossos entry -> platform module myos/wecron (host=windows)`；
+  - 真实 WeCronGo 服务经此依赖路径运行：`/` → 200 6306B（标题 微定时/WeCron）；`/static/css/common_home.css` → 200 2929B `text/css`；`/reminds/api/`、`/eosram/api/` → 401 `Authentication credentials were not provided`；`/wxhook?...` → 200 `Welcome to WeCron`；SQLite 数据库文件生成（4096B）；
+  - 依赖保护：`unload 1`（平台模块）被拒 → `unload refused: generation 1 (myos/wecron.Run) is still required by loaded module(s) myos/wecronx; unload them first`；
+  - 缺失依赖：只 `load wecronx` → `dependency: missing dependency: myos/wecron (host=windows); load it first`；
+  - 构建：`build-wecron-crossos-demo.sh`（平台模块 + wecronx；平台模块需外部 wecrongo 源码，未入库）。
+- **非 Windows 宿主拒绝（CI）**：`run-crossos-deps-test.sh` 在 Linux/darwin 增加 `load wecronx-meta.myx` → 期望 `dependency myos/wecron requires host=windows, this host=<os>/amd64`（本机无 Linux/darwin 宿主可跑，由 CI 三端步骤验证）；Windows 侧继续跑 5 个依赖用例。
+- **仍待**：M8 完整测试矩阵/CI 收口（Linux/darwin 依赖全场景与 wecronx 拒绝结果、跨模块类型/接口身份验证、依赖热更新多代重绑、自动加载、sha 钉扎）；M9；M6 CI（`e2b644ea`：linux/windows 进行中、darwin 排队，本轮检查时未结束）与 M4 darwin 由新提交 CI 复核；`go1.26.0` 未同步。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码

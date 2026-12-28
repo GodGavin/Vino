@@ -2283,6 +2283,15 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 4. Fixtures + `build-crossos-deps-demo.sh`（5 镜像）+ `crossos-deps-test.py`（5/5）+ `run-crossos-deps-test.sh`（CI，本机 5/5）+ 3 workflow 步骤；`go test cmd/myoscore` 全绿；三端 loader 编译。
 5. 边界：跨模块类型/接口身份未验证（预留路径）；无自动加载；依赖热更新仅“不可卸载/退役被依赖代”；sha 钉扎未实现；M7 WeCronGo 待做；M4 CI 待核对；126 未同步。
 
+
+### 2.136 M7：WeCronGo 作为 crossos→host=windows 依赖实测（wecronx + myos/wecron 平台模块）
+
+1. 平台模块：`build-wecron-module.sh` 增 `-myosmodname=myos/wecron`；重建成 `modwecron-win-meta.myx`（70MB，未入库；模块名记录 15）。
+2. crossos 入口：新 fixtures `research/proto/progwecronx/{go.mod,wecron/wecron.go 合同桩,wecronx/wecronx.go,main/main.go}`；`build-wecron-crossos-demo.sh` 构建 `wecronx-meta.myx`（5.7KB；`-myosdeps=myos/wecron|windows|`、`-myosmodname=myos/wecronx`、GOOS=myos + 模块链接，无 OS 标准库）。
+3. 测试 `wecron-crossos-test.py`：13/13 PASS——平台+crossos 加载、deps 解析、交接横幅、真实 WeCronGo HTTP（`/` 200 6306B、CSS 200 2929B、`/reminds/api/` `/eosram/api/` 401、`/wxhook` 200）、SQLite 4096B、unload 平台被拒、缺依赖报错。
+4. `run-crossos-deps-test.sh`：非 Windows 分支新增 `load wecronx` → `requires host=windows` 拒绝断言；Windows 5/5 回归通过。
+5. 边界：crossos 侧为启动/交接模块+合同桩，真实业务在平台模块；更细业务拆分与跨模块类型验证留 M8/M9；平台镜像不入库；M6 CI 待核对；126 未同步。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。

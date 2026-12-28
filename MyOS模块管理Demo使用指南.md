@@ -228,6 +228,8 @@ rem 2) 链接 metadata exe 的同一次链接中直接写出 .myx（-myosout）
 > **注意（2026-12-29 更新）**：crossos 镜像现由 `python3 research/verify/rebuild-crossos-images.py [mod ...]` 构建：`GOOS=myos` 对象 + `research/verify/crossos-stdlib/` 标准库合同桩（`prepare-crossos-toolchain.sh` 装配 `.gotmp/myosroot`）+ 链接器模块链接模式（`-myosmodulelink`，不经 OS 标准库链接）+ `-myosimportsigs=research/verify/crossos-import-sigs.txt`；镜像字段 `target=crossos`、`host=crossos`、`abi=canonical`、`goos=myos`。构建前先过 OS 无关源码门禁 `check-crossos-source.py`；含 OS 专用源码的模块保持 OS-targeted（如 `mod14-win`/`mod82-win-target`，`GOOS=<os>` + `-myostarget=<os>/amd64`）。旧的 `GOOS=linux` 别名构建已废弃；本指南历史段落中的 portable/可移植均指 crossos（旧称）。
 
 > **模块依赖（M6，2026-12-29）**：模块镜像可声明依赖（构建时 `-myosdeps=module|host|sha,...`，记录 16）。依赖必须先 `load`；`deps <id>` 查看声明/解析；`crossos→crossos` 与 `crossos→host=windows` 均支持（示例：`build-crossos-deps-demo.sh`；`load research/proto/build/plat1-win-meta.myx` 后 `load research/proto/build/appwin-meta.myx`，Windows 上 `start 2` 输出 `appwin: windows-platform(windows)`）。缺失依赖/宿主不匹配会明确报错；依赖方仍加载时 `unload`/`retire` 被依赖模块会被拒绝。依赖暂不支持自动加载；`sha` 钉扎未实现（显式拒绝）。详见方案 §0.2 与报告 1.186。
+> **WeCronGo 依赖实测（M7，2026-12-29）**：`build-wecron-crossos-demo.sh` 构建平台模块 `modwecron-win-meta.myx`（真实 WeCronGo，host=windows，70MB，需外部 wecrongo 源码，不入库）与 crossos 入口 `wecronx-meta.myx`（5.7KB，依赖 `myos/wecron|windows`）；Windows 宿主 `load` 平台模块 → `load wecronx` → `deps 2` → `start 2`，真实服务即可访问（`/`、`/static/...`、`/reminds/api/` 401、`/wxhook`），`wecron-crossos-test.py` 13/13。非 Windows 宿主加载 `wecronx` 会报 `dependency myos/wecron requires host=windows, this host=<os>/amd64`。
+
 
 
 - 仓库自带镜像位于 `research/proto/build/`；62 个crossos镜像的 SHA256 记录在 [research/verify/crossos-image-hashes.txt](<research/verify/crossos-image-hashes.txt>)，可用 `bash research/verify/check-image-hashes.sh` 校验。

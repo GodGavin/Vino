@@ -64,7 +64,7 @@ for pkg in $deps; do
 done
 echo "objects: $n ($TARGET)"
 "$GO" build -trimpath -gcflags=all=-l \
-  -ldflags="-myosout=../build/$(basename "$OUT") -myosmoduleobjs=$objs -myosentry=myos/wecron.Run -myostarget=$TARGET" \
+  -ldflags="-myosout=../build/$(basename "$OUT") -myosmoduleobjs=$objs -myosentry=myos/wecron.Run -myostarget=$TARGET -myosmodname=myos/wecron" \
   -o "$ROOT/research/verify/tmp/direct/wecron-meta" ./meta
 ls -l "$OUT"
 echo "module image built: ${OUT#$ROOT/}"
