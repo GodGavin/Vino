@@ -406,6 +406,7 @@ research/verify/bin/myosmetadarwin research/proto/build/mod95-meta.myx research/
   - 唯一候选直接补全（命令/文件后自动加空格）；多候选时补全**公共前缀**，并在日志里以 `• ...` 提示行列出候选（过多时 `... (+N more)`），底部提示 `N completions`；
   - 控制台输入行为空（或焦点在模块面板）时 `Tab` 仍是**切换面板**；`Shift+Tab`/`Ctrl+]` 始终切换面板。
 - **镜像路径解析**（从任意目录都能 `load`）：`load`/`update` 接受**绝对路径**、**相对当前目录**、**相对仓库根**（如 `research/proto/build/mod98-meta.myx`，即使你在 `research/verify/bin` 下），以及**裸镜像名** `mod98` / `mod98-meta.myx`（在 `research/proto/build` 下查找）。找不到或镜像损坏时只在控制台显示 `error: cannot load ... (image not found; ... press Tab to complete; see 'help load')`，**不会让宿主崩溃**。
+- **`run` / `wait` 在全屏控制台里不阻塞命令行**：`run <id>` 启动模块后**立即返回**（控制台显示 `run gen N: started ... (running in background - result prints when it finishes; Ctrl+D in its pane or 'eof N' ends it)`），结果行 `run gen N: <entry>() = <result>` 在模块结束时自动打印；因此像 mod98 这种**读 stdin 的模块**不会让控制台"没反应"——点它的面板输入，或按 `Ctrl+D`（EOF）让它结束，`wait <id>` 在它仍在运行时给出提示、结束后打印结果。一次性模块（如 mod95）结果几乎立刻出现。**行模式**（`ctl <脚本>`/管道）里 `run` 仍是同步 `start`+`wait`，并在等待前关闭模块 stdin（EOF）以免脚本死锁。
 - **`clear` / `cls` 清屏**：清空管理面板日志（模块面板输出保留；命令历史仍可用 `↑`/`↓` 调出）；`Ctrl+L` 等效。
 - **`help` 完整指南**：控制台输入 `help` 显示完整使用说明（屏幕布局、鼠标、复制/粘贴、Tab 补全、键盘、行模式、全部命令索引与示例）；`help <command>` 显示单个命令的详细页（用途、`usage:` 语法、行为说明、`example:` 示例）；`help <topic>`（`keys`/`mouse`/`copy`/`complete`/`layout`/`io`/`modules`/`routes`/`refs`/`unload`/`faults`）给出专题说明。未知主题会报错并列出可用主题。
 
@@ -450,7 +451,7 @@ research/verify/bin/myosmetadarwin research/proto/build/mod95-meta.myx research/
 
 - 管理输出原样打印；模块输出逐行加前缀 `[gen N] `（`[gen N] <line>`），例如 `[gen 1] module-output-line stdout`；这样管理输出与各模块输出可区分、可并行交错显示，且不需要终端。
 - 模块 stdin 通过管理命令喂入：`input <gen> <text...>`（追加一行，自动加换行）、`eof <gen>`（关闭该模块 stdin，读端得到 EOF）。脚本模式下键盘不直接进入模块。
-- 运行控制：`load`/`update` 加载；`start [gen]` 在模块自己的 goroutine 里启动入口并**立即返回**（模块持续运行就持续运行）；`wait [gen]` 等待其结束并打印结果；`run [gen]` = `start` + `wait`（用于一次性的模块）；`list` 的 `run` 列显示 `running`/`exited=N`/`error`。
+- 运行控制：`load`/`update` 加载；`start [gen]` 在模块自己的 goroutine 里启动入口并**立即返回**（模块持续运行就持续运行）；`wait [gen]` 等待其结束并打印结果；`run [gen]` = `start` + `wait`（用于一次性的模块；全屏控制台里异步打印结果、不阻塞命令行，行模式同步等待）；`list` 的 `run` 列显示 `running`/`exited=N`/`error`。
 - 例（I/O 与故障隔离 demo，`research/verify/module-ctl-output-demo.txt`）：
 
 ```bash
@@ -541,8 +542,8 @@ myos> quit
 | `activate` / `switch` | `<id>` | 切换默认路由到指定代；旧 current 若不再被路由使用则变 Draining | `default route -> gen <id>` |
 | `rollback` | — | 默认路由回滚到上一代 | `default route rolled back -> gen <id>` |
 | `start` | `[id]` | 在该代自己的 goroutine 里启动入口并立即返回；模块持续运行就继续运行 | `started gen <id>: <entry>`；运行结束时有 `gen <id> (<entry>) finished: result=<n>` 或 `... finished with error: ...`；已卸载/已在运行报错 |
-| `run` | `[id]` | = `start` + `wait`（一次性模块用） | `run gen <id>: <entry>() = <n>`；模块 panic/`os.Exit` 报 `error: gen <id> (<entry>): ...` |
-| `wait` | `[id]` | 等待已启动的该代运行结束 | `wait gen <id>: <entry>() = <n>`；未启动 `error: generation <id> has not been started` |
+| `run` | `[id]` | = `start` + `wait`（一次性模块用）；全屏控制台里立即返回并在结束时打印结果（不阻塞命令行），行模式同步等待 | 控制台：`run gen <id>: started ... (running in background ...)`，结束后 `run gen <id>: <entry>() = <n>`；模块 panic/`os.Exit` 报 `error: gen <id> (<entry>): ...` |
+| `wait` | `[id]` | 等待已启动的该代运行结束；全屏控制台里若仍在运行只给提示（不阻塞），结束后打印结果 | `wait gen <id>: <entry>() = <n>`；运行中：`gen <id> (<entry>) is still running; focus its pane and press Ctrl+D (EOF) or run 'eof <id>' ...`；未启动 `error: generation <id> has not been started` |
 | `input` | `<id> <text...>` | 给该代 stdin 喂一行（追加换行） | `input gen <id>: queued <n> bytes for its stdin` |
 | `eof` | `<id>` | 关闭该代 stdin（读端得到 EOF） | `eof gen <id>: stdin closed` |
 | `acquire` | `[id]` | 增加当前（或指定）代调用者引用 | `acquire gen <id>: refs=<n>` |

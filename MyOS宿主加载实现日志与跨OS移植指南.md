@@ -2114,10 +2114,17 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 
 ### 2.117 独立模块卸载依赖修复与 TUI 复制粘贴/Tab 补全/清屏/路径/错误提示（go1.26.0 分支）
 
+> 注：随后修复了全屏控制台 `run`/`wait` 阻塞命令行的问题，见 2.118。
+
 1. 同步 main 的 `myosTypelinksInitModule` 家族限定（`myosModuleFamily`/候选桶 `(hash, family, host)`；1.26 使用 `prev.typelinks`+`typeOff`）；`mod95` 与 `mod98` 可各自卸载。
 2. 同步 `cmd/myoscore`：`clipboard*.go`、`complete.go`、`ui.go`（拖选复制、Ctrl+Insert/Ctrl+Shift+C、Ctrl+V/Shift+Insert、notice、clear）、`term*.go`（`EvPaste`/bracketed paste/Insert 键）、`help.go`、`console.go`（`resolveImagePath`、可操作错误、`prepareWait`、首次 load 自动路由）、`console_test.go` 21 项；三端 loader recover。
 3. 保持 1.26 专属核心文件不覆盖；1.26 工作树 21 项测试、交叉编译、本地 harness 子集与 `ctl demo ×5` 通过。
 4. 文档同 main（指南 §4.1、README、报告 1.173/本日志 2.117/规格书 183、新增预览图）。
+
+### 2.118 全屏控制台 `run`/`wait`/`route run` 非阻塞（go1.26.0 分支）
+
+1. 同步 main 的 `console.go` 非阻塞改动：`run` 立即返回并打印 `run gen N: started ...`，后台 goroutine 打印 `run gen N: entry() = result`/`error`；`wait` 非阻塞提示/结果；`route run` 后台打印；行模式保持同步 `start`+`wait`+`prepareWait`；`help run/wait` 更新。
+2. 测试：`TestFullScreenConsoleRunNonBlocking` + 既有测试适配；1.26 工作树 22 项通过；E2E 回归通过；文档同 main（指南 §4.1、README、报告 1.174/本日志 2.118/规格书 184）。
 
 ## 3. 关键设计判断（给未来 OS 移植）
 

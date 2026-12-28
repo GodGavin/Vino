@@ -701,6 +701,9 @@ UnloadModule(handle) -> status
 
 
 183. **独立模块卸载互不阻塞与 TUI 复制粘贴/Tab 补全/清屏/路径/错误提示（go1.26.0 分支）**：同步 `myosTypelinksInitModule` 家族限定（1.26 `typelinks`/`typeOff` 版）使无关模块互不引用、可各自卸载（同族热更新仍共享类型/itab）；同步 `clipboard*.go`、`complete.go`、`ui.go` 拖选复制/Ctrl+Insert/Ctrl+Shift+C/Ctrl+V/Shift+Insert/notice/clear、`term*.go` `EvPaste`/bracketed paste/Insert 键、`help.go`、`console.go` 路径解析/错误提示/`prepareWait`/首次 load 自动路由、21 项单测；loader recover；新增 3 张预览图。
+> 注：随后修复全屏控制台 `run`/`wait` 阻塞命令行问题，见 184。
+
+184. **全屏控制台 `run`/`wait`/`route run` 非阻塞（go1.26.0 分支）**：同步 main 的 `console.go` 非阻塞行为（`run` 立即返回并后台打印结果；`wait` 运行中提示/结束后结果；`route run` 后台打印；行模式同步等待 + `prepareWait` 关 stdin）；`help run/wait` 更新；`TestFullScreenConsoleRunNonBlocking`；`cmd/myoscore` 22 项单测通过。
 
 
 ### 7.2 尚未验证/下一步门禁

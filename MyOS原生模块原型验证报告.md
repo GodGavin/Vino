@@ -2764,10 +2764,18 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 
 ### 1.173 独立模块卸载互不阻塞（canonical 类型按家族限定）与 TUI 复制粘贴/Tab 补全/清屏/路径/错误提示（go1.26.0 分支）
 
+> 注：随后修复了全屏控制台 `run`/`wait` 阻塞命令行导致"`run` 之后没反应"的问题（改为后台运行并打印结果），见 1.174。
+
 - **与 main 同步**：`runtime/myos_register.go` 的 `myosModuleFamily` + `myosTypelinksInitModule` 家族限定（1.26 的 `typeOff`/`typelinks` 版本，同样只在同家族内统一匿名/标准库生成类型）；`cmd/myoscore` 新 `clipboard*.go`/`complete.go`、`ui.go` 选择/复制/粘贴/notice/clear、`term*.go` `EvPaste`/Insert/Ctrl+Shift+C/bracketed paste、`help.go` 更新、`console.go` 路径解析/错误提示/`prepareWait`/首次 load 自动路由、`console_test.go` 21 项；三端 loader `ctlHost.Load/Unload` recover。
 - **1.26 分支注意**：`bench.go/generation.go/image.go/imageparse.go/initorder.go/layout.go/manifest.go/moduledata.go/reloc.go/typecanon.go/types.go` 保持 1.26 专属版本；共享文件已同步；1.26 工作树 21 项单测通过、Linux/Darwin 交叉编译通过。
 - **验证**：本地 Windows 1.26 宿主 `mod46/53/54/55`、`mod85a/b` 跨代类型/itab、`hot-update`、`ctl demo ×5` 通过；真实控制台 E2E 与 main 相同脚本。
 - **CI**：见 README“最近一次三端全绿（含 Go 自带测试）”。
+
+### 1.174 全屏控制台里 `run`/`wait` 不再阻塞命令行（修复"`run` 之后没反应"）
+
+- **现象**：`load mod98` 后 `run 1` 控制台无新输出，后续 `list`/`help` 也排队无反应（命令循环同步 `<-run.done` 被读 stdin 的常驻模块卡住）。
+- **修复**（`cmd/myoscore/console.go`，与 main 同步）：全屏控制台（`getTUI() != nil`）里 `run` 启动后立即返回并打印 `run gen N: started ... (running in background ...)`，后台 goroutine 在 `run.done` 后打印 `run gen N: <entry>() = <result>`/`error: ...`；`wait` 非阻塞（运行中提示聚焦面板按 `Ctrl+D` 或 `eof N`，结束后打印结果）；`route run` 后台打印 `run route <name> -> gen N: ...`；行模式保持同步 `start`+`wait`+`prepareWait` 关 stdin（EOF）；`help run/wait` 更新。
+- **验证**：新增 `TestFullScreenConsoleRunNonBlocking`；既有测试适配异步 `run`；1.26 工作树 `cmd/myoscore` 22 项全过；两份真实控制台 E2E 回归通过。
 
 ## 2. 跨 OS 与宿主机制验证
 
