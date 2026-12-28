@@ -2149,6 +2149,8 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 
 ### 2.123 macOS 卸载误拒修复：堆扫描跳过 noscan 数据对象
 
+> 注：随后按反馈修复“独立模块卸载互相阻塞”（canonical 类型只在同家族内统一）并新增 TUI 复制粘贴、Tab 补全、`clear` 清屏、路径解析与可操作错误提示，见 2.124。
+
 1. CI 诊断（`MYOS_UNLOAD_DEBUG=1`）：`unload gen 2` 拒绝来自 `heap obj ... size 64 off 48 val 1413829477 ... noscan true`——noscan 数据缓冲（字符串/[]byte）中的字节字恰好落入 macOS 低地址模块映射范围，被保守堆扫描误判为引用。
 2. `runtime/myos_register.go`：`myosHeapHasRef` 改为 `if noscan { continue }`（删除 noscan 全字扫描分支；GC 不把 noscan 字当引用）；`check` 去掉 `noscan` 参数；保留 goroutine/全局/指针槽位/`myosPinnedModules`/`hold`（`[]unsafe.Pointer`）检测。`-gcflags`/`go vet` 与本地 5/5 次 `module-ctl-demo` 验证：`hold 1` 仍被拒绝、`unload gen 2: ok` 每次出现、`MYOS_UNLOAD_DEBUG` 下零误报重试。
 3. `cmd/myoscore/console.go`：`unload` 重试仅对非 `held` 的 `references` 拒绝生效（最多 4 次，GC+10ms），`held` 直接最终拒绝；重试诊断行仅在真正重试时打印；报告 1.173/日志 2.122 中"重试 5 次"描述同步更新。
@@ -2157,6 +2159,18 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 - **CI**：`main` commit `a5298c8326f3e68290771e5c6ff53010f80453b4`：Linux [52137203137](https://github.com/GodGavin/Vino/actions/runs/52137203137)、Windows [52137203076](https://github.com/GodGavin/Vino/actions/runs/52137203076)、macOS [52137203172](https://github.com/GodGavin/Vino/actions/runs/52137203172)；`go1.26.0` commit `5c9860657528cf8bc38eb1e1bd730386465c7375`：Linux [52137422874](https://github.com/GodGavin/Vino/actions/runs/52137422874)、Windows [52137422865](https://github.com/GodGavin/Vino/actions/runs/52137422865)、macOS [52137422858](https://github.com/GodGavin/Vino/actions/runs/52137422858) 全绿（含 Go 自带测试；`module-ctl-demo` 5 次重复在 macOS 通过）。
 
 - **CI**：`main` commit `4c8ae945a45deefe9c7e050a426a44c2ddb277de`：Linux [52143197676](https://github.com/GodGavin/Vino/actions/runs/52143197676)、Windows [52143197671](https://github.com/GodGavin/Vino/actions/runs/52143197671)、macOS [52143197739](https://github.com/GodGavin/Vino/actions/runs/52143197739)；`go1.26.0` commit `e79013699d63ab599e275f2c4a2845c976174a13`：Linux [52143124304](https://github.com/GodGavin/Vino/actions/runs/52143124304)、Windows [52143124275](https://github.com/GodGavin/Vino/actions/runs/52143124275)、macOS [52143124323](https://github.com/GodGavin/Vino/actions/runs/52143124323) 全绿（含 Go 自带测试；`module-ctl-demo` 5 次重复在 macOS 通过；此前 `a5298c83` main-darwin 首跑命中上游 `Test/maplinear.go` 计时偶发，同代码 `4c8ae945` 一轮通过）。
+
+### 2.124 独立模块卸载依赖修复（canonical 类型按家族限定）与 TUI 复制粘贴/Tab 补全/清屏/路径/错误提示
+
+1. **跨模块 canonical 类型限定家族**（`runtime/myos_register.go`，main+1.26）：`myosModuleFamily(md)` 取 `md.modulename`（`myos/<name>`）；`myosTypelinksInitModule` 候选桶 `(hash, family, host)`；模块私有类型与宿主类型全局统一，匿名/标准库生成类型仅同家族内统一。`mod98` 不再引用 `mod95` 的 170+ 个类型槽；`unload gen 1` 在 `mod95`/`mod79a` 仍加载时成功；同族 `mod79a/b`、`mod85a/b` 跨代类型/itab 相等与 `hot-update` 不变。验证：`LOADDBG` 定位（loader 临时调试）；`mod46/53/54/55`、`mod85a/b`、`hot-update`、`ctl demo ×5`。
+2. **剪贴板**（新 `clipboard.go`/`clipboard_windows.go`/`clipboard_unix.go`）：`copyToClipboard`/`pasteFromClipboardText` + 进程内 `fallbackClip`；Windows `OpenClipboard/EmptyClipboard/SetClipboardData(CF_UNICODETEXT)` + `GlobalAlloc/Lock`（20×5ms 重试）；unix 复制 `ESC]52;c;<base64>BEL`，粘贴由终端 bracketed paste 送入（`?2004h`/`?2004l`，`EvPaste` 事件 + `pasteMode/pasteBuf` 解析，`\x1b[200~`/`\x1b[201~`）。
+3. **终端事件**（`term.go`/`term_windows.go`/`term_unix.go`）：`Event.Text`、`EvPaste`、`keyCopy="\x1b[2;5~"`、`keyPaste="\x16"`；Windows：`vkInsert`（Shift+Insert 粘贴 / Ctrl+Insert 复制）、Ctrl+Shift+C 复制、Ctrl+V 粘贴（`ctrlPressed=0x0004|0x0008`）；unix CSI：`\x1b[2;2~`/`\x1b[2~`→粘贴、`\x1b[2;5~`→复制。
+4. **选择/复制/粘贴 UI**（`ui.go`）：`selection`（行快照+列区间、`norm/text`、`sliceCols`、`highlightCols/highlightSelection` 蓝底高亮）；`beginSelection`/`contentPos(Clamped)`/`capturePaneRows`（console 日志行与模块输出行，按当前滚动与软换行后行）；`dragKind=4` 拖选、松手 `copySelectionText`；`copyFocused`（有选区复制选区，否则复制聚焦面板可见文本）；`pasteClipboard`/`pasteText`（console 换行→空格、模块保留换行，`VT.Feed`）；`notice` 绿色页脚提示（4 秒）与 `setFlash` 互斥；`clearConsoleLog`/`clearConsole`；`handleKey` 先处理 `keyCopy`/`keyPaste`，`Esc` 先还原放大再清选区，`Tab` 在控制台非空输入时补全否则切面板。
+5. **Tab 补全**（新 `complete.go`）：`searchRoots`（cwd 与可执行文件目录各自向上 10 级）、`imageSearchRoots`、`resolveImagePath`（绝对/相对 cwd/相对仓库根/裸名，含 `-meta.myx` 与目录）、`completeCommands/completeHelp/completeFocus/completeImagePaths`、`completeConsole`（替换光标处 token、唯一候选加空格、多候选 LCP+`• ...` 提示行+notice）；`consoleLineStyle` 增加 `• ` 灰、`▸ ` 紫粗、`usage:` 青、`example:` 绿。宽字形修正：`·`/`…` 换为窄字形 `•`/`...`。
+6. **路径与错误**：`loadGen` 先 `resolveImagePath`、`Current()==0` 时自动 `Activate`；`exec` 的 `load/update` 对 "cannot find/no such file/does not exist" 加 `image not found` 提示；`retire/drain/unload` 按状态（Active/Ready/Draining/held/refs/running）给出下一步命令；`ctlHost.Load/Unload`（三端 loader ×2 分支）`recover` 转 error。
+7. **行模式防死锁**：`prepareWait(cg)`（非 TUI 时 `vt.CloseInput()`）用于 `run`/`wait`/`route run`。
+8. **测试/脚本**：`console_test.go` 新增 5 项（`fakeHost` 支持 `held` 与 `broken` 加载失败）；`help.go` 更新（`clear`、`copy`、`complete` 页、`unload` 语义、`load` 路径、`run/wait` 行模式说明）；`inject.py` 支持修饰键与命名特殊键（`tab`/`esc`/`ctrl+v`/`ctrl+insert`/`shift+insert`/`ctrl+shift+c` 等）；`clip.py`（ctypes 读写剪贴板）；`tui_e2e2.py`（补全/路径/复制粘贴/清屏/独立卸载）；`tui_e2e.py` 断言随新页脚/help 更新。
+9. **文档**：指南 §4.1 重写（复制粘贴/Tab 补全/路径/清屏/卸载语义/9 张预览图/21 项单测+2 份 E2E）；README 控制台要点与卸载语义；报告 1.175/本日志 2.124/规格书 185。
 
 ## 3. 关键设计判断（给未来 OS 移植）
 

@@ -611,18 +611,45 @@ func myosIsModulePrivate(t *_type) bool {
 	return len(p) >= 5 && p[:5] == "myos/"
 }
 
+// myosModuleFamily returns the entry package path of a MyOS module
+// (myos/<name>); the host and plain main packages are not shared families.
+func myosModuleFamily(md *moduledata) string {
+	n := md.modulename
+	if len(n) >= 5 && n[:5] == "myos/" {
+		return n
+	}
+	return ""
+}
+
 // myosTypelinksInitModule canonicalizes identical types across modules using
-// typesEqual. This includes myos/ named types: two modules that define the
-// same package path, type name and structure share one descriptor (and one
-// typemap target), matching native Go's type identity rules. The loader
-// rewrites static references to the canonical descriptor after registration.
+// typesEqual, following Go's type-identity rules:
+//   - types defined by a module package (myos/... package path) and types
+//     identical to a host type are shared across all modules;
+//   - compiler-generated unnamed types (generic shape structs, stdlib
+//     generic instantiations emitted per image, ...) are only unified with
+//     earlier generations of the same module package (the hot-update
+//     family), never with unrelated modules.
+//
+// The second rule keeps independent modules independent: an unrelated module
+// must not hold type descriptors that point into another module's mapping,
+// otherwise physically unloading that other module would have to be refused
+// even though the two programs have nothing to do with each other. Within one
+// hot-update family all identical types (including shape/generic types) still
+// share one descriptor, preserving cross-generation type and itab identity.
 func myosTypelinksInitModule(md *moduledata) {
-	typehash := make(map[uint32][]*_type)
+	type cand struct {
+		t      *_type
+		family string
+		host   bool
+	}
+	typehash := make(map[uint32][]cand)
 	modules := activeModules()
 	for _, prev := range modules {
 		if prev == md {
 			break
 		}
+		fam := myosModuleFamily(prev)
+		isHost := prev == &firstmoduledata
 		for _, t := range moduleTypelinks(prev) {
 			if prev.typemap != nil {
 				if ct := prev.typemap[t]; ct != nil {
@@ -630,17 +657,18 @@ func myosTypelinksInitModule(md *moduledata) {
 				}
 			}
 			found := false
-			for _, tcur := range typehash[t.Hash] {
-				if tcur == t {
+			for _, c := range typehash[t.Hash] {
+				if c.t == t && c.family == fam && c.host == isHost {
 					found = true
 					break
 				}
 			}
 			if !found {
-				typehash[t.Hash] = append(typehash[t.Hash], t)
+				typehash[t.Hash] = append(typehash[t.Hash], cand{t, fam, isHost})
 			}
 		}
 	}
+	family := myosModuleFamily(md)
 	mdTypelinks := moduleTypelinks(md)
 	if md.typemap == nil {
 		tm := make(map[*_type]*_type, len(mdTypelinks))
@@ -650,10 +678,17 @@ func myosTypelinksInitModule(md *moduledata) {
 	}
 	for _, t := range mdTypelinks {
 		set := t
-		for _, candidate := range typehash[t.Hash] {
+		private := myosIsModulePrivate(t)
+		for _, c := range typehash[t.Hash] {
+			// Unnamed / stdlib-generated types only unify inside the same
+			// module family or with the host; module-private types and
+			// host types keep global identity.
+			if !private && !c.host && (family == "" || c.family != family) {
+				continue
+			}
 			seen := map[_typePair]struct{}{}
-			if typesEqual(t, candidate, seen) {
-				set = candidate
+			if typesEqual(t, c.t, seen) {
+				set = c.t
 				break
 			}
 		}
@@ -664,7 +699,7 @@ func myosTypelinksInitModule(md *moduledata) {
 	// modules that may be physically unloaded later.
 	for _, sl := range typehash {
 		for i := range sl {
-			sl[i] = nil
+			sl[i].t = nil
 		}
 	}
 }

@@ -2805,6 +2805,8 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 
 ### 1.174 macOS `unload gen 2` 偶发被拒的根因与修复：堆扫描跳过 noscan 数据对象
 
+> 注：随后按反馈修复“独立模块卸载互相阻塞”（canonical 类型只在同家族内统一）并新增 TUI 复制粘贴、Tab 补全、`clear` 清屏、路径解析与可操作错误提示，见 1.175。
+
 - **现象**：go1.26.0 分支 macOS `.myx` 自测的 `module-ctl-demo` 5 次重复中偶发（约 1/4~1/5）`unload gen 2: ok (mapping released)` 缺失；main/macOS 多数通过；Windows/Linux 从不复现。已排除死 goroutine 栈（跳过 `_Gdead/_Gidle` 后仍偶发）。
 - **诊断**：脚本在 `module-ctl-demo` 循环开启 `MYOS_UNLOAD_DEBUG=1` 并保留重试行；CI 失败日志给出决定性证据：
   `myosUnload: heap obj 61858229633088 size 64 off 48 val 1413829477 targetLo 1413648384 targetHi 1413892002 noscan true`
@@ -2821,6 +2823,26 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 - **CI 结果**：`main` commit `a5298c8326f3e68290771e5c6ff53010f80453b4`：Linux [52137203137](https://github.com/GodGavin/Vino/actions/runs/52137203137)、Windows [52137203076](https://github.com/GodGavin/Vino/actions/runs/52137203076)、macOS [52137203172](https://github.com/GodGavin/Vino/actions/runs/52137203172) 全绿（含 Go 自带测试；main-darwin 首次尝试的 Go 自测失败于上游计时敏感项 `cmd/internal/testdir Test/maplinear.go`（iterdelete: too slow，与本次改动无关），重跑失败 job 后通过；`.myx` 自测含 `module-ctl-demo` 5 次重复 + 定向卸载 ×5、`module-output-and-faults`、`default-mode-console`、`host-stays-alive` 等；`cmd/myoscore` 16 项测试随 Go 自测在 Linux/Windows/macOS 运行）；`go1.26.0` commit `5c9860657528cf8bc38eb1e1bd730386465c7375`：Linux [52137422874](https://github.com/GodGavin/Vino/actions/runs/52137422874)、Windows [52137422865](https://github.com/GodGavin/Vino/actions/runs/52137422865)、macOS [52137422858](https://github.com/GodGavin/Vino/actions/runs/52137422858) 全绿（含 Go 自带测试）。macOS 上 5 次 `module-ctl-demo` 重复（含 `unload gen 2: ok` 与 `hold` 拒绝）在本次 CI 全部通过，验证了 noscan 修复。
 
 - **CI 结果**：`main` commit `4c8ae945a45deefe9c7e050a426a44c2ddb277de`：Linux [52143197676](https://github.com/GodGavin/Vino/actions/runs/52143197676)、Windows [52143197671](https://github.com/GodGavin/Vino/actions/runs/52143197671)、macOS [52143197739](https://github.com/GodGavin/Vino/actions/runs/52143197739) 全绿（含 Go 自带测试；`.myx` 自测含 `module-ctl-demo` 5 次重复 + 定向卸载 ×5、`module-output-and-faults`、`default-mode-console`、`host-stays-alive` 等；`cmd/myoscore` 16 项测试随 Go 自测在 Linux/Windows/macOS 运行；此前 `a5298c83`（与本次提交代码完全相同、仅文档不同的前置提交）的 main-darwin 首跑曾失败于上游计时敏感测试 `cmd/internal/testdir Test/maplinear.go`（iterdelete: too slow，与本项目改动无关），同一代码在 `4c8ae945` 三端一轮通过）；`go1.26.0` commit `e79013699d63ab599e275f2c4a2845c976174a13`：Linux [52143124304](https://github.com/GodGavin/Vino/actions/runs/52143124304)、Windows [52143124275](https://github.com/GodGavin/Vino/actions/runs/52143124275)、macOS [52143124323](https://github.com/GodGavin/Vino/actions/runs/52143124323) 全绿（含 Go 自带测试）。macOS 上 5 次 `module-ctl-demo` 重复（含 `unload gen 2: ok` 与 `hold` 拒绝）与 16 项 `cmd/myoscore` 测试均通过，验证了 noscan 修复与 TUI 改进。
+
+### 1.175 独立模块卸载互不阻塞（canonical 类型按模块家族限定）+ TUI 复制/粘贴、Tab 补全、清屏、路径解析与错误提示
+
+- **问题（用户反馈）**：`load mod95` + `load mod98` 后，`switch 2; retire 1; unload 1` 被拒 `module still has references`；用户质疑"两个独立模块为什么卸载一个依赖另一个的状态"。
+- **根因**：`myosTypelinksInitModule` 把所有模块的**全部**类型（含编译器生成的匿名 shape/泛型实例类型，如 `os` 包的 `sync.Mutex` 泛型 shape 结构体）跨模块用 `typesEqual` 统一，并把后加载模块的 `md.typemap` 指向前一模块的类型描述符。`MYOS_UNLOAD_DEBUG` + loader 符号定位显示 mod98 的 `data+56` 等 170+ 个类型槽指进 mod95 的映射（`LOADDBG new(mod98) data+56 sym="type:*[0]*go.shape.struct{...}" -> old(mod95) ...`）。这是跨代类型身份（`hot-gen1-type == hot-gen2-type`、itab 一致）所需，但对**无关模块**不必要，且使物理卸载必须按加载逆序。
+- **修复**（`runtime/myos_register.go` `myosTypelinksInitModule`，main 与 go1.26.0 两分支）：
+  - `myosModuleFamily(md)` 取模块入口包路径（`myos/<name>`）；
+  - 候选集合按 `(hash, family, host)` 分桶；**模块私有类型（`myos/...` 包路径）与宿主类型保持全局身份**；**匿名/标准库生成类型（非 private、非 host）只在同一模块家族（热更新同族，如 mod79a/mod79b、mod85a/mod85b）内统一**，不再跨无关模块统一；
+  - 同一家族内仍全部统一（跨代类型/itab 身份保持），宿主类型去重不变。
+  - 效果：`mod95`+`mod98` 互不引用；`switch 2; retire 1; unload 1` 成功（gen 2 可继续加载/运行）；同族热更新仍按"从新到旧"卸载（mod79a/b 的 `unload gen 2` 后再 `unload gen 1`；`module-ctl-demo` 5/5 通过）。`mod46`（interface canonical）、`mod53`/`mod54`/`mod55`（itab/接口）、`mod85a/b`（跨代类型/itab 相等）、`hot-update`（`hot-gen2-after-unload=2`）均通过。
+- **TUI 新能力**（`cmd/myoscore`）：
+  - **复制/粘贴**（`clipboard.go`、`clipboard_windows.go`、`clipboard_unix.go`、`ui.go`、`term*.go`）：鼠标**拖选**（选区蓝底高亮、松手自动复制、`✔ copied N chars`）；`Ctrl+Insert`/`Ctrl+Shift+C` 复制选区或聚焦面板可见文本；`Ctrl+V`/`Shift+Insert` 粘贴到命令行（换行→空格）或模块 stdin（保留换行）；Windows 用 `OpenClipboard`/`SetClipboardData(CF_UNICODETEXT)`，Linux/macOS 复制 OSC 52、粘贴 bracketed paste（`?2004h`）；系统剪贴板不可用（锁屏/无桌面会话）时回退**控制台内剪贴板**并提示 `(console clipboard)`。
+  - **Tab 补全**（`complete.go`）：命令名、`load`/`update` 的镜像与文件路径（裸名、仓库根相对、目录）、`help` 命令/主题、`focus` 目标；唯一候选直接补全、多候选补公共前缀并列出 `• ...` 候选（过多 `... (+N more)`）；空输入行或模块面板内 `Tab` 仍切面板。
+  - **镜像路径解析**（`complete.go` `resolveImagePath`/`searchRoots`）：接受绝对路径、相对当前目录、相对仓库根、裸名（`mod98`/`mod98-meta.myx` → `research/proto/build`）；从 `research/verify/bin` 等任意目录都能 `load mod98`。
+  - **`clear`/`cls` + `Ctrl+L`**：清空管理面板日志（模块面板保留，历史保留）。
+  - **可操作错误提示**（`console.go`）：`retire` 当前代 → 提示先 `switch`；`retire` Ready 代 → 提示需先成为 Draining；`drain` 当前/Ready 代说明原因；`unload` 未 retire/运行中/held/引用 → 给出下一步命令（`switch`/`retire`/`eof`/`drop`/`release`）；坏镜像 `load` → `error: cannot load ... (image not found; ... press Tab to complete; see 'help load')`，且 loader 的 `ctlHost.Load`/`Unload` 用 `recover` 把坏镜像/损坏镜像转为错误，不再 panic 崩溃宿主。
+  - **行模式防死锁**（`prepareWait`）：`run`/`wait`/`route run` 在无键盘的行模式（`ctl <script>`/管道）下自动关闭模块 stdin（EOF），避免 `mod98` 这类读 stdin 的模块让脚本死锁；全屏控制台保持 stdin 打开，可在 `run` 等待时点模块面板输入。
+  - **首次 `load` 自动成为默认路由**：`loadGen` 在 `Current()==0` 时 `Activate`，`load mod95` 后可直接 `start`/`run`（`update` 仍强制切换）。
+- **测试**：`cmd/myoscore` 21 项（行模式 2 + 全屏 19）全过（新增 `TestConsoleLoadPathsAndErrors`、`TestConsoleClearCommand`、`TestConsoleUnloadPolicyAndHints`、`TestFullScreenConsoleSelectionCopyPaste`、`TestFullScreenConsoleCompletion`；`fakeHost` 支持 `hold/drop` 与坏镜像）；真实 Windows 控制台 E2E：`tui_e2e.py` 9 节 + `tui_e2e2.py` 8 节全部通过（含系统剪贴板可用时 `clipboard holds selected text: 'echo:hello'`、锁屏时回退 `(console clipboard)` 两条路径）；1.26 工作树同样 21 项通过；Linux/Darwin 交叉编译宿主与测试通过。
+- **预览图**：新增 `fullscreen-console-copy.png`、`fullscreen-console-complete.png`、`fullscreen-console-unload.png`。
 
 ## 2. 跨 OS 与宿主机制验证
 

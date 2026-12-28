@@ -707,6 +707,10 @@ UnloadModule(handle) -> status
 
 
 184. **macOS 卸载误拒修复（堆扫描跳过 noscan 数据对象）**：`myosHeapHasRef` 跳过 noscan 堆对象，消除低地址模块映射与文本字节字重合导致的误报（macOS 偶发 `unload gen 2` 被拒的根因）；保留 goroutine PC/全局区/指针槽位/`hold`（`[]unsafe.Pointer`）引用检测；`unload` 重试仅针对非 held 瞬态拒绝（≤4 次，GC+10ms）；`MYOS_UNLOAD_DEBUG` 诊断保留；两分支 `research/verify/bin/` 三端宿主与 manifest 以最新源码重建并提交。
+> 注：随后按反馈修复“独立模块卸载互相阻塞”（canonical 类型只在同家族内统一）并新增 TUI 复制粘贴、Tab 补全、`clear` 清屏、路径解析与可操作错误提示，见 185。
+
+
+185. **独立模块卸载互不阻塞与 TUI 复制粘贴/Tab 补全/清屏/路径/错误提示**：`myosTypelinksInitModule` 按模块家族（`myos/<name>`）限定匿名/标准库生成类型的 canonical 统一（模块私有类型与宿主类型仍全局统一）——无关模块互不引用、可各自 `retire/unload`，同族热更新仍共享类型/itab 并按从新到旧卸载；`cmd/myoscore` 新增 `clipboard.go`/`clipboard_windows.go`（Win32 `CF_UNICODETEXT`）/`clipboard_unix.go`（OSC 52 + bracketed paste `?2004h`）与进程内剪贴板回退；`ui.go` 拖选高亮+松手自动复制、`Ctrl+Insert`/`Ctrl+Shift+C` 复制面板、`Ctrl+V`/`Shift+Insert` 粘贴（命令行换行→空格 / 模块 stdin 保留换行）；`term.go`/`term_windows.go`/`term_unix.go` 增 `EvPaste`、Insert/Ctrl+Shift+C 键映射与 bracketed paste 解析；新 `complete.go`：Tab 补全命令、镜像/文件路径（绝对/相对 cwd/相对仓库根/裸名）、`help` 主题、`focus` 目标，多候选公共前缀+候选列表；`resolveImagePath` 任意目录 `load mod98`；`clear`/`cls` 与 `Ctrl+L` 清屏；`retire/drain/unload/load` 可操作错误提示；loader `ctlHost.Load/Unload` recover 防崩溃；行模式 `run/wait/route run` 自动关闭模块 stdin 防死锁；首次 `load` 自动成为默认路由；`cmd/myoscore` 21 项单测 + 两份真实控制台 E2E（9+8 节）通过；新增 3 张预览图（copy/complete/unload）。
 
 
 ### 7.2 尚未验证/下一步门禁

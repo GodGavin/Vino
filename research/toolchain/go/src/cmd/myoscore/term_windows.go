@@ -55,6 +55,7 @@ const (
 	vkRight  = 0x27
 	vkDown   = 0x28
 	vkDelete = 0x2E
+	vkInsert = 0x2D
 )
 
 const (
@@ -70,6 +71,7 @@ const (
 	rightmostBtn   = 0x0002
 	shiftPressed   = 0x0010
 	leftAltPressed = 0x0001
+	ctrlPressed    = 0x0004 | 0x0008 // RIGHT_CTRL_PRESSED | LEFT_CTRL_PRESSED
 )
 
 type coord struct{ X, Y int16 }
@@ -311,27 +313,43 @@ func (t *realTerminal) translate(rec *inputRecord) []Event {
 			seq = keyEnd
 		case vkDelete:
 			seq = keyDelete
+		case vkInsert:
+			switch {
+			case k.ControlKeyState&shiftPressed != 0:
+				seq = keyPaste // Shift+Insert pastes
+			case k.ControlKeyState&ctrlPressed != 0:
+				seq = keyCopy // Ctrl+Insert copies
+			default:
+				seq = keyPaste
+			}
 		case vkPrior:
 			seq = keyPgUp
 		case vkNext:
 			seq = keyPgDn
 		default:
 			ch := k.UnicodeChar
-			if ch == 0 {
+			ctrl := k.ControlKeyState&ctrlPressed != 0
+			shift := k.ControlKeyState&shiftPressed != 0
+			switch {
+			case ctrl && shift && (ch == 3 || ch == 'C' || ch == 'c'):
+				// Ctrl+Shift+C copies the selection / focused pane.
+				seq = keyCopy
+			case ctrl && (ch == 'V' || ch == 'v' || ch == 0x16):
+				// Ctrl+V pastes the clipboard.
+				seq = keyPaste
+			case ch == 0:
 				return nil
-			}
-			if ch >= 0xD800 && ch <= 0xDBFF {
+			case ch >= 0xD800 && ch <= 0xDBFF:
 				t.highSurrogate = ch
 				return nil
-			}
-			if ch >= 0xDC00 && ch <= 0xDFFF {
+			case ch >= 0xDC00 && ch <= 0xDFFF:
 				if t.highSurrogate == 0 {
 					return nil
 				}
 				r := utf16.DecodeRune(rune(t.highSurrogate), rune(ch))
 				t.highSurrogate = 0
 				seq = string(r)
-			} else {
+			default:
 				t.highSurrogate = 0
 				seq = string(rune(ch))
 			}

@@ -373,11 +373,13 @@ bash research/verify/run-go-tests.sh -run '^runtime$'
 
 在仓库根目录执行（`<loader>` 在 Windows 为 `research\verify\bin\myosmeta.exe`，Linux 为 `research/verify/bin/myosmetalinux`，macOS 为 `research/verify/bin/myosmetadarwin`；下文以 `<loader>` 表示）。
 
-### 4.1 全屏管理控制台（交互终端：彩色多面板 + 标签页 + 鼠标拖拽/缩放 + 完整 help）
+### 4.1 全屏管理控制台（交互终端：彩色多面板 + 标签页 + 鼠标拖拽/缩放 + 复制粘贴 + Tab 补全 + 完整 help）
 
 ```bat
 rem Windows：运行两个模块并打开全屏管理控制台（可点击/拖拽/滚轮/键盘操作）
 research\verify\bin\myosmeta.exe research\proto\build\mod95-meta.myx research\proto\build\mod98-meta.myx
+rem 也可以不带镜像：先进入全屏控制台（欢迎卡），再 load / start 加载并启动模块
+research\verify\bin\myosmeta.exe ctl
 ```
 
 ```bash
@@ -386,9 +388,7 @@ research/verify/bin/myosmetalinux research/proto/build/mod95-meta.myx research/p
 research/verify/bin/myosmetadarwin research/proto/build/mod95-meta.myx research/proto/build/mod98-meta.myx
 ```
 
-（也可以不带镜像运行 `<loader> ctl`：终端上即全屏控制台，先显示欢迎卡，再用 `load <image.myx>`/`start` 加载并启动模块。）
-
-界面参考 witr（[github.com/pranshuparmar/witr](https://github.com/pranshuparmar/witr)）、lazygit、k9s 等现代 Go TUI 的布局与配色（256 色 dark 主题：紫/蓝品牌与聚焦色、绿=运行、黄=已退出、红=错误、灰=提示），支持**真实鼠标**（点击聚焦、滚轮滚动、**拖拽分隔线调整区域大小**、**双击面板放大/还原**），并内置**完整的 `help` 使用指南**：
+界面参考 witr（[github.com/pranshuparmar/witr](https://github.com/pranshuparmar/witr)）、lazygit、k9s 等现代 Go TUI 的布局与配色（256 色 dark 主题：紫/蓝品牌与聚焦色、绿=运行、黄=已退出、红=错误、灰=提示），支持**真实鼠标**（点击聚焦、滚轮滚动、**拖拽分隔线调整区域大小**、**双击面板放大/还原**、**拖选文本自动复制**）、**Tab 补全**（命令 / 镜像与文件路径 / help 主题）、**`clear` 清屏**与**完整的 `help` 使用指南**：
 
 ![全屏管理控制台：启动两个模块后的初始界面（管理面板在左，模块面板在右）](<research/verify/img/fullscreen-console.png>)
 
@@ -396,15 +396,25 @@ research/verify/bin/myosmetadarwin research/proto/build/mod95-meta.myx research/
 - **标签栏**（可点击）：`0 console ❯`、`1 mod95 ✔`、`2 mod98 ◉`——点任意标签即把键盘焦点切到对应面板；当前聚焦标签高亮（蓝底白字），模块标签带状态徽标（`◉` 运行中 / `✔` 已退出 / `✖` 出错 / `◦` 空闲 / `◌` 已卸载）。
 - **管理面板**（左，标题 `❯ console • management • typing`）：命令历史按类型着色（命令回显紫、`gen N loaded` 青、`started` 绿、`finished` 琥珀、`error:` 红），**长行自动换行（软换行）**——`image-sha256=...`、`entry name=...`、`help` 等超宽内容完整显示、不会被截断；底部输入行 `❯ `（聚焦显示光标块；未聚焦变暗并提示 `click or Tab: commands | keys -> gen 2 stdin`，明确告知按键正在进入哪个模块）。
 - **模块面板**（右，纵向排列，每个模块一个圆角边框面板）：标题 `◉ gen 2 • mod98 • running`（聚焦追加 `• ▸ typing`，边框/标题高亮蓝色）；内容**只显示该模块自己的 stdout/stderr**，长行同样软换行，各自独立滚动；无输出时显示 `(running - no output yet)`。
-- **底部提示栏**：按当前焦点显示可用操作（控制台：`Tab/click focus  drag resize  dblclick zoom  Enter run  Up/Dn history  Ctrl+D quit  wheel scroll`；模块：`typing ▸ gen 2 (mod98)  Enter newline  Ctrl+D EOF  drag resize  dblclick zoom  wheel scroll  Tab focus`）；右侧 `vino` 徽标，出错时短暂显示红色错误摘要。
+- **底部提示栏**：按当前焦点显示可用操作（控制台：`Tab/click complete/focus  ^V paste  ^Ins copy  drag resize  dblclick zoom  Enter run  ^D quit  wheel scroll`；模块：`typing ▸ gen 2 (mod98)  Enter newline  Ctrl+D EOF  drag resize  dblclick zoom  wheel scroll  Tab focus`）；右侧 `vino` 徽标；复制/粘贴/补全等操作会在右侧短暂显示绿色 `✔ ...` 提示（如 `✔ copied 10 chars`），出错时显示红色 `✖ ...` 摘要。
 - **鼠标**：
   - **单击**任意面板或标签 → 聚焦该面板；
-  - **拖拽（按住左键拖动）**：拖动 `console | modules` 竖直分隔线调整管理面板宽度（窄终端堆叠布局下拖水平分隔线调整高度）；拖动两个模块面板之间的分隔线调整各自高度；
+  - **拖选文本**：在管理面板日志或任意模块面板里按住左键拖动 → 选中区域高亮（蓝底白字），**松手即自动复制到剪贴板**，底部显示 `✔ copied N chars`；`Esc` 或按任意键/点击清除选区；
+  - **拖拽分隔线**：拖动 `console | modules` 竖直分隔线调整管理面板宽度（窄终端堆叠布局下拖水平分隔线调整高度）；拖动两个模块面板之间的分隔线调整各自高度；
   - **双击**任意面板或标签 → 该面板**放大占满整个主体**（再双击、按 `Esc`、或点其它标签/面板还原）；
   - **滚轮**在光标所在面板上下滚动历史（滚动后标题显示 `• ▴ N`，滚回底部自动恢复跟随最新输出）。
   Windows 用 `ReadConsoleInputW` 读取真实 `INPUT_RECORD`（鼠标按下/拖动/滚轮/键盘/窗口大小）；Linux/macOS 用 xterm SGR 鼠标协议（`?1000h`+`?1002h` 拖拽跟踪+`?1006h`）。
-- **键盘**：`Tab` / `Shift+Tab`（或 `Ctrl+]`）在 管理面板 → gen1 → gen2 → … → 管理面板 间循环；`Esc` 还原放大；控制台焦点：`Enter` 执行、`Backspace`/`Delete`/`←`/`→`/`Home`/`End` 行内编辑、`↑`/`↓` 命令历史、`Ctrl+C` 清空当前行、`Ctrl+L` 清屏、`Ctrl+D`（空行）退出、`PageUp`/`PageDown` 滚动；模块焦点：可打印字符、方向键、`Ctrl+C` 等**原样送入该模块自己的 stdin**（`Enter` 发送换行、`Ctrl+D` 关闭其 stdin 使其读到 EOF）、`PageUp`/`PageDown` 滚动其输出。
-- **`help` 完整指南**：控制台输入 `help` 显示完整使用说明（屏幕布局、鼠标、键盘、行模式、全部命令索引与示例）；`help <command>` 显示单个命令的详细页（用途、`usage:` 语法、行为说明、`example:` 示例）；`help <topic>`（`keys`/`mouse`/`layout`/`io`/`modules`/`routes`/`refs`/`unload`/`faults`）给出专题说明。未知主题会报错并列出可用主题。
+- **复制 / 粘贴**（各面板通用）：
+  - **复制**：鼠标拖选（松手自动复制）；或 `Ctrl+Insert`（Windows 控制台标准） / `Ctrl+Shift+C` —— 有选区时复制选区，**没有选区时复制当前聚焦面板的可见文本**（管理面板日志或模块输出）；
+  - **粘贴**：`Ctrl+V` 或 `Shift+Insert` —— 管理面板聚焦时粘贴到命令行（换行变空格，可直接回车执行）；模块面板聚焦时粘贴到**该模块自己的 stdin**（保留换行；模块按行读取时记得回车提交最后一行）；
+  - 系统剪贴板：Windows 走 `OpenClipboard`/`SetClipboardData`（`CF_UNICODETEXT`），Linux/macOS 复制走 OSC 52、粘贴由终端的 bracketed paste 送入（`?2004h`）；**若系统剪贴板不可用**（锁屏/无桌面会话/CI），自动退化为**控制台内剪贴板**——复制/粘贴在本控制台内仍可用，提示为 `copied N chars (console clipboard)`。
+- **Tab 补全**（命令行通用体验）：
+  - 控制台输入行**非空**时按 `Tab` 补全光标处单词：首词补全**命令名**（`lo`→`load `、`un`→`unload `）；`load`/`update` 后补全**镜像与文件路径**（`mod98`→候选 `mod98-linux.o`/`mod98-meta.myx`，`mod98-m`→`mod98-meta.myx `；目录 `research/proto/b`→`research/proto/build/`；`load ` 直接 `Tab` 列出可用镜像）；`help` 后补全命令/主题名；`focus` 后补全 `console`/代号；
+  - 唯一候选直接补全（命令/文件后自动加空格）；多候选时补全**公共前缀**，并在日志里以 `• ...` 提示行列出候选（过多时 `... (+N more)`），底部提示 `N completions`；
+  - 控制台输入行为空（或焦点在模块面板）时 `Tab` 仍是**切换面板**；`Shift+Tab`/`Ctrl+]` 始终切换面板。
+- **镜像路径解析**（从任意目录都能 `load`）：`load`/`update` 接受**绝对路径**、**相对当前目录**、**相对仓库根**（如 `research/proto/build/mod98-meta.myx`，即使你在 `research/verify/bin` 下），以及**裸镜像名** `mod98` / `mod98-meta.myx`（在 `research/proto/build` 下查找）。找不到或镜像损坏时只在控制台显示 `error: cannot load ... (image not found; ... press Tab to complete; see 'help load')`，**不会让宿主崩溃**。
+- **`clear` / `cls` 清屏**：清空管理面板日志（模块面板输出保留；命令历史仍可用 `↑`/`↓` 调出）；`Ctrl+L` 等效。
+- **`help` 完整指南**：控制台输入 `help` 显示完整使用说明（屏幕布局、鼠标、复制/粘贴、Tab 补全、键盘、行模式、全部命令索引与示例）；`help <command>` 显示单个命令的详细页（用途、`usage:` 语法、行为说明、`example:` 示例）；`help <topic>`（`keys`/`mouse`/`copy`/`complete`/`layout`/`io`/`modules`/`routes`/`refs`/`unload`/`faults`）给出专题说明。未知主题会报错并列出可用主题。
 
 ![help 完整指南（管理面板滚动到顶部，长行自动换行；标题显示已上滚 93 行）](<research/verify/img/fullscreen-console-help.png>)
 
@@ -420,6 +430,18 @@ research/verify/bin/myosmetadarwin research/proto/build/mod95-meta.myx research/
 
 ![双击放大 gen 1 面板（主体全宽显示单个模块）](<research/verify/img/fullscreen-console-zoom.png>)
 
+- **拖选复制**（在 gen 1 面板拖选 `echo:hello`：选中区域蓝底高亮，松手自动复制，底部 `✔ copied 10 chars`）：
+
+![拖选文本：选中区域高亮，底部显示 copied N chars](<research/verify/img/fullscreen-console-copy.png>)
+
+- **Tab 补全**（输入 `load mod98` 后按 Tab：补全公共前缀 `mod98-` 并列出候选 `mod98-linux.o` / `mod98-meta.myx`；再输入 `m` 按 Tab 补全为 `load mod98-meta.myx `）：
+
+![Tab 补全：公共前缀 + 候选列表 + 底部提示](<research/verify/img/fullscreen-console-complete.png>)
+
+- **独立模块可以各自卸载**（加载 mod98、mod95、mod79a 三个互不相关的模块；`switch 2` 让 gen 1 退出默认路由，`eof 1` 让其读完 EOF（脚本里随后先 `wait 1` 等模块 goroutine 返回），`retire 1`、`unload 1` 成功——gen 2/gen 3 仍加载/运行，`run 2` 照常返回 42；`list` 显示 gen 1 为 `unmapped`）：
+
+![独立模块卸载：gen 1 卸载后 gen 2/gen 3 不受影响](<research/verify/img/fullscreen-console-unload.png>)
+
 - **未加载模块时的欢迎卡**（彩色 `VINO` ASCII 横幅、`Vino is not an OS!`、QUICK START 操作提示，含拖拽/放大/help 提示）：
 
 ![欢迎界面（未加载模块）](<research/verify/img/fullscreen-console-welcome.png>)
@@ -427,7 +449,7 @@ research/verify/bin/myosmetadarwin research/proto/build/mod95-meta.myx research/
 - **颜色与宽度**：`NO_COLOR`（非空）或 `TERM=dumb` 时关闭颜色（仍用粗体/反色标记焦点与选中标签）；界面符号全部选为在 Windows 中文控制台与 xterm 都占 1 列的窄字形，模块输出里的 CJK/emoji 按显示宽度（2 列）计算并据此软换行，保证各面板边框严格对齐、不会因宽字形折行错位。
 - **宿主生命周期**：模块 `return` 后其面板变 `✔ exited N`，宿主继续可用；`os.Exit` 被拦截并显示 `module requested exit (code N): ignored, host keeps running`；模块 panic 隔离为 `module panic: ...`；宿主只在用户退出（`quit`/`exit`、空行 `Ctrl+D`）或 Ctrl+C 时退出。
 
-> 截图说明：以上图片是运行中的 Windows 控制台**屏幕缓冲区**按真实字符与颜色渲染出的预览（自动化会话运行时桌面处于锁屏状态，无法直接截屏）；窗口内实际内容与之一致（真实终端另有字体/鼠标指针等）。全屏控制台的渲染、焦点、点击/拖拽/双击/滚轮/按键路由由 `cmd/myoscore` 的 14 项全屏单元测试（假终端）覆盖：`TestFullScreenConsoleMultiplexer`、`...ScrollAndResize`、`...Welcome`、`...QuitCommand`、`...SoftWrap`、`...DragResize`、`...Zoom`、`...CommandsAndEcho`、`...KeyboardAndEOF`、`...LayoutSweep`、`...HiddenModules`、`...CJKAndBorders`、`...NoColor`、`TestConsoleHelp`（另有行模式 2 项）；真实 Windows 控制台路径另由端到端脚本注入真实 `INPUT_RECORD`（点击/拖拽/双击/滚轮/键盘）验证，共 100+ 项检查（命令回显与输入一致、模块输入隔离、长行换行、拖拽/放大、`help` 页面、`quit` 退出等）。
+> 截图说明：以上图片是运行中的 Windows 控制台**屏幕缓冲区**按真实字符与颜色渲染出的预览（自动化会话运行时桌面处于锁屏状态，无法直接截屏）；窗口内实际内容与之一致（真实终端另有字体/鼠标指针等）。全屏控制台的渲染、焦点、点击/拖拽/双击/滚轮/按键路由、复制粘贴、Tab 补全、清屏与卸载策略由 `cmd/myoscore` 的 **21 项单元测试**（假终端）覆盖：行模式 2 项 + 全屏 19 项（`...Multiplexer`、`...ScrollAndResize`、`...Welcome`、`...QuitCommand`、`...SoftWrap`、`...DragResize`、`...Zoom`、`...CommandsAndEcho`、`...KeyboardAndEOF`、`...LayoutSweep`、`...HiddenModules`、`...CJKAndBorders`、`...NoColor`、`...SelectionCopyPaste`、`...Completion`、`TestConsoleHelp`、`TestConsoleLoadPathsAndErrors`、`TestConsoleClearCommand`、`TestConsoleUnloadPolicyAndHints`）；真实 Windows 控制台路径另由两份端到端脚本注入真实 `INPUT_RECORD`（点击/拖拽/双击/滚轮/键盘/剪贴板）验证：`tui_e2e.py`（既有 9 节：初始/命令回显/help/模块输入/滚轮/Ctrl+D/拖拽/放大/quit）与 `tui_e2e2.py`（新增 8 节：Tab 补全/路径与坏镜像/拖选复制与 Ctrl+Insert/复制粘贴回控制台/粘贴进模块 stdin/clear 与 Ctrl+L/独立模块卸载/quit）。
 
 ### 4.2 行模式（脚本 `ctl <script>`、管道、或非终端输入）
 
@@ -642,7 +664,7 @@ wait 1
 ## 8. 结果解读与边界
 
 - **物理卸载是受限能力**：被拒绝时模块仍映射、运行时注册恢复、可继续 `run`/`call`（安全退役）；loader 句柄在拒绝后**已恢复**（`lm` 字段恢复、`syms`/`offsets` 从镜像重建），因此同一句柄可**重试 `unload`**（`drop` 后再次 `unload 1` 会成功）。
-- **已修复的健壮性问题**：`unload gen 2` 误拒（旧实现保守堆扫描读到复用槽 padding 旧地址；现指针对象按 GC 位图精确扫描、noscan 对象保守扫描去尾字、`hold` 用指针槽；`module-ctl-demo` 连续 40 次 40/40 通过，CI 对 demo 重复 5 次）；`typed-unload mod84` 死锁（`internal/poll.(*FD).readWriteLock` 在等待写锁期间 fd 被关闭时泄漏读锁/引用；已修复，循环 150/150 通过）；`MyOSModuleInUse` 访问已回收 `moduledata` 崩溃（pin + 扫描期间保留 loader 引用 + 拒绝后恢复）。
+- **已修复的健壮性问题**：`unload gen 2` 误拒（两层原因均已修复：① 旧实现保守堆扫描读到复用槽 padding 旧地址 → 指针对象按 GC 位图只扫真实指针槽；② macOS 低地址映射与 noscan 数据缓冲（字符串/`[]byte`）字节字重合 → 堆扫描跳过 noscan 堆对象，见报告 1.174；`hold` 用指针槽；`module-ctl-demo` 本地 5/5 通过，CI 对 demo 重复 5 次）；`typed-unload mod84` 死锁（`internal/poll.(*FD).readWriteLock` 在等待写锁期间 fd 被关闭时泄漏读锁/引用；已修复，循环 150/150 通过）；`MyOSModuleInUse` 访问已回收 `moduledata` 崩溃（pin + 扫描期间保留 loader 引用 + 拒绝后恢复）。
 - **跨代类型/itab**：类型身份按 `typesEqual`（包路径、类型名、结构）判定，与原生 Go/plugin `typelinksinit` 一致；首个加载代的描述符与 itab 为规范对象，后代同名同结构类型共享；方法表指向首代。修改类型名或结构得到不同类型。
 - **Windows 本地普通文件 pending 取消**：`CancelIoEx` 无法在 pending 期取消本地 NTFS 读（文档已记录）；确定性取消由命名管道 IOCP 测试覆盖，普通文件 close/error/短读由 mod84/mod87 覆盖。
 - **G7 比例**：`native ns/op ÷ module ns/op`（module/native 吞吐比），7 轮交替、每轮比值取中位数；计算类目标 0.97、I/O 类 0.90。

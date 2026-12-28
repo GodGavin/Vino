@@ -367,7 +367,34 @@ func (m *Manager) currentGen() (uint64, error) {
 	return id, nil
 }
 
+// prepareWait is called before a command blocks waiting for a module run. The
+// line-mode console (ctl script / piped stdin) has no live keyboard: a module
+// that reads stdin would wait forever and the host would deadlock. Closing its
+// stdin (EOF) lets it finish. In the full-screen console the user can still
+// type into the module's pane, so stdin stays open there.
+func (m *Manager) prepareWait(cg *ctlGen) {
+	if cg == nil || cg.vt == nil {
+		return
+	}
+	if m.getTUI() == nil {
+		cg.vt.CloseInput()
+	}
+}
+
+// refsOf returns the current caller reference count of a generation.
+func (m *Manager) refsOf(id uint64) uint64 {
+	if cg, err := m.gen(id); err == nil && cg.gen != nil {
+		if n := cg.gen.Refs(); n > 0 {
+			return uint64(n)
+		}
+	}
+	return 0
+}
+
 func (m *Manager) loadGen(path string, switchTo bool) (*ctlGen, error) {
+	// Accept bare image names (mod98 / mod98-meta.myx) and paths relative to
+	// the repository root, so the console works from any working directory.
+	path = resolveImagePath(path)
 	name, addr, tok, err := m.host.Load(path)
 	if err != nil {
 		return nil, err
@@ -382,12 +409,24 @@ func (m *Manager) loadGen(path string, switchTo bool) (*ctlGen, error) {
 	m.vtMu.Lock()
 	m.vts[cg.id] = cg.vt
 	m.vtMu.Unlock()
-	if switchTo {
+	// update always switches; a plain load becomes the default route only when
+	// there is no current generation yet, so `load mod95` followed by `start`
+	// works without an explicit `activate`.
+	if switchTo || m.mgr.Current() == 0 {
 		if err := m.mgr.Activate(g.ID); err != nil {
 			return nil, err
 		}
 	}
 	return cg, nil
+}
+
+// clearConsole clears the management console pane (the `clear`/`cls` command
+// and Ctrl+L). In line mode there is nothing to clear; the script log stays.
+func (m *Manager) clearConsole() {
+	if tui := m.getTUI(); tui != nil {
+		tui.clearConsoleLog()
+		tui.setNotice("console cleared")
+	}
 }
 
 func (m *Manager) orderSnapshot() []uint64 {
@@ -437,6 +476,9 @@ func (st *Manager) exec(line string) error {
 		return v, nil
 	}
 	switch cmd {
+	case "clear", "cls":
+		m.clearConsole()
+		return nil
 	case "help", "?":
 		return m.printHelp(arg(1))
 	case "quit", "exit":
@@ -448,11 +490,16 @@ func (st *Manager) exec(line string) error {
 		time.Sleep(time.Duration(ms) * time.Millisecond)
 	case "load", "update":
 		if len(fields) < 2 {
-			return fmt.Errorf("usage: %s <image.myx>", cmd)
+			return fmt.Errorf("usage: %s <image.myx>  (e.g. %s mod98, or a path; Tab completes image names and paths)", cmd, cmd)
 		}
 		cg, err := m.loadGen(fields[1], cmd == "update")
 		if err != nil {
-			return err
+			msg := err.Error()
+			low := strings.ToLower(msg)
+			if strings.Contains(low, "cannot find") || strings.Contains(low, "no such file") || strings.Contains(low, "does not exist") {
+				return fmt.Errorf("cannot load %q: %v (image not found; use a bare image name like 'mod98', a path relative to the current directory or the repository root, or press Tab to complete; see 'help load')", fields[1], err)
+			}
+			return fmt.Errorf("cannot load %q: %v", fields[1], err)
 		}
 		if cmd == "update" {
 			m.out("gen %d loaded and switched: %s\n", cg.id, cg.entryName)
@@ -510,6 +557,7 @@ func (st *Manager) exec(line string) error {
 		if err != nil {
 			return err
 		}
+		m.prepareWait(cg)
 		<-run.done
 		if run.err != nil {
 			return fmt.Errorf("gen %d (%s): %v", id, cg.entryName, run.err)
@@ -537,6 +585,7 @@ func (st *Manager) exec(line string) error {
 		if run == nil {
 			return fmt.Errorf("generation %d has not been started", id)
 		}
+		m.prepareWait(cg)
 		<-run.done
 		if run.err != nil {
 			return fmt.Errorf("gen %d (%s): %v", id, cg.entryName, run.err)
@@ -626,6 +675,14 @@ func (st *Manager) exec(line string) error {
 			return fmt.Errorf("usage: drain <generation-id>")
 		}
 		if err := m.mgr.Drain(id); err != nil {
+			if st, ok := m.mgr.State(id); ok {
+				switch st {
+				case GenActive:
+					return fmt.Errorf("drain gen %d: it is the current default route (Active); switch the default route to another generation first (e.g. 'switch <other-id>'), then drain/retire it", id)
+				case GenReady:
+					return fmt.Errorf("drain gen %d: it is Ready (never made current); drain only waits on a Draining/Retired generation - activate it and switch away first, or just retire after it becomes Draining", id)
+				}
+			}
 			return err
 		}
 		m.out("drained gen %d: refs=0\n", id)
@@ -638,6 +695,23 @@ func (st *Manager) exec(line string) error {
 			return fmt.Errorf("usage: retire <generation-id>")
 		}
 		if err := m.mgr.Retire(id); err != nil {
+			msg := err.Error()
+			if strings.Contains(msg, "busy") {
+				// Keep the "generation busy" prefix (scripts match it) and add
+				// the actionable tail.
+				return fmt.Errorf("generation busy (refs=%d): gen %d still has caller references; release them first ('release %d' or 'route release <name>'), then 'retire %d'", m.refsOf(id), id, id, id)
+			}
+			if st, ok := m.mgr.State(id); ok {
+				switch st {
+				case GenActive:
+					if m.mgr.Current() == id {
+						return fmt.Errorf("retire gen %d: it is the current default route (Active); switch to another generation first, e.g. 'switch <other-id>' (or 'load <image>' then 'switch <new-id>'), then retire it", id)
+					}
+					return fmt.Errorf("retire gen %d: it is Active for a named route; move or drop that route first ('route set <name> <other-id>'), then retire it", id)
+				case GenReady:
+					return fmt.Errorf("retire gen %d: it is Ready (never made current); retire only accepts Draining generations - make it current once ('activate %d') and switch away, or load/switch a newer generation, then retire it", id, id)
+				}
+			}
 			return err
 		}
 		m.out("retired gen %d\n", id)
@@ -681,13 +755,21 @@ func (st *Manager) exec(line string) error {
 			return fmt.Errorf("generation %d is already unmapped", id)
 		}
 		if state, ok := m.mgr.State(id); !ok || state != GenRetired {
-			return fmt.Errorf("generation %d is not retired (state=%v); retire before physical unload", id, state)
+			switch state {
+			case GenActive:
+				return fmt.Errorf("generation %d is not retired: it is the current default route (Active); switch the default route away first ('switch <other-id>'), then 'retire %d', then 'unload %d'", id, id, id)
+			case GenReady:
+				return fmt.Errorf("generation %d is not retired: it is Ready (never made current); make it current once ('activate %d') and switch away, then 'retire %d', then 'unload %d'", id, id, id, id)
+			case GenDraining:
+				return fmt.Errorf("generation %d is not retired yet (Draining): run 'retire %d' first, then 'unload %d'", id, id, id)
+			}
+			return fmt.Errorf("generation %d is not retired (state=%s); retire before physical unload", id, stateString(state))
 		}
 		m.mu.Lock()
 		running := cg.running != nil
 		m.mu.Unlock()
 		if running {
-			return fmt.Errorf("unload refused: module still has references (module goroutine is running)")
+			return fmt.Errorf("unload refused: module still has references (module goroutine is running); let the module finish first ('eof %d' or Ctrl+D in its pane / wait for its return), then unload", id)
 		}
 		addr := cg.entryAddr
 		cg.entryAddr = 0
@@ -715,6 +797,16 @@ func (st *Manager) exec(line string) error {
 		}
 		if unloadErr != nil {
 			cg.entryAddr = addr
+			msg := unloadErr.Error()
+			switch {
+			case heldRef:
+				return fmt.Errorf("unload refused: %w (this generation is held by a host uintptr reference: run 'drop %d' first, then unload)", unloadErr, id)
+			case m.refsOf(id) > 0:
+				return fmt.Errorf("unload refused: %w (refs=%d: release the references first with 'release %d' or 'route release <name>', then retire/unload)", unloadErr, m.refsOf(id), id)
+			}
+			if strings.Contains(msg, "references") {
+				return fmt.Errorf("unload refused: %w (something still points into this mapping: a newer generation of the same module shares canonical Go types/itabs with this one, so unload that newer generation first; unrelated modules do not reference each other; see 'help unload')", unloadErr)
+			}
 			return fmt.Errorf("unload refused: %w", unloadErr)
 		}
 		cg.unmapped = true
@@ -903,6 +995,7 @@ func (st *Manager) execRoute(fields []string) error {
 		if err != nil {
 			return err
 		}
+		m.prepareWait(cg)
 		<-run.done
 		if run.err != nil {
 			return fmt.Errorf("gen %d (%s): %v", id, cg.entryName, run.err)
