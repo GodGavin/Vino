@@ -2930,6 +2930,21 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 - **纠正措施与里程碑**：① 本记录 + 规格 §0“实现状态与纠正”/§7.2 门禁 + README/指南更正，撤回不实结论；② 门禁脚本与构建脚本接入（Portable 构建前强制检查）；③ **A1**：`-myos-abi=canonical|native` 写入镜像/manifest 并由 loader 校验，Portable 构建入口统一走门禁；④ **A2（主工作）**：fork 工具链实现独立 `GOOS=myos` 目标（`internal/goos`/`platform`/`go/build`/`cmd/go` 源码选择、Portable 标准库合同/ABI、常量/类型/布局一致性、`-myos-abi=canonical`、模块链接模式不经 OS 标准库链接生成 pclntab/rodata、构建期拒绝 OS 专用源码）；⑤ **A3**：用 `GOOS=myos` 重建全部 Portable 镜像、更新 hash 清单、三端 CI 重验并更新文档。在 A2/A3 完成前，Portable 不作为已实现能力宣称；不再用 Linux 别名替代。
 - **规则**：本次纠正已写进规格 §0/§7.2 与 README；后续每轮交付若涉及 Portable，必须先过门禁并如实标注实现状态。
 
+
+### 1.182 Portable 规范目标实现启动（M1）：实现方案、机制探针与独立 `GOOS=myos` 目标落地
+
+- **目标与方案**：用户要求彻底纠正“Linux 别名冒充 Portable”，设定持续目标（多轮直到修好，9999999 轮上限）。新增 [MyOS Portable GOOS=myos 实现方案.md](<MyOS Portable GOOS=myos 实现方案.md>)：Portable 合同（独立 `GOOS=myos GOARCH=amd64 GOAMD64=v1 CGO_ENABLED=0` + `-myos-abi=canonical`；禁止 Linux 别名；源码门禁；Portable 标准库 API/常量/类型布局/ABI 合同；模块链接模式不经 OS 标准库链接生成 pclntab/rodata；镜像/loader target+ABI 校验；同一 `.myx` 三端加载）与里程碑 M1–M6、验收与风险；规格 §0/§7.2 与 README 已链接该方案；Portable 在 M3/M4 前标注未实现。
+- **机制探针（API-only 标准库桩）**：`probe/foo` 用 bodyless 声明（`func Bar(x int) int`、`var V int`）+ 空汇编桩 `*.s`（`TEXT ·unused`）可编译；`probe/app` 调用 `foo.Bar(41)+foo.V`（`-gcflags=all=-l`）的对象里出现 `reloc type=7 target="probe/foo.Bar"` 与 `probe/foo.V` 外部引用（`myosdump`）。→ Portable 标准库可以是“只有声明/类型/常量的规范桩”，模块对象对标准库的调用天然成为 import，由宿主 hostExports 绑定，无需手写 thunk。
+- **M1：独立 `GOOS=myos` 目标落地（main 1.27.5 fork，已写入 fork 源树并接入 `apply-fork.sh`）**：
+  - `internal/syslist/syslist.go`：`KnownOS += myos`（**不**加入 `UnixOS`，故 `unix` 标签不生效、`myos` 标签独立）；
+  - `internal/goos/zgoos_myos.go`：`const GOOS = "myos"` + `Is*` 常量（`IsMyos=1`，走 `nonunix.go`）；
+  - `internal/platform/zosarch.go`：`List`/`distInfo` 增 `myos/amd64`（`FirstClass: true`、`CgoSupported: false`；由 `go test internal/platform -fix` 按 `cmd/dist` 表重新生成）；
+  - `cmd/dist/build.go`：`okgoos`/`cgoEnabled`/`firstClass` 增 `myos`、`myos/amd64`；
+  - `cmd/internal/objabi/head.go`：新增独立 `Hmyos` HeadType（`Set("myos")`、`String()`；编译器的 `UseBASEntries` 走非 darwin 分支），不映射到 Linux；
+  - `research/toolchain/apply-fork.sh`：把上述 5 个文件加入 fork 应用列表（CI 从上游源码 + apply-fork 重建时获得 myos 目标）。
+  - 本地重建 fork 工具链的 `go`/`compile`/`asm`（`cmd/go` 需 dist 生成的 `zdefaultcc.go`，本地重建时临时生成并在构建后删除；CI 的 make.bash 自行生成）后实测：`GOOS=myos go env GOOS GOARCH` → `myos amd64`；`go tool dist list | grep myos` → `myos/amd64`；`GOOS=myos go build -gcflags=all=-l` 成功编译 `probe/foo`（3926B）与 `probe/app`（3092B，含 `probe/foo.Bar` 导入引用）；`go test internal/platform go/build cmd/dist` 通过（曾因手改 `zosarch.go` 与生成器不一致失败，`go test internal/platform -fix` 修正后通过）。
+- **尚未完成（Portable 仍未实现，不宣称）**：M2 Portable 标准库桩生成器与合同清单（三端 export data 比对：符号/常量/类型布局/不透明类型；先覆盖 60 镜像所需包）；M3 模块链接模式（从 GOOS=myos 模块对象直接生成 pclntab/rodata/ftab，无 OS 标准库链接、无 metadata exe 替身）+ `-myos-abi=canonical` 镜像/loader 校验；M4 用 GOOS=myos 重建全部 60+ Portable 镜像并更新 hash 清单；M5 三端（Windows 本地/Linux CI/macOS CI）同一 SHA 重验；现有镜像仍是 GOOS=linux 构建的过渡产物，不计为 Portable；go1.26.0 分支未同步 M1。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码

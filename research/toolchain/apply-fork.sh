@@ -104,6 +104,11 @@ for f in \
   reflect/myos_alias.go \
   sync/atomic/myos_alias.go \
   cmd/link/internal/ld/deadcode.go \
+  internal/syslist/syslist.go \
+  internal/goos/zgoos_myos.go \
+  internal/platform/zosarch.go \
+  cmd/dist/build.go \
+  cmd/internal/objabi/head.go \
   cmd/link/internal/ld/myosmanifest.go \
   cmd/link/internal/ld/myosimage.go \
   encoding/json/myos_cache.go \

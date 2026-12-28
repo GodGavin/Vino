@@ -2235,6 +2235,15 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 3. 门禁：新增 `research/verify/check-portable-source.py`（OS 标签/文件名后缀、syscall/x-sys/cgo、runtime.GOOS/GOARCH、PathSeparator/Separator/DevNull、syscall.*；unsafe 警告）；审计 99 prog：95 OS 无关，OS 专用仅 prog23/29/82 与 progwecron。
 4. 后续：A1（`-myos-abi` 合同字段 + 构建入口强制门禁）→ A2（真 `GOOS=myos` 目标 + Portable 标准库/ABI + 模块链接模式 + 构建期拒绝）→ A3（用 myos 目标重建全部 Portable 镜像、hash、三端 CI 重验、文档）。
 
+
+### 2.131 Portable GOOS=myos 实现启动（M1）：方案、API-only 桩探针、独立目标落地（main 1.27.5）
+
+1. **目标/方案**：建立持续目标（多轮至完成）；新增 `MyOS Portable GOOS=myos 实现方案.md`（Portable 合同、M1–M6、验收、风险）；规格 §0/§7.2 与 README 链接；Portable 在 M3/M4 前标注未实现。
+2. **探针**：bodyless 函数 + 空 `.s` 桩可编译；调用方对象产生 `R_CALL`(type=7) 到 `probe/foo.Bar`、`probe/foo.V` 外部引用 → 标准库桩=API 声明，调用自动成为镜像 import（复用 hostExports 绑定）。
+3. **M1 工具链落地**：`internal/syslist`（KnownOS+myos，不进 UnixOS）、`internal/goos/zgoos_myos.go`（GOOS=`myos`）、`internal/platform/zosarch.go`（myos/amd64；`go test internal/platform -fix` 重新生成）、`cmd/dist/build.go`（okgoos/cgoEnabled/firstClass）、`cmd/internal/objabi/head.go`（独立 `Hmyos` HeadType，Set/String；非 Linux 映射）、`apply-fork.sh` 增加 5 文件。
+4. **本地验证**：重建 go/compile/asm（`cmd/go` 构建临时补 dist 生成的 `zdefaultcc.go`，构建后删除）→ `GOOS=myos go env`=`myos amd64`；`go tool dist list` 含 `myos/amd64`；`GOOS=myos go build` 编译 `probe/foo`/`probe/app` 成功（对象 3926B/3092B）；`go test internal/platform go/build cmd/dist` 通过。
+5. **未完成**：M2 标准库桩生成器/合同；M3 模块链接模式 + `-myos-abi=canonical` 镜像/loader；M4 全部 Portable 镜像用 GOOS=myos 重建+hash；M5 三端重验；126 分支未同步。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
