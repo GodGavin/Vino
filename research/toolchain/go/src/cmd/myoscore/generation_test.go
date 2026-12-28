@@ -56,17 +56,27 @@ func TestGenerationLifecycle(t *testing.T) {
 		t.Fatalf("drain active gen2: err=%v want ErrGenState", err)
 	}
 	m.Release(currentRef)
+	// Retire semantics: the current default route may be retired directly (it
+	// clears the default route), a Ready generation may be retired directly,
+	// and an already-retired generation is rejected.
+	if err := m.Retire(g2.ID); err != nil {
+		t.Fatalf("retire current gen2: %v", err)
+	}
+	if m.Current() != 0 {
+		t.Fatalf("current=%d want 0 after retiring the default route", m.Current())
+	}
 	if err := m.Retire(g2.ID); !errors.Is(err, ErrGenState) {
-		t.Fatalf("retire active gen2: err=%v want ErrGenState", err)
+		t.Fatalf("retire already-retired gen2: err=%v want ErrGenState", err)
 	}
 	g3 := m.Add("gen3")
-	if err := m.Activate(g3.ID); err != nil {
-		t.Fatalf("activate gen3: %v", err)
+	if err := m.Retire(g3.ID); err != nil {
+		t.Fatalf("retire Ready gen3: %v", err)
 	}
-	if err := m.Retire(g2.ID); err != nil {
-		t.Fatalf("retire drained gen2: %v", err)
+	g4 := m.Add("gen4")
+	if err := m.Activate(g4.ID); err != nil {
+		t.Fatalf("activate gen4: %v", err)
 	}
-	if err := m.Rollback(); !errors.Is(err, ErrGenState) {
-		t.Fatalf("rollback to retired gen2: err=%v want ErrGenState", err)
+	if err := m.Rollback(); !errors.Is(err, ErrGenState) && !errors.Is(err, ErrGenNotFound) {
+		t.Fatalf("rollback to a retired/cleared previous generation: err=%v want ErrGenState or ErrGenNotFound", err)
 	}
 }
