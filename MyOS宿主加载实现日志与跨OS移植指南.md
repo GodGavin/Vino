@@ -2176,10 +2176,30 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 
 ### 2.125 全屏控制台 `run`/`wait`/`route run` 非阻塞（修复"`run` 之后没反应"）
 
+> 注：随后补充了 `help generations` 专题与更明确的 `switch`/`unload` 提示（只加载了一个 generation 时说明先 `load` 另一个镜像或 `quit`），见 2.126。
+
 1. 现象：`run 1` 对读 stdin 的 mod98 在全屏控制台里同步 `<-run.done`，命令循环被卡住，后续 `list`/`help` 排队无输出。
 2. `console.go`：`run`/`wait`/`route run` 在 `m.getTUI() != nil` 时改为非阻塞——`run` 启动后立即返回并打印 `run gen N: started ... (running in background ...)`，goroutine 等 `run.done` 后打印 `run gen N: entry() = result`（或 `error: gen N (entry): ...`）；`wait` 用非阻塞 `select` 判断仍在运行→提示（聚焦面板按 `Ctrl+D` 或 `eof N`），已结束→打印结果；`route run` 同理后台打印 `run route <name> -> gen N: ...`。行模式保持同步 `start`+`wait` + `prepareWait` 关 stdin（EOF）。`help run`/`help wait` 更新。
 3. 测试：新增 `TestFullScreenConsoleRunNonBlocking`；`TestFullScreenConsoleCommandsAndEcho`/`TestConsoleUnloadPolicyAndHints` 适配异步 `run`（等 `running==nil && last!=nil` 再 `wait`/`retire`）；22 项单测（main+1.26）与两份真实控制台 E2E 通过。
 4. 文档：指南 §4.1 增加"`run`/`wait` 不阻塞命令行"说明并更新命令表；README 中英文要点；报告 1.176/本日志 2.125/规格书 186。
+
+### 2.126 `help generations` 专题与 `switch`/`unload` 提示更明确
+
+> 注：随后进一步简化卸载语义——`unload` 自动先 retire、不再要求默认 generation、可卸载全部代且已卸载面板/标签即时移除，见 2.127。
+
+1. `help.go`：新增 `generations` 专题页（generation=一次 load 的模块实例；不同模块/同模块不同版本都是不同 generation；route=指向 generation 的名字，默认路由=current，命名路由 `route set api 3`；状态流转 Ready→Active→Draining→Retired；卸载当前默认路由需先让另一代接替或 quit）；Topics 列表加入 `generations`；`list` 页指向它。
+2. `console.go`：`loadedIDs()`；`gen()` 错误列已加载代号；`switch`/`activate` 找不到代号时（尤其仅一个 generation）提示先 `load` 另一镜像或 `quit`；`unload` 当前默认路由且仅一个 generation 时同样提示。
+3. 测试：新增 `TestConsoleGenerationsHelpAndHints`（帮助页、单代提示、加载第二个后 switch/retire/unload、`switch 9` 列已加载代号）；`cmd/myoscore` 23 项单测通过（main+1.26）。
+4. 文档：指南 §4.1 增加 generation/route 说明与 help 主题；报告 1.177/本日志 2.126/规格 187；1.26 对应 1.175/2.119/185。
+
+### 2.127 卸载语义：`unload` 自动 retire、可卸载全部 generation、已卸载面板/标签移除
+
+1. `generation.go` `Retire`：接受 Ready/Draining/Active（无命名路由引用即 Active 也可）；退役 current 时清空 `current`（及 `previous`）。
+2. `console.go`：`unload` 先检查运行中（拒绝并提示 `eof`/`Ctrl+D`/`wait`），非 Retired 则内部 `Retire`（打印 `retired gen N (before unload)`，若为当前默认路由打印 `default route cleared: no current generation ...`）；成功后置 `cg.unmapped`、删除 VT、调用 `tui.onGenUnmapped(id)`；阻止条件：held（`drop` 提示）、refs>0（`release` 提示）、命名路由（`route set` 提示）、同族更新代（从新到旧提示）；`loadedIDs()` 只列映射中的代；`switch`/`activate` 对已退役/卸载代给出 `load` 新镜像提示，无映射代时提示 `no generations are loaded`；`drain` 对 Ready/Active 提示直接 retire/unload；`focus` 对 unmapped 报错。
+3. `ui.go`：`buildFrame`/`cycleFocus` 过滤 `cg.unmapped`（面板/标签不再渲染，`list` 仍显示）；新增 `onGenUnmapped`（焦点回 console、取消放大/选区、删滚动状态）。
+4. `help.go`：总览命令表与 `generations`/`unload`/`retire`/`drain`/`refs`/`modules`/`list`/`run` 页全部改为新语义（"unload retires it first if needed"、"you can unload EVERY generation"、"no mandatory default generation"）。
+5. 测试：`TestConsoleUnloadPolicyAndHints` 重写、`TestConsoleUnloadAllGenerations` 新增、`TestConsoleGenerationsHelpAndHints` 更新；24 项单测通过（main+1.26）；E2E2 第 7 节重写（直接卸载/自动 retire/清默认路由/移除面板标签/全卸欢迎卡/重新 load+run）通过；E2E1 回归通过。
+6. 文档：指南 §4.1/状态机/命令表/排错表、README 中英文、报告 1.178/本日志 2.127/规格 188（1.26：1.176/2.120/186）；新增 `fullscreen-console-unloaded.png`。
 
 ## 3. 关键设计判断（给未来 OS 移植）
 

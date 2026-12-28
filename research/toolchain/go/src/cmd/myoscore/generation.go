@@ -315,8 +315,16 @@ func (m *GenerationManager) Drain(id uint64) error {
 	return nil
 }
 
-// Retire moves a fully drained generation to Retired. Any remaining caller
-// makes the operation fail with ErrGenBusy rather than blocking or unmapping.
+// Retire moves a generation to Retired so its mapping may be unmapped later.
+// Any remaining caller makes the operation fail with ErrGenBusy rather than
+// blocking or unmapping.
+//
+// A generation does not have to be Draining first: Ready (loaded, never
+// current) and the current default route can be retired directly. Retiring the
+// current generation clears the default route - there is then no current
+// generation until another one is activated (or a new one is loaded), and
+// 'run'/'start' without an id report "no current generation". Named routes
+// still pointing at the generation block the retire ("move the route first").
 func (m *GenerationManager) Retire(id uint64) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -327,11 +335,21 @@ func (m *GenerationManager) Retire(id uint64) error {
 	if g.refs.Load() != 0 {
 		return ErrGenBusy
 	}
-	if g.State() != GenDraining {
+	if m.routeUsesLocked(id) {
 		return ErrGenState
 	}
-	if m.current == id || m.routeUsesLocked(id) {
+	switch g.State() {
+	case GenReady, GenDraining, GenActive:
+		// ok: Ready (never current), Draining (switched away), or Active
+		// (current default route / unreferenced active).
+	default:
 		return ErrGenState
+	}
+	if m.current == id {
+		m.current = 0
+	}
+	if m.previous == id {
+		m.previous = 0
 	}
 	g.state.Store(uint32(GenRetired))
 	m.cond.Broadcast()

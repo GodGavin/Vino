@@ -72,9 +72,9 @@ const helpOverview = `▸ Vino / MyOS module console - quick guide
   status                   current/previous generation, named routes, held generations
   acquire [id] / release   add or remove a caller reference on a generation
   drain <id>               wait until a Draining/Retired generation has zero references
-  retire <id>              retire a generation (needs Draining, refs=0, not current/routed)
+  retire <id>              retire a generation (Ready/Draining/current; needs refs=0, no route)
   hold <id> / drop <id>    register or remove a hidden host uintptr reference
-  unload <id>              physically unmap a Retired, unreferenced generation
+  unload <id>              physically unmap a generation (retires it first if needed)
   route <sub> ...          named routes: list | set | switch | rollback | acquire | release | run
   call <id> <sym> [a] [b]  call any function symbol in a module generation (e.g. myos/mod85.Type)
   focus <gen|console>      move the keyboard focus (same as clicking a pane or tab)
@@ -88,7 +88,7 @@ const helpOverview = `▸ Vino / MyOS module console - quick guide
   relative to the repository root, and bare names like 'mod98' or 'mod98-meta.myx' (looked up in
   research/proto/build). Tab completes them; 'load' + Tab lists available images.
 
-▸ Topics: keys, mouse, layout, io, modules, routes, refs, unload, copy, complete, faults, help
+▸ Topics: generations, keys, mouse, layout, io, modules, routes, refs, unload, copy, complete, faults, help
 ▸ Demo scripts: research/verify/module-ctl-demo.txt (15-step management demo),
   research/verify/module-ctl-output-demo.txt (I/O separation and fault isolation demo).
 `
@@ -142,6 +142,9 @@ var helpPages = map[string]string{
 `,
 	"run": `▸ run - start a generation and wait for it to finish
   usage:   run [id]        (default: the current generation)
+  Without an id 'run' uses the current default route; if there is none (for example after
+  unloading every generation) it says "no current generation" - pass an id or 'load' an
+  image first.
   In line mode (ctl/script/piped stdin) 'run' starts the module and waits for it:
   a module that reads stdin has its stdin closed (EOF) first so it finishes instead of
   deadlocking. Prints: run gen N: <entry>() = <result>  or an error line.
@@ -185,6 +188,11 @@ var helpPages = map[string]string{
   usage:   list
   Columns: id, entry, state (Ready/Active/Draining/Retired), refs, run state
   (running / exited=N / error / -), and flags (current, route:<name>, held, unmapped).
+  A generation is one loaded module instance; different modules and different versions of
+  the same module are different generations. 'help generations' explains generations vs routes.
+  Unmapped generations stay listed (flag: unmapped) but have no pane or tab; the flags
+  column also shows "current" and "route:<name>". With no current generation the flags
+  column simply has no "current" entry.
   example: list
 `,
 	"status": `▸ status - show the manager's routing state
@@ -202,23 +210,28 @@ var helpPages = map[string]string{
 	"drain": `▸ drain - wait for references to drain
   usage:   drain <generation-id>
   Waits until a Draining (or Retired) generation has zero references, then prints
-  "drained gen N: refs=0". Use after releasing the last caller reference.
-  It fails with an explanation if the generation is still Active (the current default
-  route) or Ready: switch the default route away first. When refs are already 0 you
-  can go straight to 'retire'.
+  "drained gen N: refs=0". Use after releasing the last caller reference when other
+  callers may still be running.
+  If the generation is Ready or Active (the current default route), there is nothing to
+  wait for when refs=0: just 'retire N' or 'unload N' directly ('retire' and 'unload'
+  accept Ready / Draining / the current default route). 'drain' remains for the case
+  where a Draining generation still has references in flight.
 `,
 	"retire": `▸ retire - retire a generation
   usage:   retire <generation-id>
-  Marks the generation Retired so its mapping may be unmapped later. Requirements:
-  state Draining, refs=0, not the current generation, not used by any named route,
-  and not held by a host reference.
-  If it is still the current default route ('Active'), switch to another generation
-  first ('switch <other-id>', or 'load <image>' then 'switch <new-id>'). A 'Ready'
-  generation (loaded but never current) must be made current once and then switched
-  away, or just retire a generation that is already Draining.
-  Errors: "generation busy" (references remain) or a message saying which state
-  blocked the retire.
+  Marks the generation Retired so its mapping may be unmapped later. Requirements: refs=0,
+  no named route points at it, and it is not already Retired.
+  Ready (loaded, never current), Draining (switched away) and the current default route
+  can all be retired directly: retiring the current generation clears the default route
+  ("default route cleared: no current generation"); there is then no current until you
+  'activate <id>' or 'load <image>' again. You do not need another generation first.
+  Errors: "generation busy" (caller references remain -> 'release N' / 'route release
+  <name>'), "named route %q still points at it" (-> 'route set <name> <other-id>'), or
+  "already retired" (-> 'unload N').
+  'unload <id>' does the retire step automatically when needed, so 'retire' is optional;
+  it is handy when you want to see the Retired state before unmapping (and in scripts).
   example: switch 2  ->  retire 1  ->  unload 1
+           retire 1  ->  unload 1     (gen 1 was the only/current generation)
 `,
 	"hold": `▸ hold / drop - hidden host uintptr reference (for demos)
   usage:   hold <generation-id>      drop <generation-id>
@@ -227,24 +240,30 @@ var helpPages = map[string]string{
   retirement: the runtime cannot prove the reference is gone. 'drop' then allows
   physical unload. This demonstrates the conservative safety rule of physical unload.
 `,
-	"unload": `▸ unload - physically unmap a Retired generation
+	"unload": `▸ unload - physically unmap a generation
   usage:   unload <generation-id>
-  Requirements: the generation is Retired, no references, no running module goroutine,
-  no host globals/heap pointing into its mapping. On success prints
-  "unload gen N: ok (mapping released)"; otherwise the mapping is restored and an
-  error explains why (the console adds a hint about what to do next).
-  Getting there:
-    1. switch the default route away from the generation (it becomes Draining);
-    2. let its module finish if it is running ('eof <id>' / Ctrl+D in its pane, or wait);
-    3. retire it ('retire <id>');    4. unload it ('unload <id>').
-  Unrelated modules are independent: you can load mod95 and mod98, use both, and
-  unload either one (after retiring it) while the other stays loaded and running.
-  Generations of the SAME module (hot-update family, e.g. mod79a -> mod79b) share
-  canonical Go types/itabs owned by the earliest generation that introduced them, so
-  a newer generation can hold pointers into an older one: unload such a family from
-  newest to oldest (retire+unload the newer generation first).
-  example: load mod95  ->  load mod98  ->  activate 1  ->  run 1  ->  switch 2
-           ->  retire 1  ->  unload 1     (gen 2 may stay loaded/running)
+  Physically unmaps the generation: its mapping is released, its pane and tab disappear,
+  and 'list' keeps it as unmapped (it cannot be run/focused again; 'load' the image to get
+  a new generation). Prints "unload gen N: ok (mapping released)".
+  You do NOT need a separate 'retire' step and you do NOT need another generation to take
+  over the default route: if the generation is Ready, Draining or the current default
+  route, 'unload' retires it first (retiring the current generation clears the default
+  route; 'run'/'start' without an id then say "no current generation"). A single
+  generation can be unloaded directly:
+    load mod98  ->  unload 1        (gen 1 unmapped; console shows the welcome card)
+  You can unload every generation one by one; nothing forces a default generation to stay.
+  Refused (mapping restored, an error line with the next step):
+    * module goroutine still running -> let it finish ('eof N' / Ctrl+D in its pane / 'wait N');
+    * caller references remain (refs>0) -> 'release N' or 'route release <name>';
+    * a named route still points at it -> 'route set <name> <other-id>';
+    * a host reference is held ('hold N') -> 'drop N';
+    * a NEWER generation of the same module (hot-update family, e.g. mod79a -> mod79b)
+      shares canonical Go types/itabs owned by this one -> unload the newer generation
+      first (newest to oldest). Unrelated modules do not reference each other, so they
+      never block each other (load mod95 and mod98, unload gen 1 while gen 2 stays loaded).
+  example: load mod98  ->  run 1  ->  unload 1
+           load mod95  ->  load mod98  ->  switch 2  ->  unload 1   (gen 2 stays loaded)
+           load mod98  ->  unload 1  ->  load mod95  ->  unload 2    (everything unmapped)
 `,
 	"route": `▸ route - named routes
   usage:   route list
@@ -350,6 +369,36 @@ var helpPages = map[string]string{
   narrow, or press Tab again. Tab on an empty console line (or inside a module pane) cycles panes
   instead; Shift+Tab / Ctrl+] always cycle.
 `,
+	"generations": `▸ topic: generations vs routes (what is gen N, what is a route)
+  generation (gen N) = ONE loaded module instance. Every 'load <image>' maps the image and
+  creates a new generation with its own id, entry, state, references, virtual terminal and
+  run history. Different modules AND different versions of the same module are different
+  generations:
+    load mod98   -> gen 1 (mod98)
+    load mod95   -> gen 2 (mod95)          (a different module)
+    load mod98   -> gen 3 (mod98 again)    (same module, new generation)
+  route = a name that points at a generation:
+    default route = the "current" generation. 'run'/'start' without an id use it;
+                    'activate'/'switch <id>' changes it, 'rollback' goes back,
+                    'update <image>' loads a new generation and makes it current.
+    named routes  = 'route set api 3', 'route set admin 4', ...; several roles/versions
+                    can be served at once; 'route run api' runs what the name points at.
+  states: Ready (loaded, not current yet) -> Active (current or routed) -> Draining
+  (switched away) -> Retired (may be unmapped). 'unload <id>' physically unmaps a
+  generation (the mapping is released; its pane/tab disappears, and 'list' keeps it as
+  unmapped). 'unload' retires the generation first when needed, so you do NOT need a
+  second generation to take over the default route: 'load mod98' -> 'unload 1' works even
+  when gen 1 is the current (and only) generation - retiring the current generation
+  simply clears the default route (there is then no current until you 'activate' one or
+  'load' again; 'run'/'start' without an id say "no current generation"). You can unload
+  EVERY generation: the console then shows the welcome card again.
+  'retire <id>' accepts Ready, Draining and the current default route; it is refused only
+  while caller references remain ('release'/'route release' first) or a named route still
+  points at the generation ('route set <name> <other-id>' first).
+  Unrelated modules do not block each other; within one hot-update family (same module,
+  e.g. mod79a -> mod79b) canonical types are shared, so unload newest first.
+  See also: 'help list', 'help status', 'help route', 'help unload', 'help retire'.
+`,
 	"layout": `▸ topic: layout
   Wide terminals (>= 88 columns): console on the left, module panes stacked on the right.
   Narrow terminals: console on top, module panes below. Empty console shows a welcome card.
@@ -374,6 +423,9 @@ var helpPages = map[string]string{
   A module panic is contained as "module panic: ...".
   A running module cannot be physically unloaded (its goroutine still references the
   mapping); let it finish (e.g. 'eof <id>' or Ctrl+D in its pane) and unload afterwards.
+  'unload <id>' retires the generation automatically when needed; unloading the current
+  (or only) generation is fine and clears the default route. Every generation can be
+  unloaded - the console then shows the welcome card again and you can load fresh images.
 `,
 	"routes": `▸ topic: named routes
   Routes point names at generations so several versions can serve different roles:
@@ -382,12 +434,15 @@ var helpPages = map[string]string{
   rolls back the default route.
 `,
 	"refs": `▸ topic: references, drain, retire
-  acquire adds a caller reference; 'retire' requires refs=0 (else "error: generation busy").
-  'drain' waits for refs to reach 0. 'release' drops a reference. References protect a
-  generation from retirement while someone is still using it.
-  retire also requires the generation to be Draining and neither current nor routed:
-  switch the default route away first. A Ready generation must be made current once and
-  then switched away before it can become Draining.
+  acquire adds a caller reference; 'retire' and 'unload' require refs=0 (else "error:
+  generation busy" / "refs=N: release ... first"). 'drain' waits for refs to reach 0.
+  'release' drops a reference. References protect a generation from retirement while
+  someone is still using it.
+  retire accepts Ready, Draining and the current default route (retiring the current one
+  clears the default route; there is then no current until you activate/load one). The
+  only other blockers are caller references and named routes pointing at the generation.
+  'unload' retires the generation first when needed, so no separate switch/retire step is
+  required. You can unload every generation; nothing forces a default generation to stay.
 `,
 	"faults": `▸ topic: fault containment
   * Module calls os.Exit: intercepted, reported as an error for that generation only.

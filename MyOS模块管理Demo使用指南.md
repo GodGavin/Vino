@@ -413,9 +413,10 @@ research/verify/bin/myosmetadarwin research/proto/build/mod95-meta.myx research/
   - 唯一候选直接补全（命令/文件后自动加空格）；多候选时补全**公共前缀**，并在日志里以 `• ...` 提示行列出候选（过多时 `... (+N more)`），底部提示 `N completions`；
   - 控制台输入行为空（或焦点在模块面板）时 `Tab` 仍是**切换面板**；`Shift+Tab`/`Ctrl+]` 始终切换面板。
 - **镜像路径解析**（从任意目录都能 `load`）：`load`/`update` 接受**绝对路径**、**相对当前目录**、**相对仓库根**（如 `research/proto/build/mod98-meta.myx`，即使你在 `research/verify/bin` 下），以及**裸镜像名** `mod98` / `mod98-meta.myx`（在 `research/proto/build` 下查找）。找不到或镜像损坏时只在控制台显示 `error: cannot load ... (image not found; ... press Tab to complete; see 'help load')`，**不会让宿主崩溃**。
+- **generation 与 route 是什么**：`generation`（gen N）= 一次 `load` 加载出来的模块实例（有自己的 id、入口、状态、引用计数、虚拟终端与运行记录；**不同模块、或同一模块的不同版本都是不同的 generation**，例如 `load mod98`→gen 1、`load mod95`→gen 2、再 `load mod98`→gen 3）；`route` = 指向某个 generation 的名字——**默认路由**就是 `current`（`run`/`start` 不带 id 时使用；`activate`/`switch <id>` 切换、`rollback` 回退、`update <image>` 加载新代并切默认路由），**命名路由** `route set api 3` 等可让多个角色/版本并存。状态流转：`Ready`（已加载未成为 current）→ `Active`（current 或被路由）→ `Draining`（已切走）→ `Retired`（可 `unload`）。要卸载当前默认路由的 generation，先让另一个 generation 接替：`load mod95`（gen 2）→ `switch 2`（gen 1 变 Draining）→ `retire 1` → `unload 1`；只加载了一个 generation 时 `switch 2` 会提示先 `load` 另一个镜像（或 `quit` 退出宿主，进程退出自然释放映射）。`help generations` 有完整说明。
 - **`run` / `wait` 在全屏控制台里不阻塞命令行**：`run <id>` 启动模块后**立即返回**（控制台显示 `run gen N: started ... (running in background - result prints when it finishes; Ctrl+D in its pane or 'eof N' ends it)`），结果行 `run gen N: <entry>() = <result>` 在模块结束时自动打印；因此像 mod98 这种**读 stdin 的模块**不会让控制台"没反应"——点它的面板输入，或按 `Ctrl+D`（EOF）让它结束，`wait <id>` 在它仍在运行时给出提示、结束后打印结果。一次性模块（如 mod95）结果几乎立刻出现。**行模式**（`ctl <脚本>`/管道）里 `run` 仍是同步 `start`+`wait`，并在等待前关闭模块 stdin（EOF）以免脚本死锁。
 - **`clear` / `cls` 清屏**：清空管理面板日志（模块面板输出保留；命令历史仍可用 `↑`/`↓` 调出）；`Ctrl+L` 等效。
-- **`help` 完整指南**：控制台输入 `help` 显示完整使用说明（屏幕布局、鼠标、复制/粘贴、Tab 补全、键盘、行模式、全部命令索引与示例）；`help <command>` 显示单个命令的详细页（用途、`usage:` 语法、行为说明、`example:` 示例）；`help <topic>`（`keys`/`mouse`/`copy`/`complete`/`layout`/`io`/`modules`/`routes`/`refs`/`unload`/`faults`）给出专题说明。未知主题会报错并列出可用主题。
+- **`help` 完整指南**：控制台输入 `help` 显示完整使用说明（屏幕布局、鼠标、复制/粘贴、Tab 补全、键盘、行模式、全部命令索引与示例）；`help <command>` 显示单个命令的详细页（用途、`usage:` 语法、行为说明、`example:` 示例）；`help <topic>`（`generations`/`keys`/`mouse`/`copy`/`complete`/`layout`/`io`/`modules`/`routes`/`refs`/`unload`/`faults`）给出专题说明。未知主题会报错并列出可用主题。
 
 ![help 完整指南（管理面板滚动到顶部，长行自动换行；标题显示已上滚 93 行）](<research/verify/img/fullscreen-console-help.png>)
 
@@ -439,9 +440,13 @@ research/verify/bin/myosmetadarwin research/proto/build/mod95-meta.myx research/
 
 ![Tab 补全：公共前缀 + 候选列表 + 底部提示](<research/verify/img/fullscreen-console-complete.png>)
 
-- **独立模块可以各自卸载**（加载 mod98、mod95、mod79a 三个互不相关的模块；`switch 2` 让 gen 1 退出默认路由，`eof 1` 让其读完 EOF（脚本里随后先 `wait 1` 等模块 goroutine 返回），`retire 1`、`unload 1` 成功——gen 2/gen 3 仍加载/运行，`run 2` 照常返回 42；`list` 显示 gen 1 为 `unmapped`）：
+- **卸载不需要先 switch/retire；所有 generation 都能卸载**：`unload <id>` 会对 Ready/Draining/当前默认路由的 generation **自动先 retire**（退役当前默认路由只是清空默认路由——之后没有 current，`run`/`start` 不带 id 会提示先 `load`），所以 `load mod98` → `eof 1`（或点面板 `Ctrl+D`）→ `unload 1` 一步到位。卸载成功后该代的面板/标签立即从 TUI 消失（`list` 仍保留记录，flags 显示 `unmapped`）；无关模块互不引用，可以各自卸载；把剩下的也逐个卸载后控制台回到欢迎卡（0 modules），再 `load` 新镜像即得到新的 generation。同一模块的热更新家族（如 mod79a → mod79b）因共享 canonical 类型仍需从新到旧卸载。脚本里若模块已 `start` 且在等 stdin，先 `eof 1` 再 `unload`（运行中的模块会让 `unload` 拒绝并提示先让它结束）。
 
-![独立模块卸载：gen 1 卸载后 gen 2/gen 3 不受影响](<research/verify/img/fullscreen-console-unload.png>)
+![独立模块卸载：gen 1 直接卸载（自动 retire、清空默认路由），gen 2/gen 3 不受影响，面板/标签随之移除](<research/verify/img/fullscreen-console-unload.png>)
+
+- **全部卸载后回到欢迎卡**（gen 2、gen 3 也逐个 `unload`；控制台显示 0 modules + 欢迎卡，没有任何标签；`list` 仍能查到 unmapped 记录；`load mod79b` 得到 gen 4 继续工作）：
+
+![全部卸载：0 modules、欢迎卡、无模块标签](<research/verify/img/fullscreen-console-unloaded.png>)
 
 - **未加载模块时的欢迎卡**（彩色 `VINO` ASCII 横幅、`Vino is not an OS!`、QUICK START 操作提示，含拖拽/放大/help 提示）：
 
@@ -555,11 +560,11 @@ myos> quit
 | `eof` | `<id>` | 关闭该代 stdin（读端得到 EOF） | `eof gen <id>: stdin closed` |
 | `acquire` | `[id]` | 增加当前（或指定）代调用者引用 | `acquire gen <id>: refs=<n>` |
 | `release` | `[id]` | 减少引用 | `release gen <id>: refs=<n>` |
-| `drain` | `<id>` | 等待该代引用归零（要求 Draining/Retired） | `drained gen <id>: refs=0` |
-| `retire` | `<id>` | 退役（要求 Draining、refs=0、非 current、未被路由使用） | `retired gen <id>`；有引用 `error: generation busy`；状态不符 `error: invalid generation state` |
+| `drain` | `<id>` | 等待该代引用归零（Draining/Retired 有引用在途时用；Ready/Active 且 refs=0 时直接 retire/unload 即可） | `drained gen <id>: refs=0` |
+| `retire` | `<id>` | 退役（Ready/Draining/当前默认路由都可；要求 refs=0、未被命名路由使用）；退役当前默认路由会清空默认路由 | `retired gen <id>`（当前路由被清空时另起一行 `default route cleared: no current generation ...`）；有引用 `error: generation busy`；有命名路由 `error: retire gen N: named route "x" still points at it ...` |
 | `hold` | `<id>` | 宿主侧登记一个指向该代入口的隐藏 `uintptr` 引用 | `hold gen <id>: host-side uintptr reference registered` |
 | `drop` | `<id>` | 移除 `hold` 登记 | `drop gen <id>: host-side reference removed` |
-| `unload` | `<id>` | 物理卸载（要求已 Retired 且无任何引用/无运行中模块 goroutine） | `unload gen <id>: ok (mapping released)`；否则 `error: unload refused: ...` 或 `generation <id> is not retired` |
+| `unload` | `<id>` | 物理卸载（**自动先 retire**，不需要先 switch/retire；要求无运行中模块 goroutine、无引用、无路由/hold；当前/唯一/全部 generation 都可卸载，面板与标签随之移除） | `unload gen <id>: ok (mapping released)`（必要时先打印 `retired gen <id> (before unload)`，若它是当前默认路由再打印 `default route cleared: ...`）；拒绝时 `error: unload refused: ...` 并提示下一步（`eof`/`drop`/`release`/移动路由/同族先卸新代） |
 | `list` | — | 列出代际：id、entry、state、refs、run（`running`/`exited=N`/`error`/`-`）、flags（current/route/held/unmapped） | 表格 |
 | `status` | — | 输出 current、previous、命名路由、held 代 | 多行 |
 | `route list` | — | 列出命名路由 | `route <name> -> gen <id>` |
@@ -580,12 +585,16 @@ myos> quit
 
 ```text
 Ready ──activate/update/route set──► Active ──switch/rollback/route 切换──► Draining
-Draining ──drain（refs 归零）──► Retired ──unload（无引用）──► Unmapped
+   │                                    │                                       │
+   └─────────────── retire ─────────────┴───────────── retire ─────────────────┤
+                                                                                ▼
+                                          Retired ──unload（无引用/无运行中）──► Unmapped
 ```
 
 - `Active` 是默认路由当前目标；被命名路由引用的代即使不是 current 也保持 `Active`；
-- 一个代只有既不是 current、也未被任何命名路由使用、且 refs=0 时，才能从 `Draining` 进入 `Retired`；
-- `unload` 只接受 `Retired` 代；成功卸载后 `list` 中显示 `unmapped`，之后 `run`/`call` 该代会报 `generation <id> is unmapped`。
+- `Ready`、`Draining` 与当前默认路由（`Active` 且无路由引用）都可直接 `retire`：**退役当前默认路由会清空默认路由**（`current=0`，`run`/`start` 不带 id 报 `no current generation`，`switch` 前需先 `load`/`activate` 一个代）；不再强制"必须先 switch 走再 retire"；
+- `retire` 只被三件事阻止：`refs>0`（`error: generation busy`）、命名路由仍指向它、已 Retired；`unload` **自动先 retire**，所以通常不需要单独敲 `retire`；
+- `unload` 成功后该代的描述符与面板/标签被移除（`list` 中显示 `unmapped`，`focus`/`switch` 会说明它已卸载/退役）；`run`/`call` 该代报 `generation <id> is unmapped`；**所有 generation 都可以卸载**，全卸完后控制台回到欢迎卡（0 modules），再 `load` 即得到新的 generation（id 继续递增）。
 
 ---
 
@@ -631,7 +640,7 @@ retire 1          # 预期 generation busy（gen1 仍有引用）
 release 1
 drain 1
 retire 1
-unload 1          # 预期 ok
+unload 1          # 预期 ok（若省略 retire 直接 unload 也可：会自动先 retire）
 route switch api 2
 status
 ```
@@ -656,8 +665,8 @@ wait 1
 建议：
 
 - 先 `list` 确认代际 id，再对 id 操作；
-- `retire` 前确保：不是 current、未被命名路由使用、`refs=0`；
-- `unload` 前确保：状态为 `Retired`，没有 `hold`、没有后台 goroutine/堆引用；
+- `retire` 前确保：`refs=0`、未被命名路由使用（Ready/Draining/当前默认路由都可直接 retire；退役当前默认路由会清空默认路由）；
+- `unload` 会自动先 retire，所以不需要先 switch/retire；只需确保没有 `hold`、没有后台 goroutine/堆引用（运行中的模块先 `eof`/`Ctrl+D` 或 `wait`）；无关模块可各自卸载，同族（如 mod79a→mod79b）从新到旧；全部卸载后回到欢迎卡；
 - 需要演示失败路径时直接写命令即可，脚本会在 `error:` 后继续。
 
 ---
@@ -684,11 +693,16 @@ wait 1
 | `ABI signature mismatch for ...` / `missing ABI signature` | 宿主 manifest 与镜像的 import 类型签名不一致；用同一套 fork 工具链重建宿主与镜像。负向测试可用 `MYOS_BAD_SIG=runtime.makeslice` 观察拒绝 |
 | `target mismatch: ...` | 镜像 target 与宿主 OS 不匹配；`portable` 可在 Linux/Windows/macOS amd64 加载，OS-targeted 镜像只能在对应 OS 加载（macOS 上 `windows/amd64`、`linux/amd64` 均被拒绝） |
 | `run gen N` 报 `generation N is unmapped` | 该代已成功物理卸载，不能再次调用 |
-| `unload` 报 `generation N is not retired` | 先 `switch`/`drain`/`retire`，再 `unload` |
+| `unload` 报 `module goroutine is running` | 模块还在跑（例如读 stdin 的 mod98）：先 `eof N`（或点它的面板按 `Ctrl+D`）让它结束，再 `unload N` |
+| `unload` 报 `refs=N: release ...` | 还有 `acquire`/`route acquire` 引用未 `release` |
+| `unload`/`retire` 报 `named route "x" still points at it` | 先 `route set x <其他代号>` 把命名路由移走 |
+| `unload` 报 `module still has references`（非 held/refs/运行中） | 同模块热更新家族里更新的代仍引用它的 canonical 类型：先卸载更新的代（从新到旧）；无关模块之间不会互相阻塞 |
 | `retire` 报 `generation busy` | 还有 `acquire`/`route acquire` 引用未 `release` |
-| `retire` 报 `invalid generation state` | 该代仍是 current 或被命名路由使用，或尚未进入 `Draining` |
+| `run`/`start` 报 `no current generation` | 当前默认路由为空（例如刚把当前/唯一 generation 卸载，或退役了当前默认路由）：`load <image>` 一个新代，或 `activate <id>` 指定已加载的映射代 |
+| `switch` 报 `generation not found ... only gen N is loaded` | 只加载了一个 generation：先 `load` 另一个镜像（如 `load mod95`）再 `switch 2`；或 `quit` 退出宿主（进程退出自然释放映射） |
+| `switch` 报 `generation N is unmapped/retired ...` | 该代已卸载/退役，不能成为 current：`load` 新镜像，或 `switch` 到仍映射的代号 |
 | 想定位卸载拒绝原因 | 设置 `MYOS_UNLOAD_DEBUG=1` 再运行；会打印堆扫描命中的对象、地址、目标范围或 moduledata 链 |
-| 在非仓库根目录运行 `ctl` | 脚本里的 `research/proto/build/...` 是相对路径；请 `cd` 到仓库根目录，或改用绝对路径 |
+| 在非仓库根目录运行 `ctl` | `load`/`update` 现在接受绝对路径、相对当前目录、相对仓库根，以及裸镜像名（`load mod98`）——从任意目录（如 `research\verify\bin`）都能加载；Tab 可补全镜像名与路径；找不到只报 `error: cannot load ...`，不会崩溃宿主 |
 | demo 一闪而过、程序马上退出 | `ctl <脚本>` 是行模式批处理：脚本跑完（或 `quit`/EOF）宿主就退出。要在终端里持续管理并同时看模块运行，直接运行 `<loader> <image.myx>`（或 `<loader> ctl`）进入全屏控制台；管道/脚本下则用 `start` 让模块持续运行、再用 `wait`/`list` 观察；详见第 4.1/4.2 节 |
 | 模块读 stdin 没反应 / 一直等 | 行模式下模块 stdin 只能由 `input <gen> <text...>` 喂入、`eof <gen>` 关闭；全屏控制台里用 `Ctrl+]`/`focus <gen>` 把焦点切到该模块面板后直接按键（`Ctrl+D` 关闭其 stdin） |
 | 交互模式下按键跑进了某个模块 | 当前焦点在模块面板（顶部状态行 `focus: gen N`）；按 `Ctrl+]` 切回 `console`，或输入 `focus console` |

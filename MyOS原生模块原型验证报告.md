@@ -2848,12 +2848,41 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 
 ### 1.176 全屏控制台里 `run`/`wait` 不再阻塞命令行（修复"`run` 之后没反应"）
 
+> 注：随后补充了 `help generations` 专题与更明确的 `switch`/`unload` 提示（只加载了一个 generation 时说明先 `load` 另一个镜像或 `quit`），见 1.177。
+
 - **现象（用户反馈）**：`load mod98` 后输入 `run 1`，控制台没有任何新输出；随后输入的 `list`/`help` 等命令也毫无反应（像卡死）。原因：`run` = `start`+`wait` 在命令循环里同步等待，而 mod98 是读 stdin 的常驻模块，全屏控制台里它的 stdin 保持打开，`run` 就一直等；命令循环被阻塞，后续命令排队，界面看起来"没反应"（模块面板和鼠标仍可用，但用户无从得知）。
 - **修复**（`cmd/myoscore/console.go`）：区分全屏控制台与行模式：
   - **全屏控制台**（`m.getTUI() != nil`）：`run` 启动模块后**立即返回**，打印 `run gen N: started <entry> (running in background - result prints when it finishes; Ctrl+D in its pane or 'eof N' ends it)`；后台 goroutine 等 `run.done` 后打印 `run gen N: <entry>() = <result>`（失败时 `error: gen N (<entry>): ...`）。`wait N` 不再阻塞：仍在运行则打印 `gen N (<entry>) is still running; focus its pane and press Ctrl+D (EOF) or run 'eof N' - the result prints when it finishes`；已结束则打印结果。`route run` 同样异步启动并后台打印 `run route <name> -> gen N: ... = result`。
   - **行模式**（`ctl <脚本>`/管道，`getTUI()==nil`）：保持同步 `start`+`wait`，并在等待前 `prepareWait` 关闭模块 stdin（EOF），脚本可确定性得到结果（`mod95` 等一次性模块、`mod98` 读到 EOF 返回 42）。
   - `help run`/`help wait` 页面更新说明两种模式的行为。
 - **验证**：新增单测 `TestFullScreenConsoleRunNonBlocking`（TUI 中 `run 1` 立即返回 <500ms、后台 `list` 可用、运行中 `wait 1` 立即返回并提示、模块面板 `Ctrl+D` 后控制台出现 `run gen 1: fake/echo() = 42` 与面板 `exited 42`、随后 `wait 1` 打印结果）；既有 21 项单测同步调整（`wait`/`run` 步骤改为等待完成）；`cmd/myoscore` 共 22 项全过（main 与 1.26 工作树）；两份真实控制台 E2E 回归通过。
+
+### 1.177 `help generations` 专题与 `switch`/`unload` 提示更明确（回答"generation 和 route 是什么、为什么 unload 1 要 switch 2"）
+
+> 注：随后进一步简化卸载语义——`unload` 自动先 retire、不再要求默认 generation、可卸载全部代且已卸载面板/标签即时移除，见 1.178。
+
+- **用户疑问**：`unload 1` 被拒（gen 1 是 current），`switch 2` 报 `generation not found`，`retire 1` 仍报错——用户不清楚 generation 与 route 的区别，也不知道它们与模块的对应关系。
+- **补充**：
+  - `help generations` 专题（`cmd/myoscore/help.go`）：generation = 一次 `load` 得到的模块实例（不同模块、同一模块不同版本都是不同 generation，举例 `load mod98`→gen 1、`load mod95`→gen 2、再 `load mod98`→gen 3）；route = 指向 generation 的名字（默认路由=current；`route set api 3` 等命名路由）；状态流转 Ready→Active→Draining→Retired；卸载当前默认路由的 generation 需先让另一个 generation 接替（`load mod95`→gen 2，`switch 2`→gen 1 Draining，`retire 1`，`unload 1`）；只有一个 generation 时先 `load` 另一个镜像或 `quit`。
+  - `switch`/`activate` 找不到代号时：`generation N not found (loaded: ...)`；仅一个 generation 时明确提示"only gen 1 is loaded; load another image first (e.g. 'load mod95'), then 'switch <new-id>' - or 'quit' to exit the host"。
+  - `unload` 当前默认路由且只有一个 generation 时：提示"only loaded generation; load another image ... or 'quit' to exit the host (process exit releases mappings)"。
+  - `gen()` 错误列出已加载代号（`loaded: 1, 2`）；`list` 帮助页指向 `help generations`。
+- **测试**：新增 `TestConsoleGenerationsHelpAndHints`（帮助页内容、仅一个 generation 时 `switch 2`/`unload 1` 的提示、加载第二个后 `switch/retire/unload` 成功、`switch 9` 列出已加载代号）；`cmd/myoscore` 23 项单测通过（main+1.26）；1.26 对应 `help generations` 与提示同步。
+- **文档**：指南 §4.1 增加"generation 与 route 是什么"说明、help 主题列表加 `generations`；本报告 1.177/日志 2.126/规格 187。
+
+### 1.178 卸载语义再简化：`unload` 自动 retire、无需默认代、可卸载全部 generation（已卸载的面板/标签从 TUI 移除）
+
+- **用户反馈**：① 卸载后原面板/标签仍占着显示区域；② 为什么必须保留一个 generation 才能卸载别的？没有默认 generation 不行吗？为什么不能全卸了？
+- **行为调整**（`cmd/myoscore/generation.go`、`console.go`、`ui.go`、`help.go`）：
+  - **`unload <id>` 自动先 retire**：不再是"必须 Retired 才能 unload"——Ready、Draining 以及**当前默认路由**都可直接 `unload`（内部先 `retire`，必要时打印 `retired gen N (before unload)`；退役当前默认路由时打印 `default route cleared: no current generation ...`）。
+  - **不再要求"必须有默认 generation"**：退役/卸载当前默认路由只把 `current` 清空（`current=0`）；之后 `run`/`start` 不带 id 报 `no current generation (load an image first...)`，`switch` 到已卸载/退役的代会说明不能成为 current（`load` 新镜像或 `switch` 到仍映射的代号），只有加载/激活某个代才重新有默认路由。
+  - **可以卸载全部 generation**：逐个 `unload` 后控制台回到欢迎卡（0 modules、无标签）；`list` 仍保留 `unmapped` 记录（flags 不再显示 current）；`focus`/`switch` 对已卸载代给出明确提示；再 `load` 新镜像得到新的 generation（id 继续递增）并可 `run`。
+  - **已卸载的面板与标签立即从 TUI 消失**：`buildFrame`/`cycleFocus` 只渲染/切换**仍映射**的 generation（`cg.unmapped` 跳过；`list` 仍显示）；卸载时若焦点/放大/选区在该代上，自动回到 console（`onGenUnmapped`）；`loadedIDs()`（错误提示里的已加载代号）也只列映射中的代号。
+  - **`retire` 规则**：Ready/Draining/当前默认路由都可直接 `retire`（`retire` 仍可单独使用，便于脚本/观察 Retired 状态）；阻止 `retire`/`unload` 的只剩：运行中的模块 goroutine（先 `eof`/`Ctrl+D`/`wait`）、`refs>0`（`release`/`route release`）、命名路由指向它（`route set` 移走）、`hold`（`drop`）、以及**同模块家族更新代**的 canonical 类型引用（从新到旧卸载；无关模块互不引用）。
+  - `drain` 保持"等待引用归零"，对 Ready/Active 且 refs=0 的代提示直接 `retire`/`unload`。
+  - `help` 全面更新：`generations`/`unload`/`retire`/`drain`/`refs`/`modules`/`list`/`run` 页与总览命令表（`retire <id> ... Ready/Draining/current`、`unload <id> ... retires it first if needed`）。
+- **测试**：`cmd/myoscore` 24 项通过（main+1.26）：重写 `TestConsoleUnloadPolicyAndHints`（运行中拒绝+`eof` 提示、当前/唯一代直接 `unload`、默认路由清空、已卸载代的 `unload`/`retire`/`focus` 提示、`hold`/命名路由阻止与解除、`drain` 提示）、新增 `TestConsoleUnloadAllGenerations`（全卸→欢迎卡/0 面板/无 current/`run`/`start`/`switch`/`focus` 提示/`list` 仍记录/重新 `load`→gen 2 并 `run`）；`TestConsoleGenerationsHelpAndHints` 更新；真实控制台 E2E2 重写第 7 节（直接卸载当前代、自动 retire、默认路由清空、面板/标签移除、`run` 无 current 提示、全部卸载→欢迎卡、重新 `load`→gen 4→`run` 得到 2），新增预览图 `fullscreen-console-unloaded.png`。
+- **文档**：指南 §4.1（卸载说明/状态机/命令表/排错表）、README 中英文卸载语义、`help` 各页；本报告 1.178/日志 2.127/规格 188。
 
 ## 2. 跨 OS 与宿主机制验证
 

@@ -255,6 +255,25 @@ func (t *tuiState) appendConsole(text string) {
 	t.appendConsoleBytes([]byte(text))
 }
 
+// onGenUnmapped removes an unmapped generation from the panes: a pane that had
+// focus returns focus to the console, its zoom/scroll/selection state is
+// dropped. The tab and pane disappear on the next render.
+func (t *tuiState) onGenUnmapped(gen uint64) {
+	t.mu.Lock()
+	if t.focusGen == gen {
+		t.focusGen = 0
+	}
+	if t.maximizedOn && t.maximizedGen == gen {
+		t.maximizedOn = false
+	}
+	delete(t.moduleScroll, gen)
+	if t.sel != nil && t.sel.gen == gen {
+		t.sel = nil
+	}
+	t.mu.Unlock()
+	t.notifyRender()
+}
+
 func (t *tuiState) setFocus(gen uint64) {
 	t.mu.Lock()
 	t.focusGen = gen
@@ -310,6 +329,14 @@ func (t *tuiState) focus() uint64 {
 // console, gen1, gen2, ... (wrapping).
 func (t *tuiState) cycleFocus(step int) {
 	order := t.m.orderSnapshot()
+	// Only mapped generations have a pane/tab; skip unmapped ones.
+	vis := make([]uint64, 0, len(order))
+	for _, id := range order {
+		if cg, err := t.m.gen(id); err == nil && !cg.unmapped {
+			vis = append(vis, id)
+		}
+	}
+	order = vis
 	cur := t.focus()
 	idx := 0
 	for i, id := range order {
@@ -2035,7 +2062,9 @@ func (t *tuiState) buildFrame(cols, rows int) ([]string, layout) {
 	order := t.m.orderSnapshot()
 	var gens []*ctlGen
 	for _, id := range order {
-		if cg, err := t.m.gen(id); err == nil {
+		// Unmapped generations are gone from the panes and the tab strip; they
+		// remain visible in 'list' (flags: unmapped).
+		if cg, err := t.m.gen(id); err == nil && !cg.unmapped {
 			gens = append(gens, cg)
 		}
 	}

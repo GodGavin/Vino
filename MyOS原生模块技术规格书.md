@@ -714,6 +714,12 @@ UnloadModule(handle) -> status
 > 注：随后修复全屏控制台 `run`/`wait` 阻塞命令行问题，见 186。
 
 186. **全屏控制台 `run`/`wait`/`route run` 非阻塞**：`cmd/myoscore/console.go` 在 `getTUI() != nil` 时 `run` 立即返回并打印 `run gen N: started ... (running in background ...)`，后台 goroutine 在 `run.done` 后打印 `run gen N: entry() = result`/`error: ...`；`wait` 非阻塞（运行中给 `Ctrl+D`/`eof N` 提示，结束后打印结果）；`route run` 后台打印 `run route <name> -> gen N: ...`；行模式保持同步 `start`+`wait`+`prepareWait` 关闭 stdin；`help run/wait` 更新；新增 `TestFullScreenConsoleRunNonBlocking`，`cmd/myoscore` 22 项单测通过（main+1.26）。
+> 注：随后补充了 `help generations` 专题与更明确的 `switch`/`unload` 提示（只加载了一个 generation 时说明先 `load` 另一个镜像或 `quit`），见 187。
+
+187. **`help generations` 专题与 `switch`/`unload` 更明确提示**：`help.go` 新增 `generations` 专题（generation=一次 `load` 的模块实例，不同模块/同模块不同版本都是不同 generation；route=指向 generation 的名字；默认路由=current；命名路由；状态流转；卸载当前默认路由需先让另一代接替或 `quit`）；`console.go` 的 `gen()`/`switch`/`unload` 错误列出已加载代号并在仅一个 generation 时提示先 `load` 另一镜像或 `quit`；新增 `TestConsoleGenerationsHelpAndHints`，`cmd/myoscore` 23 项单测通过（main+1.26）。
+> 注：随后进一步简化卸载语义——`unload` 自动先 retire、不再要求默认 generation、可卸载全部代且已卸载面板/标签即时移除，见 188。
+
+188. **卸载语义：`unload` 自动 retire、无需默认代、可全卸、已卸载面板/标签移除**：`Retire` 接受 Ready/Draining/当前默认路由（清空 current/previous）；`unload` 内部自动 retire（打印 `retired gen N (before unload)` 与 `default route cleared: no current generation ...`），仅运行中模块/`refs>0`/命名路由/`hold`/同族更新代阻止并给下一步提示；`loadedIDs` 只列映射代；`switch` 对已退役/卸载代与无映射代给出 `load` 提示；`drain` 对 Ready/Active 提示直接 retire/unload；`focus` 拒绝 unmapped；`ui.go` 渲染与焦点循环跳过 `cg.unmapped`，`onGenUnmapped` 回收焦点/放大/选区/滚动；`help` 总览与 generations/unload/retire/drain/refs/modules/list/run 页更新；24 项单测（main+1.26）、E2E 全通过；新增 `fullscreen-console-unloaded.png`。
 
 
 ### 7.2 尚未验证/下一步门禁

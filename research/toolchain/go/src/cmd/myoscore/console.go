@@ -354,7 +354,7 @@ func (m *Manager) gen(id uint64) (*ctlGen, error) {
 	cg := m.gens[id]
 	m.mu.Unlock()
 	if cg == nil {
-		return nil, fmt.Errorf("generation %d not found", id)
+		return nil, fmt.Errorf("generation %d not found (loaded: %s; 'load <image>' creates a new generation, 'list' shows all)", id, m.loadedIDs())
 	}
 	return cg, nil
 }
@@ -362,7 +362,7 @@ func (m *Manager) gen(id uint64) (*ctlGen, error) {
 func (m *Manager) currentGen() (uint64, error) {
 	id := m.mgr.Current()
 	if id == 0 {
-		return 0, fmt.Errorf("no current generation")
+		return 0, fmt.Errorf("no current generation (load an image first, e.g. 'load mod95'; 'list' shows loaded generations)")
 	}
 	return id, nil
 }
@@ -379,6 +379,24 @@ func (m *Manager) prepareWait(cg *ctlGen) {
 	if m.getTUI() == nil {
 		cg.vt.CloseInput()
 	}
+}
+
+// loadedIDs returns the loaded generation ids in load order as a string
+// ("1, 2"), for error messages.
+func (m *Manager) loadedIDs() string {
+	order := m.orderSnapshot()
+	parts := make([]string, 0, len(order))
+	for _, id := range order {
+		cg, err := m.gen(id)
+		if err != nil || cg.unmapped {
+			continue // unmapped generations have no pane and are not selectable
+		}
+		parts = append(parts, strconv.FormatUint(id, 10))
+	}
+	if len(parts) == 0 {
+		return "none"
+	}
+	return strings.Join(parts, ", ")
 }
 
 // refsOf returns the current caller reference count of a generation.
@@ -515,6 +533,22 @@ func (st *Manager) exec(line string) error {
 			return fmt.Errorf("usage: %s <generation-id>", cmd)
 		}
 		if err := m.mgr.Activate(id); err != nil {
+			if st, ok := m.mgr.State(id); ok && st == GenRetired {
+				if cg, gerr := m.gen(id); gerr == nil && cg.unmapped {
+					return fmt.Errorf("generation %d is unmapped/retired and cannot become current; load an image (e.g. 'load mod98') to get a new generation, or 'switch <mapped-id>'", id)
+				}
+				return fmt.Errorf("generation %d is retired and cannot become current; load an image (e.g. 'load mod98') to get a new generation, or 'switch <mapped-id>'", id)
+			}
+			if strings.Contains(err.Error(), "not found") {
+				loaded := m.loadedIDs()
+				if loaded == "none" {
+					return fmt.Errorf("generation %d not found: no generations are loaded; load an image first (e.g. 'load mod98'), then 'switch <id>' - or 'quit' to exit the host", id)
+				}
+				if !strings.Contains(loaded, ",") {
+					return fmt.Errorf("generation %d not found: only gen %s is loaded; load another image first (e.g. 'load mod95'), then 'switch <new-id>' - or 'quit' to exit the host (process exit releases mappings)", id, loaded)
+				}
+				return fmt.Errorf("generation %d not found (loaded: %s); 'list' shows all generations, 'load <image>' creates a new one", id, loaded)
+			}
 			return err
 		}
 		m.out("default route -> gen %d\n", id)
@@ -663,6 +697,8 @@ func (st *Manager) exec(line string) error {
 		}
 		if cg, gerr := m.gen(id); gerr != nil || cg == nil {
 			return fmt.Errorf("generation %d not found", id)
+		} else if cg.unmapped {
+			return fmt.Errorf("generation %d is unmapped (its pane was removed); focus a loaded generation or 'console'", id)
 		}
 		t.setFocus(id)
 		m.out("focus -> gen %d\n", id)
@@ -704,9 +740,9 @@ func (st *Manager) exec(line string) error {
 			if st, ok := m.mgr.State(id); ok {
 				switch st {
 				case GenActive:
-					return fmt.Errorf("drain gen %d: it is the current default route (Active); switch the default route to another generation first (e.g. 'switch <other-id>'), then drain/retire it", id)
+					return fmt.Errorf("drain gen %d: it is Active (current default route or routed); 'drain' only waits on a Draining/Retired generation - if refs=0 just 'retire %d' directly (or 'unload %d'), or switch the default route away first", id, id, id)
 				case GenReady:
-					return fmt.Errorf("drain gen %d: it is Ready (never made current); drain only waits on a Draining/Retired generation - activate it and switch away first, or just retire after it becomes Draining", id)
+					return fmt.Errorf("drain gen %d: it is Ready (refs=0, never current); nothing to wait for - just 'retire %d' or 'unload %d' directly", id, id, id)
 				}
 			}
 			return err
@@ -720,6 +756,7 @@ func (st *Manager) exec(line string) error {
 		if id == 0 {
 			return fmt.Errorf("usage: retire <generation-id>")
 		}
+		wasCurrent := m.mgr.Current() == id
 		if err := m.mgr.Retire(id); err != nil {
 			msg := err.Error()
 			if strings.Contains(msg, "busy") {
@@ -727,20 +764,20 @@ func (st *Manager) exec(line string) error {
 				// the actionable tail.
 				return fmt.Errorf("generation busy (refs=%d): gen %d still has caller references; release them first ('release %d' or 'route release <name>'), then 'retire %d'", m.refsOf(id), id, id, id)
 			}
-			if st, ok := m.mgr.State(id); ok {
-				switch st {
-				case GenActive:
-					if m.mgr.Current() == id {
-						return fmt.Errorf("retire gen %d: it is the current default route (Active); switch to another generation first, e.g. 'switch <other-id>' (or 'load <image>' then 'switch <new-id>'), then retire it", id)
-					}
-					return fmt.Errorf("retire gen %d: it is Active for a named route; move or drop that route first ('route set <name> <other-id>'), then retire it", id)
-				case GenReady:
-					return fmt.Errorf("retire gen %d: it is Ready (never made current); retire only accepts Draining generations - make it current once ('activate %d') and switch away, or load/switch a newer generation, then retire it", id, id)
+			if st, ok := m.mgr.State(id); ok && st == GenRetired {
+				return fmt.Errorf("retire gen %d: it is already retired; 'unload %d' releases its mapping", id, id)
+			}
+			for name, rid := range m.mgr.Routes() {
+				if rid == id {
+					return fmt.Errorf("retire gen %d: named route %q still points at it; move the route first ('route set %s <other-id>'), then retire it", id, name, name)
 				}
 			}
 			return err
 		}
 		m.out("retired gen %d\n", id)
+		if wasCurrent {
+			m.out("default route cleared: no current generation (use 'activate <id>' or 'load <image>' to set one)\n")
+		}
 	case "hold":
 		id, err := idArg(1, 0)
 		if err != nil {
@@ -780,31 +817,41 @@ func (st *Manager) exec(line string) error {
 		if cg.unmapped {
 			return fmt.Errorf("generation %d is already unmapped", id)
 		}
-		if state, ok := m.mgr.State(id); !ok || state != GenRetired {
-			switch state {
-			case GenActive:
-				return fmt.Errorf("generation %d is not retired: it is the current default route (Active); switch the default route away first ('switch <other-id>'), then 'retire %d', then 'unload %d'", id, id, id)
-			case GenReady:
-				return fmt.Errorf("generation %d is not retired: it is Ready (never made current); make it current once ('activate %d') and switch away, then 'retire %d', then 'unload %d'", id, id, id, id)
-			case GenDraining:
-				return fmt.Errorf("generation %d is not retired yet (Draining): run 'retire %d' first, then 'unload %d'", id, id, id)
-			}
-			return fmt.Errorf("generation %d is not retired (state=%s); retire before physical unload", id, stateString(state))
-		}
 		m.mu.Lock()
 		running := cg.running != nil
+		heldRef := cg.held
 		m.mu.Unlock()
 		if running {
-			return fmt.Errorf("unload refused: module still has references (module goroutine is running); let the module finish first ('eof %d' or Ctrl+D in its pane / wait for its return), then unload", id)
+			return fmt.Errorf("unload refused: module still has references (module goroutine is running); let the module finish first ('eof %d' or Ctrl+D in its pane / 'wait %d'), then unload", id, id)
+		}
+		// No separate 'retire' step is needed: if the generation is not Retired
+		// yet (Ready, Draining, or the current default route), retire it now.
+		// Retiring the current generation clears the default route; unmapping
+		// every generation is allowed (the console then shows the welcome card).
+		state, _ := m.mgr.State(id)
+		wasCurrent := m.mgr.Current() == id
+		if state != GenRetired {
+			if rerr := m.mgr.Retire(id); rerr != nil {
+				if strings.Contains(rerr.Error(), "busy") {
+					return fmt.Errorf("unload refused: generation %d still has caller references (refs=%d); release them first ('release %d' or 'route release <name>'), then unload", id, m.refsOf(id), id)
+				}
+				for name, rid := range m.mgr.Routes() {
+					if rid == id {
+						return fmt.Errorf("unload refused: named route %q still points at gen %d; move the route first ('route set %s <other-id>'), then unload", name, id, name)
+					}
+				}
+				return fmt.Errorf("unload refused: %v", rerr)
+			}
+			m.out("retired gen %d (before unload)\n", id)
+			if wasCurrent {
+				m.out("default route cleared: no current generation (use 'activate <id>' or 'load <image>' to set one)\n")
+			}
 		}
 		addr := cg.entryAddr
 		cg.entryAddr = 0
 		// A module goroutine that has just finished can still be cached in the
 		// runtime's gFree list for a moment; give a transient "still has
 		// references" refusal a few GC+scheduling cycles before rejecting.
-		m.mu.Lock()
-		heldRef := cg.held
-		m.mu.Unlock()
 		attempts := 4
 		if heldRef {
 			attempts = 1 // a deliberate host reference is a definitive refusal
@@ -828,7 +875,7 @@ func (st *Manager) exec(line string) error {
 			case heldRef:
 				return fmt.Errorf("unload refused: %w (this generation is held by a host uintptr reference: run 'drop %d' first, then unload)", unloadErr, id)
 			case m.refsOf(id) > 0:
-				return fmt.Errorf("unload refused: %w (refs=%d: release the references first with 'release %d' or 'route release <name>', then retire/unload)", unloadErr, m.refsOf(id), id)
+				return fmt.Errorf("unload refused: %w (refs=%d: release the references first with 'release %d' or 'route release <name>', then unload)", unloadErr, m.refsOf(id), id)
 			}
 			if strings.Contains(msg, "references") {
 				return fmt.Errorf("unload refused: %w (something still points into this mapping: a newer generation of the same module shares canonical Go types/itabs with this one, so unload that newer generation first; unrelated modules do not reference each other; see 'help unload')", unloadErr)
@@ -840,6 +887,9 @@ func (st *Manager) exec(line string) error {
 		delete(m.vts, id)
 		m.vtMu.Unlock()
 		m.out("unload gen %d: ok (mapping released)\n", id)
+		if tui := m.getTUI(); tui != nil {
+			tui.onGenUnmapped(id)
+		}
 	case "list":
 		m.mu.Lock()
 		type row struct {

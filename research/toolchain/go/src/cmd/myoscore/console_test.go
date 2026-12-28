@@ -1583,9 +1583,10 @@ func TestConsoleClearCommand(t *testing.T) {
 	})
 }
 
-// TestConsoleUnloadPolicyAndHints checks the retire/drain/unload state rules,
-// the actionable error hints, and that an unrelated module does not block
-// unloading another one (gen1 unloads while gen2 stays loaded and running).
+// TestConsoleUnloadPolicyAndHints checks the unload semantics and hints:
+// a single/current generation can be unloaded directly (auto-retire, default
+// route cleared), a running module or a held/ref'd generation is refused with
+// an actionable hint, and unrelated modules never block each other.
 func TestConsoleUnloadPolicyAndHints(t *testing.T) {
 	_, m, term, tui := newTUITest(t, 110, 32)
 	for _, cmd := range []string{"load printer", "load echo", "run 1", "start 2"} {
@@ -1594,7 +1595,7 @@ func TestConsoleUnloadPolicyAndHints(t *testing.T) {
 		}
 	}
 	// `run` is non-blocking in the full-screen console; wait until gen 1's
-	// printer run has actually finished before retiring/unloading it.
+	// printer run has actually finished before unloading it.
 	waitFor(t, "gen 1 run finished", func() bool {
 		cg, err := m.gen(1)
 		if err != nil {
@@ -1605,64 +1606,79 @@ func TestConsoleUnloadPolicyAndHints(t *testing.T) {
 		return cg.running == nil && cg.last != nil
 	})
 	initFrame(t, tui, term)
-	// gen1 is current: retire / drain / unload all explain what to do first.
-	err := m.exec("retire 1")
-	if err == nil || !strings.Contains(err.Error(), "current default route") || !strings.Contains(err.Error(), "switch") {
-		t.Errorf("retire current error = %v, want switch-first hint", err)
+	// gen 2 is still running: unload is refused with a hint (needs EOF first).
+	err := m.exec("unload 2")
+	if err == nil || !strings.Contains(err.Error(), "still has references") || !strings.Contains(err.Error(), "eof 2") {
+		t.Errorf("unload running = %v, want running/EOF hint", err)
 	}
-	err = m.exec("drain 1")
-	if err == nil || !strings.Contains(err.Error(), "current default route") {
-		t.Errorf("drain current error = %v, want current-route hint", err)
+	// gen 1 is the current default route (and gen 2 is unrelated): unload 1
+	// works directly without switching, and clears the default route.
+	if err := m.exec("unload 1"); err != nil {
+		t.Fatalf("unload current gen 1: %v", err)
 	}
-	err = m.exec("unload 1")
-	if err == nil || !strings.Contains(err.Error(), "not retired") || !strings.Contains(err.Error(), "switch") {
-		t.Errorf("unload active error = %v, want switch-then-retire hint", err)
-	}
-	// gen2 is Ready (never current): retire explains that it needs to become
-	// Draining first.
-	err = m.exec("retire 2")
-	if err == nil || !strings.Contains(err.Error(), "Ready") || !strings.Contains(err.Error(), "Draining") {
-		t.Errorf("retire Ready error = %v, want Ready/Draining hint", err)
-	}
-	// switch -> gen1 Draining; retire -> Retired; unload succeeds even though
-	// gen2 is still loaded AND running (independent modules do not block).
-	for _, cmd := range []string{"switch 2", "retire 1", "unload 1", "list"} {
-		if err := m.exec(cmd); err != nil {
-			t.Fatalf("%s: %v", cmd, err)
-		}
-	}
-	waitFor(t, "gen 1 unmapped while gen 2 runs", func() bool {
+	waitFor(t, "gen 1 unmapped directly; default route cleared; gen 2 still running", func() bool {
 		rows := initFrame(t, tui, term)
-		flat := strings.NewReplacer(" ", "", "│", "", "─", "", "╭", "", "╮", "", "╰", "", "╯", "").Replace(framePlainText(rows))
-		return strings.Contains(flat, "unloadgen1:ok") && strings.Contains(flat, "fake/printer") &&
-			strings.Contains(flat, "unmapped") && strings.Contains(flat, "fake/echo")
+		flat := strings.NewReplacer("\n", "", " ", "", "│", "", "─", "", "╭", "", "╮", "", "╰", "", "╯", "").Replace(framePlainText(rows))
+		return strings.Contains(flat, "unloadgen1:ok") && strings.Contains(flat, "defaultroutecleared") &&
+			strings.Contains(flat, "fake/echo")
 	})
-	// gen2 is current and running: unload is refused with a hint (needs EOF first).
+	// gen 1's pane/tab is gone; only gen 2 remains.
+	waitFor(t, "gen 1 pane/tab removed after unload", func() bool {
+		rows := initFrame(t, tui, term)
+		tab := rows[1]
+		return !strings.Contains(tab, "1 fake/printer") && strings.Contains(tab, "2 fake/echo")
+	})
+	// No current generation: run/start without an id explain.
+	err = m.exec("run")
+	if err == nil || !strings.Contains(err.Error(), "no current generation") || !strings.Contains(err.Error(), "load") {
+		t.Errorf("run without current = %v, want no-current hint", err)
+	}
+	// A second unload reports already unmapped.
 	err = m.exec("unload 1")
 	if err == nil || !strings.Contains(err.Error(), "already unmapped") {
-		t.Errorf("second unload error = %v, want already unmapped", err)
+		t.Errorf("second unload = %v, want already unmapped", err)
 	}
-	// A freshly loaded (Ready) generation cannot be retired directly: it must
-	// be made current once and switched away first.
+	// Retiring an already Retired generation says so.
+	err = m.exec("retire 1")
+	if err == nil || !strings.Contains(err.Error(), "already retired") || !strings.Contains(err.Error(), "unload") {
+		t.Errorf("retire retired = %v, want already-retired hint", err)
+	}
+	// Named route blocks retire/unload until moved.
 	if err := m.exec("load printer"); err != nil {
 		t.Fatal(err)
 	}
 	if err := m.exec("load echo"); err != nil {
 		t.Fatal(err)
 	}
-	err = m.exec("retire 3")
-	if err == nil || !strings.Contains(err.Error(), "Ready") {
-		t.Errorf("retire Ready error = %v, want Ready hint", err)
+	if err := m.exec("route set api 3"); err != nil {
+		t.Fatal(err)
 	}
-	// Hold refusal keeps the "unload refused" wording and adds a drop hint.
-	for _, cmd := range []string{"activate 3", "switch 4", "retire 3", "hold 3"} {
-		if err := m.exec(cmd); err != nil {
-			t.Fatalf("%s: %v", cmd, err)
-		}
+	err = m.exec("unload 3")
+	if err == nil || !strings.Contains(err.Error(), "route") || !strings.Contains(err.Error(), "api") || !strings.Contains(err.Error(), "move the route") {
+		t.Errorf("routed unload error = %v, want route hint", err)
+	}
+	// Moving the route away lets gen 3 retire; a held host reference then
+	// refuses the unload with a drop hint (the generation stays Retired).
+	if err := m.exec("route set api 4"); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.exec("hold 3"); err != nil {
+		t.Fatal(err)
 	}
 	err = m.exec("unload 3")
 	if err == nil || !strings.Contains(err.Error(), "unload refused") || !strings.Contains(err.Error(), "drop 3") {
 		t.Errorf("held unload error = %v, want drop hint", err)
+	}
+	if err := m.exec("drop 3"); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.exec("unload 3"); err != nil {
+		t.Fatalf("unload 3 after drop/route move: %v", err)
+	}
+	// Drain on an Active/routed generation says to retire/unload directly.
+	err = m.exec("drain 4")
+	if err == nil || !strings.Contains(err.Error(), "retire 4") {
+		t.Errorf("drain Active = %v, want retire-directly hint", err)
 	}
 }
 
@@ -1950,5 +1966,145 @@ func TestFullScreenConsoleRunNonBlocking(t *testing.T) {
 	waitFor(t, "wait result after finish", func() bool {
 		rows := initFrame(t, tui, term)
 		return strings.Contains(flattenPane(paneText(rows, tui.lastLayout.console)), "waitgen1:fake/echo()=42")
+	})
+}
+
+// TestConsoleGenerationsHelpAndHints checks the `help generations` page (what a
+// generation and a route are) and the hints for switching to a missing id.
+func TestConsoleGenerationsHelpAndHints(t *testing.T) {
+	_, m, term, tui := newTUITest(t, 110, 32)
+	initFrame(t, tui, term)
+	// help generations explains generations vs routes.
+	if err := m.exec("help generations"); err != nil {
+		t.Fatalf("help generations: %v", err)
+	}
+	waitFor(t, "generations help page", func() bool {
+		rows := initFrame(t, tui, term)
+		flat := strings.NewReplacer("\n", "", " ", "", "│", "", "─", "", "╭", "", "╮", "", "╰", "", "╯", "").Replace(framePlainText(rows))
+		return strings.Contains(flat, "defaultroute") && strings.Contains(flat, "namedroutes") && strings.Contains(flat, "unloadEVERYgeneration")
+	})
+	// Zero generations: switch explains to load an image first.
+	err := m.exec("switch 2")
+	if err == nil || !strings.Contains(err.Error(), "no generations are loaded") || !strings.Contains(err.Error(), "load") {
+		t.Errorf("switch with zero generations = %v, want load-first hint", err)
+	}
+	// One generation: switch 2 explains that another image must be loaded first.
+	if err := m.exec("load printer"); err != nil {
+		t.Fatal(err)
+	}
+	err = m.exec("switch 2")
+	if err == nil || !strings.Contains(err.Error(), "only gen 1 is loaded") || !strings.Contains(err.Error(), "load another image") {
+		t.Errorf("switch 2 with one generation = %v, want load-another-image hint", err)
+	}
+	// Unloading the only generation works directly; then a missing id lists
+	// the mapped generations (none).
+	if err := m.exec("unload 1"); err != nil {
+		t.Fatalf("unload only generation: %v", err)
+	}
+	err = m.exec("switch 9")
+	if err == nil || !strings.Contains(err.Error(), "not found") || !strings.Contains(err.Error(), "no generations are loaded") {
+		t.Errorf("switch 9 with none mapped = %v, want not-found/no-generations hint", err)
+	}
+	// Load two more; a missing id lists the mapped generations.
+	if err := m.exec("load echo"); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.exec("load printer"); err != nil {
+		t.Fatal(err)
+	}
+	err = m.exec("switch 9")
+	if err == nil || !strings.Contains(err.Error(), "not found") || !strings.Contains(err.Error(), "loaded: 2, 3") {
+		t.Errorf("switch 9 = %v, want not-found with loaded ids (2, 3)", err)
+	}
+}
+
+// TestConsoleUnloadAllGenerations checks that every generation can be unloaded:
+// the panes/tabs disappear, the console shows the welcome card again, there is
+// no current generation, and loading a new image starts cleanly.
+func TestConsoleUnloadAllGenerations(t *testing.T) {
+	_, m, term, tui := newTUITest(t, 110, 32)
+	if err := m.exec("load echo"); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.exec("start 1"); err != nil {
+		t.Fatal(err)
+	}
+	initFrame(t, tui, term)
+	if len(tui.lastLayout.modules) != 1 {
+		t.Fatalf("expected 1 module pane, got %d", len(tui.lastLayout.modules))
+	}
+	// Running: unload refused with a hint, nothing changed.
+	err := m.exec("unload 1")
+	if err == nil || !strings.Contains(err.Error(), "still has references") || !strings.Contains(err.Error(), "eof 1") {
+		t.Errorf("unload running = %v, want running hint", err)
+	}
+	// Let the module finish (EOF), then unload the only generation directly.
+	if err := m.exec("eof 1"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "gen 1 finished", func() bool {
+		cg, err := m.gen(1)
+		if err != nil {
+			return false
+		}
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		return cg.running == nil && cg.last != nil
+	})
+	if err := m.exec("unload 1"); err != nil {
+		t.Fatalf("unload only generation: %v", err)
+	}
+	// Zero panes/tabs; the welcome card is shown again; no current generation.
+	waitFor(t, "all generations unloaded: welcome card, no panes", func() bool {
+		rows := initFrame(t, tui, term)
+		flat := strings.NewReplacer("\n", "", " ", "", "│", "", "─", "", "╭", "", "╮", "", "╰", "", "╯", "").Replace(framePlainText(rows))
+		return len(tui.lastLayout.modules) == 0 && strings.Contains(flat, "welcome") &&
+			strings.Contains(flat, "unloadgen1:ok") && !strings.Contains(rows[1], "fake/echo")
+	})
+	if cur := m.mgr.Current(); cur != 0 {
+		t.Errorf("current generation after unloading all = %d, want 0", cur)
+	}
+	if err := m.exec("run"); err == nil || !strings.Contains(err.Error(), "no current generation") {
+		t.Errorf("run with zero generations = %v, want no-current hint", err)
+	}
+	if err := m.exec("start"); err == nil || !strings.Contains(err.Error(), "no current generation") {
+		t.Errorf("start with zero generations = %v, want no-current hint", err)
+	}
+	// switch to the retired gen explains it cannot become current; a missing
+	// id with zero mapped generations explains to load first.
+	if err := m.exec("switch 1"); err == nil || !strings.Contains(err.Error(), "retired") || !strings.Contains(err.Error(), "load an image") {
+		t.Errorf("switch retired = %v, want retired/load hint", err)
+	}
+	if err := m.exec("switch 9"); err == nil || !strings.Contains(err.Error(), "no generations are loaded") {
+		t.Errorf("switch with zero generations = %v, want load-first hint", err)
+	}
+	// focus on the unmapped generation explains it has no pane.
+	if err := m.exec("focus 1"); err == nil || !strings.Contains(err.Error(), "unmapped") {
+		t.Errorf("focus unmapped = %v, want unmapped hint", err)
+	}
+	// list still shows the unmapped generation for the record.
+	if err := m.exec("list"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "list shows unmapped gen 1", func() bool {
+		rows := initFrame(t, tui, term)
+		flat := strings.NewReplacer("\n", "", " ", "", "│", "", "─", "", "╭", "", "╮", "", "╰", "", "╯", "").Replace(framePlainText(rows))
+		return strings.Contains(flat, "1fake/echo") && strings.Contains(flat, "unmapped")
+	})
+	// Loading a fresh image works again: new generation, new pane, current.
+	if err := m.exec("load printer"); err != nil {
+		t.Fatalf("load after unloading all: %v", err)
+	}
+	waitFor(t, "new generation after unloading all", func() bool {
+		rows := initFrame(t, tui, term)
+		return len(tui.lastLayout.modules) == 1 && strings.Contains(rows[1], "2 fake/printer")
+	})
+	if err := m.exec("run 2"); err != nil {
+		t.Fatalf("run new generation: %v", err)
+	}
+	waitFor(t, "new generation runs", func() bool {
+		rows := initFrame(t, tui, term)
+		r, ok := findPane(tui.lastLayout, 2)
+		return ok && strings.Contains(paneText(rows, r), "printer-line-1")
 	})
 }
