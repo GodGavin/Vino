@@ -65,6 +65,7 @@ const helpOverviewZH = `▸ Vino / MyOS 模块控制台 - 快速指南（中文�
   eof <id>                 关闭该模块 stdin（它读到 EOF）
   list                     generation 列表：id、entry、状态、refs、运行状态、标记
   status                   当前/上一个 generation、命名路由、被 hold 的 generation
+  deps [id]                某个 generation 的模块依赖（声明/解析/已加载）
   acquire [id] / release   增加/减少调用者引用
   drain <id>               等待 Draining/Retired 的 generation 引用归零
   retire <id>              退役一个 generation（Ready/Draining/当前默认路由都可；需 refs=0、无路由引用）
@@ -178,6 +179,13 @@ var helpPagesZH = map[string]string{
   已卸载的 generation 仍保留在列表里（标记 unmapped），但不再有面板或标签；标记列还显示
   "current" 与 "route:<name>"。没有当前 generation 时，标记列就没有 "current"。
   示例 / example: list
+`,
+	"deps": `▸ deps - 查看某个 generation 的模块依赖
+  用法 / usage:   deps [id]            （默认当前 generation）
+  列出镜像声明的依赖、要求的 host，以及是否已由已加载模块满足。依赖必须先
+  加载；loader 会把模块的导入解析到依赖模块的导出符号；当另一个已加载模块
+  仍依赖它时，拒绝卸载被依赖模块（dependency in use）。
+  示例：load moddep -> load modapp -> deps 2
 `,
 	"status": `▸ status - 查看管理器的路由状态
   用法 / usage:   status

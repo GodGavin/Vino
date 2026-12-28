@@ -70,6 +70,7 @@ const helpOverview = `▸ Vino / MyOS module console - quick guide
   eof <id>                 close that module's stdin (it reads EOF)
   list                     generations: id, entry, state, refs, run state, flags
   status                   current/previous generation, named routes, held generations
+  deps [id]                module dependencies of a generation (declared, resolved, loaded)
   acquire [id] / release   add or remove a caller reference on a generation
   drain <id>               wait until a Draining/Retired generation has zero references
   retire <id>              retire a generation (Ready/Draining/current; needs refs=0, no route)
@@ -194,6 +195,15 @@ var helpPages = map[string]string{
   column also shows "current" and "route:<name>". With no current generation the flags
   column simply has no "current" entry.
   example: list
+`,
+	"deps": `▸ deps - show a generation's module dependencies
+  usage:   deps [id]            (default: current generation)
+  Lists every dependency declared by the module image, the host it requires and
+  whether an already loaded module satisfies it. Dependencies must be loaded
+  before the module that needs them; the loader resolves the module's imports
+  to the dependency module's exported symbols and refuses to unload a module
+  that another loaded module still depends on.
+  example: load moddep  ->  load modapp  ->  deps 2
 `,
 	"status": `▸ status - show the manager's routing state
   usage:   status

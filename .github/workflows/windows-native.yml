@@ -115,6 +115,10 @@ jobs:
         shell: pwsh
         run: pwsh -File research/verify/run-windows-native.ps1
 
+      - name: Test module dependency mechanism
+        shell: bash
+        run: bash research/verify/run-crossos-deps-test.sh
+
       - name: Run Go self-tests (std + runtime + toolchain)
         shell: bash
         run: bash research/verify/run-go-tests.sh

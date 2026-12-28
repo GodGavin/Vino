@@ -2274,6 +2274,15 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 4. 本地 Windows（新宿主+新镜像）：harness 67/67 适用通过（mod97 故意 panic 由控制台验证；两个 linux-target 正确拒绝）；ctl demo/output demo/mod97 单独 ctl 通过。
 5. 待办：M5 三端 CI 重验、M6 依赖、M7 WeCronGo、M8 测试/CI 收口、M9；126 未同步。
 
+
+### 2.135 M6：模块依赖机制（镜像 deps 记录、ResolveDeps、DepExports 绑定、Dependents 保护、deps 命令、依赖演示与三端 CI 测试）
+
+1. 镜像记录 15=module name / 16=deps；linker `-myosmodname`/`-myosdeps`；`myoscore.ImageDep`、`SetModuleName/SetDeps`（三端 imageBuilder + myImage）。
+2. `deps.go`：`ResolveDeps`（宿主选择/缺依赖/不匹配/冲突/sha 拒绝；候选来自已加载模块 exports+ABI）；`reloc.go`：`DepExports` 回退、跳过跨模块宿主签名比对、保留 ABI 检查；三端 loader：`resolveModuleDeps`、`exportABI`、`depRefs/depLines`、`Unload` backstop、`Deps`/`Dependents`。
+3. 控制台：`deps [id]`；unload/retire 依赖保护；补全；中英 help。
+4. Fixtures + `build-crossos-deps-demo.sh`（5 镜像）+ `crossos-deps-test.py`（5/5）+ `run-crossos-deps-test.sh`（CI，本机 5/5）+ 3 workflow 步骤；`go test cmd/myoscore` 全绿；三端 loader 编译。
+5. 边界：跨模块类型/接口身份未验证（预留路径）；无自动加载；依赖热更新仅“不可卸载/退役被依赖代”；sha 钉扎未实现；M7 WeCronGo 待做；M4 CI 待核对；126 未同步。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。

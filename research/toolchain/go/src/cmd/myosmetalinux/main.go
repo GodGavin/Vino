@@ -372,6 +372,8 @@ type myImage struct {
 	host         string
 	abiMode      string
 	goos         string
+	moduleName   string
+	deps         []myoscore.ImageDep
 	abi          string
 	pclntab      []byte
 	gofuncOffset int
@@ -421,14 +423,16 @@ func (b *imageBuilder) AddImportSig(name, sig string) {
 func (b *imageBuilder) AddReloc(section uint32, offset uint64, typ uint32, symIndex, importIdx uint32, addend int64) {
 	b.img.relocs = append(b.img.relocs, imgReloc{section: section, offset: offset, typ: typ, symIndex: symIndex, importIdx: importIdx, addend: addend})
 }
-func (b *imageBuilder) SetTarget(target string) { b.img.target = target }
-func (b *imageBuilder) SetHost(host string)     { b.img.host = host }
-func (b *imageBuilder) SetAbiMode(abi string)   { b.img.abiMode = abi }
-func (b *imageBuilder) SetGoos(goos string)     { b.img.goos = goos }
-func (b *imageBuilder) SetABI(abi string)       { b.img.abi = abi }
-func (b *imageBuilder) SetPclntab(data []byte)  { b.img.pclntab = data }
-func (b *imageBuilder) SetGofuncOffset(off int) { b.img.gofuncOffset = off }
-func (b *imageBuilder) SetEntry(entry int)      { b.img.entry = entry }
+func (b *imageBuilder) SetTarget(target string)       { b.img.target = target }
+func (b *imageBuilder) SetHost(host string)           { b.img.host = host }
+func (b *imageBuilder) SetAbiMode(abi string)         { b.img.abiMode = abi }
+func (b *imageBuilder) SetGoos(goos string)           { b.img.goos = goos }
+func (b *imageBuilder) SetModuleName(n string)        { b.img.moduleName = n }
+func (b *imageBuilder) SetDeps(d []myoscore.ImageDep) { b.img.deps = d }
+func (b *imageBuilder) SetABI(abi string)             { b.img.abi = abi }
+func (b *imageBuilder) SetPclntab(data []byte)        { b.img.pclntab = data }
+func (b *imageBuilder) SetGofuncOffset(off int)       { b.img.gofuncOffset = off }
+func (b *imageBuilder) SetEntry(entry int)            { b.img.entry = entry }
 func (b *imageBuilder) SetTypesInfo(typeDescLen, itabOffset, itabSize uint64) {
 	b.img.typeDescLen = typeDescLen
 	b.img.itabOffset = itabOffset
@@ -567,6 +571,11 @@ type loadedModule struct {
 	offsets      map[string]uint64
 	target       string
 	path         string
+	moduleName   string
+	host         string
+	exportABI    map[string]uint32
+	depRefs      []any
+	depLines     []string
 	pclnData     []byte
 	ftabData     []functab
 	findFuncData []byte
@@ -614,7 +623,47 @@ func (ctlHost) Unload(token any) (err error) {
 	if !ok {
 		return fmt.Errorf("bad module token")
 	}
+	for _, other := range loadedModules {
+		if other == nil || other == lm || other.md == nil {
+			continue
+		}
+		for _, d := range other.depRefs {
+			if d == lm {
+				return fmt.Errorf("dependency in use: module %s is required by loaded module %s; unload it first", lm.moduleName, other.moduleName)
+			}
+		}
+	}
 	return unloadModule(lm)
+}
+
+// Deps reports the module image's declared dependencies and how they resolved.
+func (ctlHost) Deps(token any) []string {
+	lm, ok := token.(*loadedModule)
+	if !ok {
+		return nil
+	}
+	return lm.depLines
+}
+
+// Dependents returns the module names of loaded modules that depend on lm.
+func (ctlHost) Dependents(token any) []string {
+	lm, ok := token.(*loadedModule)
+	if !ok {
+		return nil
+	}
+	var out []string
+	for _, other := range loadedModules {
+		if other == nil || other == lm || other.md == nil {
+			continue
+		}
+		for _, d := range other.depRefs {
+			if d == lm {
+				out = append(out, other.moduleName)
+				break
+			}
+		}
+	}
+	return out
 }
 func (ctlHost) Hold(addr uintptr) { ctlHeld = append(ctlHeld, unsafe.Pointer(addr)) }
 func (ctlHost) Drop(addr uintptr) {
@@ -979,8 +1028,48 @@ func main() {
 	}
 }
 
+// resolveModuleDeps builds the candidate list for a module's declared
+// dependencies from the already loaded modules and resolves them fail-closed.
+func resolveModuleDeps(img myImage, loaded []*loadedModule) (map[string]myoscore.HostExport, []any, []string, error) {
+	need := map[string]bool{}
+	for _, d := range img.deps {
+		need[d.Module] = true
+	}
+	var cands []myoscore.DepCandidate
+	for _, lm := range loaded {
+		if lm == nil || lm.md == nil || !need[lm.moduleName] {
+			continue
+		}
+		ex := make(map[string]myoscore.HostExport, len(lm.syms))
+		for name, addr := range lm.syms {
+			ex[name] = myoscore.HostExport{Addr: addr, ABI: lm.exportABI[name]}
+		}
+		cands = append(cands, myoscore.DepCandidate{Module: lm.moduleName, Host: lm.host, Exports: ex, ABI: lm.exportABI, Ref: lm})
+	}
+	return myoscore.ResolveDeps(img.deps, runtime.GOOS, runtime.GOARCH, cands)
+}
+
 func loadModule(path string, exports map[string]hostExport) *loadedModule {
 	img := loadImage(path)
+	moduleName := img.moduleName
+	if moduleName == "" {
+		moduleName = img.target
+		if i := strings.IndexByte(moduleName, '/'); i > 0 {
+			moduleName = moduleName[:i]
+		}
+	}
+	imgHost := img.host
+	if imgHost == "" {
+		if img.target == "crossos" || img.target == "portable" {
+			imgHost = "crossos"
+		} else if i := strings.IndexByte(img.target, '/'); i > 0 {
+			imgHost = img.target[:i]
+		}
+	}
+	depExports, depRefs, depLines, depErr := resolveModuleDeps(img, loadedModules)
+	if depErr != nil {
+		panic("dependency: " + depErr.Error())
+	}
 	if b, err := os.ReadFile(path); err == nil {
 		fmt.Printf("image-sha256=%x\n", sha256.Sum256(b))
 	}
@@ -1179,9 +1268,10 @@ func loadModule(path string, exports map[string]hostExport) *loadedModule {
 	state := &myoscore.RelocState{
 		Base: base, DataBase: dataBase,
 		TextSize: uintptr(textSize), DataSize: uintptr(len(data)),
-		SymAddr:  symAddr,
-		Exports:  exports,
-		HostSigs: hostSigs, SigAware: img.sigAware,
+		SymAddr:    symAddr,
+		Exports:    exports,
+		DepExports: depExports,
+		HostSigs:   hostSigs, SigAware: img.sigAware,
 		TypesBase: typesBase, TypesLimit: typesLimit,
 		NextTypeSlot: nextTypeSlot, NextTramp: nextTramp, TrampLimit: trampLimit,
 	}
@@ -1247,10 +1337,12 @@ func loadModule(path string, exports map[string]hostExport) *loadedModule {
 	}
 	symByName := make(map[string]uintptr, len(img.syms))
 	symOffsets := make(map[string]uint64, len(img.syms))
+	exportABI := make(map[string]uint32, len(img.syms))
 	for i, s := range img.syms {
 		if _, ok := symByName[s.name]; !ok {
 			symByName[s.name] = symAddr[i]
 			symOffsets[s.name] = s.offset
+			exportABI[s.name] = s.abi
 		}
 	}
 	var scanSkips []uintptr
@@ -1289,6 +1381,11 @@ func loadModule(path string, exports map[string]hostExport) *loadedModule {
 		offsets:      symOffsets,
 		target:       img.target,
 		path:         path,
+		moduleName:   moduleName,
+		host:         imgHost,
+		exportABI:    exportABI,
+		depRefs:      depRefs,
+		depLines:     depLines,
 		pclnData:     pclnData,
 		ftabData:     ftabData,
 		findFuncData: findFuncData,

@@ -227,6 +227,9 @@ rem 2) 链接 metadata exe 的同一次链接中直接写出 .myx（-myosout）
 - **metadata exe 必须与模块对象使用相同 GOOS**（crossos镜像用 `GOOS=linux`）；混用 Windows metadata exe 可能报 `function size too small`。
 > **注意（2026-12-29 更新）**：crossos 镜像现由 `python3 research/verify/rebuild-crossos-images.py [mod ...]` 构建：`GOOS=myos` 对象 + `research/verify/crossos-stdlib/` 标准库合同桩（`prepare-crossos-toolchain.sh` 装配 `.gotmp/myosroot`）+ 链接器模块链接模式（`-myosmodulelink`，不经 OS 标准库链接）+ `-myosimportsigs=research/verify/crossos-import-sigs.txt`；镜像字段 `target=crossos`、`host=crossos`、`abi=canonical`、`goos=myos`。构建前先过 OS 无关源码门禁 `check-crossos-source.py`；含 OS 专用源码的模块保持 OS-targeted（如 `mod14-win`/`mod82-win-target`，`GOOS=<os>` + `-myostarget=<os>/amd64`）。旧的 `GOOS=linux` 别名构建已废弃；本指南历史段落中的 portable/可移植均指 crossos（旧称）。
 
+> **模块依赖（M6，2026-12-29）**：模块镜像可声明依赖（构建时 `-myosdeps=module|host|sha,...`，记录 16）。依赖必须先 `load`；`deps <id>` 查看声明/解析；`crossos→crossos` 与 `crossos→host=windows` 均支持（示例：`build-crossos-deps-demo.sh`；`load research/proto/build/plat1-win-meta.myx` 后 `load research/proto/build/appwin-meta.myx`，Windows 上 `start 2` 输出 `appwin: windows-platform(windows)`）。缺失依赖/宿主不匹配会明确报错；依赖方仍加载时 `unload`/`retire` 被依赖模块会被拒绝。依赖暂不支持自动加载；`sha` 钉扎未实现（显式拒绝）。详见方案 §0.2 与报告 1.186。
+
+
 - 仓库自带镜像位于 `research/proto/build/`；62 个crossos镜像的 SHA256 记录在 [research/verify/crossos-image-hashes.txt](<research/verify/crossos-image-hashes.txt>)，可用 `bash research/verify/check-image-hashes.sh` 校验。
 - 单独加载一个镜像确认宿主正常：
 

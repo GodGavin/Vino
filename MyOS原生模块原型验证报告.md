@@ -2983,6 +2983,20 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
   - 控制台：`module-ctl-demo`（mod79a→mod79b 热更新/switch/retire/refs）、`module-ctl-output-demo`（mod95 输出、mod98 回显、mod96 `os.Exit` 被拦截、mod97 panic 被隔离）全部按预期；mod97 单独 ctl：`[gen 1] before-panic-line` → `gen 1 ... module panic: mod97 boom`，host 存活。
 - **尚未完成**：M5 三端 CI 用同一份新镜像重验（`9d3d2ac6` 的 CI 仍进行中，其 windows 结果用于验证 `.gitattributes` LF 修复；M4 提交再触发一轮）；M6 依赖机制；M7 WeCronGo crossos+host=windows；M8 完整测试矩阵/CI 收口；M9；`go1.26.0` 未同步。
 
+
+### 1.186 M6：模块依赖机制落地（crossos→crossos、crossos→host=windows；host 选择/跨模块导出解析/依赖引用计数/错误/控制台+help/测试）
+
+- **镜像/链接器**：新增记录 15=module name（`-myosmodname`，默认取 entry 的包路径）、16=deps（`-myosdeps=module|host|sha,...`）；解析进 `myosImgOptions`。
+- **解析与绑定**：`cmd/myoscore/deps.go`（`ImageDep`/`DepCandidate`/`ResolveDeps`）fail-closed 选择已加载依赖：声明 host=crossos 时可由跨宿主模块或当前宿主模块满足；声明 host=<os> 时要求当前宿主即该 OS，候选 host 匹配或 crossos；优先声明 host 匹配 > 当前宿主 > 跨宿主；同名多代取最新兼容；缺依赖/宿主不匹配/导出冲突/sha 钉扎（未实现→拒绝）均明确报错。`RelocState.DepExports`：Relocate 导入解析先宿主导出、再依赖模块导出表（名称→{地址,ABI}）；跨模块导入跳过宿主 ABI 签名比对但保留调用 ABI=1/数据 ABI=0 校验；`runtime.writeBarrier` 等宿主运行时特殊路径不变。
+- **加载/卸载/热更新**：依赖必须**先加载**（缺失：`dependency: missing dependency: myos/dep1 (host=crossos); load it first`；宿主不匹配：`dependency myos/dep1 requires host=linux, this host=windows/amd64`）；`CtlHost.Dependents` + 控制台 `unload`/`retire` 在依赖方仍加载时拒绝（`unload refused: generation 1 (myos/dep1.Run) is still required by loaded module(s) myos/app1; unload them first` / `retire gen 1: still required...`）；卸载依赖方后依赖可正常卸载；`CtlHost.Unload` 内保留 backstop（`dependency in use: ...`）。
+- **控制台/帮助**：新增 `deps [id]`（声明/解析/加载行；无依赖显示 `none (host imports only)`）；`CtlHost` 增 `Deps`/`Dependents`；`complete.go` 补全；`help`/`help_zh` 中英总览 + `deps` 详情页。
+- **依赖演示与测试**（新 fixtures `research/proto/{progdep1,progapp1,progplat1,progappwin}`；`build-crossos-deps-demo.sh` 构建 5 镜像：`dep1` crossos 模块、`app1`（依赖 dep1）、`app1-linuxdep`（声明 host=linux 负向）、`plat1-win`（原生 host=windows 平台模块）、`appwin`（crossos 依赖 plat1）；应用侧对依赖包只有编译期接口（appwin 用跨 OS 兼容的合同桩，运行时绑定到已加载平台模块））：
+  - `crossos-deps-test.py`：5/5 通过（crossos→crossos 绑定输出 `app1: dep1-v1 add= 42`；unload/retire 保护；卸载 app1 后 dep1 清理；缺失依赖；host 不匹配；crossos→host=windows 输出 `appwin: windows-platform(windows)`；standalone deps none）。
+  - `run-crossos-deps-test.sh`（CI 三端用；按宿主分支；本机 Git Bash/Windows 5/5）：同上 Windows 5 例；Linux 追加 linux 声明依赖由 crossos 模块满足的用例；darwin 通用例。
+  - `go test cmd/myoscore` 全绿（含 fakeHost.Deps/Dependents、17 组 ValidateHost）；三端 loader 交叉编译通过。
+- **CI**：3 个 workflow 在 native 测试后新增 `Test module dependency mechanism`（`bash research/verify/run-crossos-deps-test.sh`）。
+- **边界/待办**：跨模块**类型**导入路径已在 DepExports 中预留（`type:` 导入同样查依赖导出），但本轮测试边界只用可移植类型（int/string/error 等），跨模块类型/接口/反射身份与不透明类型按值使用尚未验证——列入 M8/M9 门禁；依赖暂不支持自动加载（先 load 依赖）与热更新时依赖方重绑策略仅实现“依赖代不可在依赖方加载时卸载/退役”；sha256 钉扎未实现（显式拒绝）。**M7 WeCronGo 拆分（crossos 主模块 + host=windows 平台模块）未做**；M4 的 CI（`62f5a1bc`）在本轮检查时仍在运行，下一轮核对；126 未同步。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码

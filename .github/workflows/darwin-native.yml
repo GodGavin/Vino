@@ -59,5 +59,9 @@ jobs:
       - name: Run .myx tests natively on macOS
         run: bash research/verify/run-darwin-native.sh
 
+      - name: Test module dependency mechanism
+        shell: bash
+        run: bash research/verify/run-crossos-deps-test.sh
+
       - name: Run Go self-tests (std + runtime + toolchain)
         run: bash research/verify/run-go-tests.sh

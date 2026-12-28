@@ -88,6 +88,12 @@ func (h *fakeHost) Call(addr uintptr, a, b int) int {
 
 func (h *fakeHost) Sym(token any, name string) (uintptr, bool) { return 0, false }
 
+// Deps reports no dependencies: the fake host loads standalone single modules.
+func (h *fakeHost) Deps(token any) []string { return nil }
+
+// Dependents reports no dependent modules for the same reason.
+func (h *fakeHost) Dependents(token any) []string { return nil }
+
 func (h *fakeHost) Unload(token any) error {
 	name, _ := token.(string)
 	h.mu.Lock()

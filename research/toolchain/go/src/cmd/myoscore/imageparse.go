@@ -23,6 +23,8 @@ type ImageBuilder interface {
 	SetHost(host string)
 	SetAbiMode(abi string)
 	SetGoos(goos string)
+	SetModuleName(name string)
+	SetDeps(deps []ImageDep)
 	SetPclntab(data []byte)
 	SetGofuncOffset(off int)
 	SetABI(abi string)
@@ -134,6 +136,24 @@ func ParseImage(b []byte, hostTarget string, bld ImageBuilder) error {
 		case 14:
 			po := 0
 			bld.SetGoos(ReadString(p, &po))
+		case 15:
+			po := 0
+			bld.SetModuleName(ReadString(p, &po))
+		case 16:
+			po := 0
+			if len(p) < 4 {
+				return fmt.Errorf("bad deps record")
+			}
+			count := int(binary.LittleEndian.Uint32(p[po:]))
+			po += 4
+			var deps []ImageDep
+			for i := 0; i < count; i++ {
+				mod := ReadString(p, &po)
+				host := ReadString(p, &po)
+				sha := ReadString(p, &po)
+				deps = append(deps, ImageDep{Module: mod, Host: host, SHA: sha})
+			}
+			bld.SetDeps(deps)
 		case 6:
 			pclnLen = len(p)
 			bld.SetPclntab(append([]byte(nil), p...))

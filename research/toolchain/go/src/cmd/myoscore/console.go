@@ -28,6 +28,13 @@ type CtlHost interface {
 	Call(addr uintptr, a, b int) int
 	// Sym resolves a module symbol by name.
 	Sym(token any, name string) (uintptr, bool)
+	// Deps returns human-readable dependency lines for a loaded module (the
+	// module image's declared deps and whether/how they resolved).
+	Deps(token any) []string
+	// Dependents returns the module names of loaded modules that depend on the
+	// module identified by token (used to refuse retiring/unloading a module
+	// that another loaded module still requires).
+	Dependents(token any) []string
 	// Unload physically unmaps a retired module; it must refuse (error) when
 	// a goroutine, heap object or global still references the module.
 	Unload(token any) error
@@ -756,6 +763,11 @@ func (st *Manager) exec(line string) error {
 		if id == 0 {
 			return fmt.Errorf("usage: retire <generation-id>")
 		}
+		if cgDep, derr := m.gen(id); derr == nil {
+			if deps := m.host.Dependents(cgDep.token); len(deps) > 0 {
+				return fmt.Errorf("retire gen %d: still required by loaded module(s) %s; unload them first", id, strings.Join(deps, ", "))
+			}
+		}
 		wasCurrent := m.mgr.Current() == id
 		if err := m.mgr.Retire(id); err != nil {
 			msg := err.Error()
@@ -816,6 +828,9 @@ func (st *Manager) exec(line string) error {
 		}
 		if cg.unmapped {
 			return fmt.Errorf("generation %d is already unmapped", id)
+		}
+		if deps := m.host.Dependents(cg.token); len(deps) > 0 {
+			return fmt.Errorf("unload refused: generation %d (%s) is still required by loaded module(s) %s; unload them first", id, cg.entryName, strings.Join(deps, ", "))
 		}
 		m.mu.Lock()
 		running := cg.running != nil
@@ -926,6 +941,24 @@ func (st *Manager) exec(line string) error {
 		m.out("id  entry                          state     refs  run       flags\n")
 		for _, r := range rows {
 			m.out("%-3d %-30s %-9s %-5d %-9s%s\n", r.id, r.entry, stateString(r.state), r.refsInt64, r.run, r.flags)
+		}
+	case "deps":
+		id, err := idArg(1, m.mgr.Current())
+		if err != nil {
+			return err
+		}
+		cg, err := m.gen(id)
+		if err != nil {
+			return err
+		}
+		lines := m.host.Deps(cg.token)
+		if len(lines) == 0 {
+			m.out("deps gen %d (%s): none (host imports only)\n", id, cg.entryName)
+		} else {
+			m.out("deps gen %d (%s):\n", id, cg.entryName)
+			for _, l := range lines {
+				m.out("  %s\n", l)
+			}
 		}
 	case "status":
 		m.out("current=%d previous=%d\n", m.mgr.Current(), m.mgr.Previous())

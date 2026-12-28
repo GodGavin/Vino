@@ -49,6 +49,7 @@ type RelocState struct {
 	Imports        []RelocImport
 	Relocs         []Reloc
 	Exports        map[string]HostExport
+	DepExports     map[string]HostExport // exports of declared dependency modules (cross-module imports)
 	HostSigs       map[string]string
 	SigAware       bool
 	TypesBase      uintptr
@@ -193,10 +194,15 @@ func Relocate(s *RelocState) {
 				continue
 			}
 			exp, ok := s.Exports[name]
+			fromDep := false
+			if !ok {
+				exp, ok = s.DepExports[name]
+				fromDep = ok
+			}
 			if !ok {
 				panic("unresolved host export: " + name)
 			}
-			if s.SigAware {
+			if s.SigAware && !fromDep {
 				if hsig, ok := s.HostSigs[name]; ok && hsig != "" {
 					if imp.Sig == "" {
 						panic("missing ABI signature for " + name)

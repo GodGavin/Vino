@@ -30,6 +30,8 @@ var (
 	flagMyOSAbi        = flag.String("myosabi", "", "ABI mode for -myosout: canonical|native (default inferred from GOOS)")
 	flagMyOSModuleLink = flag.Bool("myosmodulelink", false, "module link mode: unresolved symbols are imports (crossos image from contract stubs)")
 	flagMyOSImportSigs = flag.String("myosimportsigs", "", "crossos import signature table (name|sig|abi1) for module link mode")
+	flagMyOSModName    = flag.String("myosmodname", "", "module name for -myosout (default: package path of the entry symbol)")
+	flagMyOSDeps       = flag.String("myosdeps", "", "module dependencies for -myosout: comma-separated module|host|sha (host default crossos, sha optional)")
 )
 
 // myosWriteImage lets the linker emit the module .myx container from the same
@@ -123,6 +125,24 @@ func myosWriteImage(ctxt *Link) {
 			abi = "native"
 		}
 	}
+	var deps []myosImgDep
+	if d := strings.TrimSpace(*flagMyOSDeps); d != "" {
+		for _, item := range strings.Split(d, ",") {
+			item = strings.TrimSpace(item)
+			if item == "" {
+				continue
+			}
+			parts := strings.Split(item, "|")
+			dep := myosImgDep{Module: strings.TrimSpace(parts[0]), Host: "crossos"}
+			if len(parts) > 1 && strings.TrimSpace(parts[1]) != "" {
+				dep.Host = strings.TrimSpace(parts[1])
+			}
+			if len(parts) > 2 {
+				dep.SHA = strings.TrimSpace(parts[2])
+			}
+			deps = append(deps, dep)
+		}
+	}
 	res, err := myosBuildImage(myosImgOptions{
 		Objects:     objs,
 		Entry:       *flagMyOSEntry,
@@ -130,6 +150,8 @@ func myosWriteImage(ctxt *Link) {
 		Host:        host,
 		AbiMode:     abi,
 		Goos:        buildcfg.GOOS,
+		ModuleName:  *flagMyOSModName,
+		Deps:        deps,
 		MetadataExe: *flagOutfile,
 		Lookup:      lookup,
 	})
@@ -141,6 +163,13 @@ func myosWriteImage(ctxt *Link) {
 	}
 }
 
+// myosImgDep is one declared module dependency written to image record 16.
+type myosImgDep struct {
+	Module string
+	Host   string
+	SHA    string
+}
+
 // myosImgOptions controls direct .myx image construction from module object files.
 type myosImgOptions struct {
 	Objects     []string
@@ -149,6 +178,8 @@ type myosImgOptions struct {
 	Host        string
 	AbiMode     string
 	Goos        string
+	ModuleName  string
+	Deps        []myosImgDep
 	MetadataExe string
 	// Lookup returns the compiler type-signature identity and ABI version for
 	// an imported symbol. It may be nil for legacy images without signatures.
@@ -540,6 +571,26 @@ func myosBuildImage(opts myosImgOptions) (res myosImgResult, err error) {
 	var gbuf bytes.Buffer
 	myosImgPutString(&gbuf, goos)
 	myosImgPutRecord(&recs, 14, gbuf.Bytes())
+	moduleName := opts.ModuleName
+	if moduleName == "" {
+		moduleName = entryName
+		if i := strings.LastIndexByte(moduleName, '.'); i > 0 {
+			moduleName = moduleName[:i]
+		}
+	}
+	var mnbuf bytes.Buffer
+	myosImgPutString(&mnbuf, moduleName)
+	myosImgPutRecord(&recs, 15, mnbuf.Bytes())
+	if len(opts.Deps) > 0 {
+		var dbuf bytes.Buffer
+		_ = binary.Write(&dbuf, binary.LittleEndian, uint32(len(opts.Deps)))
+		for _, d := range opts.Deps {
+			myosImgPutString(&dbuf, d.Module)
+			myosImgPutString(&dbuf, d.Host)
+			myosImgPutString(&dbuf, d.SHA)
+		}
+		myosImgPutRecord(&recs, 16, dbuf.Bytes())
+	}
 	if metadataExe != "" {
 		bi, err := gobuildinfo.ReadFile(metadataExe)
 		if err != nil {
