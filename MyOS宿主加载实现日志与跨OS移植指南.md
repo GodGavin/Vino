@@ -2226,6 +2226,7 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 3. **去汇编**：`prep-wecron-module.py` vendor 后移除 `x/sys/cpu`（汇编 cpuid）并把 `x/image/vector/acc_amd64.s` 换成纯 Go 空实现；`build-wecron-module.sh` 走 `-myostarget=windows/amd64`（portable 镜像会带 Linux 系统调用）。
 4. **实测**：`load`→44 init tasks/82 init fns→`start 1`→HTTP：`/` 200 6306B（微定时标题）、`/static/css/common_home.css` 200 2929B、`/reminds/api/` `/eosram/api/` 401 JSON、`/wxhook` 200；SQLite 落盘 4096B；出站微信 API 40013（假 appid）；`list` gen1 running current；`quit` rc=0。
 5. **回归**：26 项 `cmd/myoscore` 单测、`gencheck`、两份真实控制台 E2E、`module-ctl-demo`、现有镜像在新宿主上全部通过；脚本 `research/verify/build-wecron-module.sh` + `prep-wecron-module.py`；文档 1.180/2.129/190。
+6. **CI**：`main` `5f4bde99`（Linux [52289028776](https://github.com/GodGavin/Vino/actions/runs/52289028776)、Windows [52289028780](https://github.com/GodGavin/Vino/actions/runs/52289028780)、Darwin [52289028762](https://github.com/GodGavin/Vino/actions/runs/52289028762)）与 `go1.26.0` `77c40bb8`（Linux [52277313888](https://github.com/GodGavin/Vino/actions/runs/52277313888)、Windows [52277313872](https://github.com/GodGavin/Vino/actions/runs/52277313872)、Darwin [52277313933](https://github.com/GodGavin/Vino/actions/runs/52277313933)）三端全绿；main 双语/滚轮轮 `5bf27a18` 三端全绿（Linux [52279155769](https://github.com/GodGavin/Vino/actions/runs/52279155769)、Windows [52279155849](https://github.com/GodGavin/Vino/actions/runs/52279155849)、Darwin [52279155865](https://github.com/GodGavin/Vino/actions/runs/52279155865)）。
 
 ## 3. 关键设计判断（给未来 OS 移植）
 
