@@ -710,6 +710,9 @@ UnloadModule(handle) -> status
 > 注：随后进一步简化卸载语义，见 186。
 
 186. **卸载语义：`unload` 自动 retire、无需默认代、可全卸、已卸载面板/标签移除（go1.26.0 分支）**：同步 main 的 `Retire`（Ready/Draining/当前默认路由可退役，清空 current/previous）、`unload` 自动 retire 与阻止条件提示、`loadedIDs` 只列映射代、`switch`/`drain`/`focus` 提示、`ui.go` 跳过 `cg.unmapped` 与 `onGenUnmapped`、`help` 各页更新；24 项单测与 E2E 通过；新增 `fullscreen-console-unloaded.png`。
+> 注：随后新增中文双语 help 与欢迎卡，并修复真实滚轮"只能上滑一次后卡住"（滚轮增量应从 `dwButtonState` 高 16 位读取），见 187。
+
+189. **中文双语 help/欢迎卡与滚轮增量修复**：`term_windows.go` 滚轮增量改读 `dwButtonState` 高 16 位（`ControlKeyState` 回退），按钮位 `ButtonState & 0xFFFF`；`inject.py` 同步真实布局；新增 `term_windows_test.go` 2 项（双向/交替/小增量/回退/按钮位）；新增 `help_zh.go`（`helpOverviewZH` + `helpPagesZH`，24 命令 + 12 专题），`printHelp` 输出中英双语（总览英→中，命令页中→英）；`renderWelcome` 中英双语标语/提示（窄行宽不截断）；`notice` 8s；`cmd/myoscore` 26 项单测与两份真实控制台 E2E（含滚轮上下往返回归）通过；预览渲染器支持 CJK，重生成 10 张预览图。
 
 
 ### 7.2 尚未验证/下一步门禁

@@ -453,10 +453,15 @@ var helpPages = map[string]string{
 `,
 }
 
-// printHelp writes the overview or a detailed page to the console.
+// printHelp writes the overview or a detailed page to the console. Help is
+// bilingual: the overview is English first and then Chinese (the top of the
+// log is the English quick guide), while each detailed page is Chinese first
+// and then English (the Chinese text is what the user reads first; the English
+// page stays available for scripts/CI that match its wording).
 func (m *Manager) printHelp(topic string) error {
 	topic = strings.ToLower(strings.TrimSpace(topic))
 	text := helpOverview
+	zh := helpOverviewZH
 	if topic != "" {
 		page, ok := helpPages[topic]
 		if !ok {
@@ -468,9 +473,25 @@ func (m *Manager) printHelp(topic string) error {
 			return fmt.Errorf("unknown help topic %q (try help; topics: %s)", topic, strings.Join(names, ", "))
 		}
 		text = page
+		zh = helpPagesZH[topic]
 	}
-	for _, line := range strings.Split(strings.TrimRight(text, "\n"), "\n") {
-		m.out("%s\n", line)
+	printBlock := func(block string) {
+		for _, line := range strings.Split(strings.TrimRight(block, "\n"), "\n") {
+			m.out("%s\n", line)
+		}
 	}
+	if topic == "" {
+		printBlock(text)
+		if zh != "" {
+			m.out("\n")
+			printBlock(zh)
+		}
+		return nil
+	}
+	if zh != "" {
+		printBlock(zh)
+		m.out("\n")
+	}
+	printBlock(text)
 	return nil
 }

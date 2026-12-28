@@ -2139,9 +2139,20 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 
 ### 2.120 卸载语义：`unload` 自动 retire、可卸载全部 generation、已卸载面板/标签移除（go1.26.0 分支）
 
+> 注：随后新增中文双语 help 与欢迎卡，并修复真实滚轮"只能上滑一次后卡住"（滚轮增量应从 `dwButtonState` 高 16 位读取），见 2.121。
+
 1. 同步 main：`generation.go` `Retire` 接受 Ready/Draining/Active（清空 current/previous）；`console.go` `unload` 自动 retire 并打印 `retired gen N (before unload)`/`default route cleared: no current generation ...`，阻止条件给 `eof`/`drop`/`release`/`route set`/同族从新到旧提示，`loadedIDs` 只列映射代，`switch`/`drain`/`focus` 相应提示；`ui.go` 过滤 `cg.unmapped` 并新增 `onGenUnmapped`；`help.go` 各页与总览更新。
 2. 测试：1.26 工作树 `cmd/myoscore` 24 项通过；E2E 全通过（直接卸载当前代、全卸→欢迎卡、重新 load+run）。
 3. 文档：指南 §4.1/状态机/命令表/排错表、README、报告 1.176/本日志 2.120/规格 186；新增 `fullscreen-console-unloaded.png`。
+
+### 2.128 中文双语 help/欢迎卡 + 滚轮增量字段修复（dwButtonState 高 16 位）
+
+1. **滚轮 bug 根因**：`term_windows.go` 把滚轮增量读成 `ControlKeyState >> 16`；MSDN 规定 `MOUSE_WHEELED` 的增量在 `dwButtonState` 高 16 位。真实硬件 `ControlKeyState` 高位恒为 0 → 所有滚轮事件都映射为 `MouseWheelUp`，到顶后无法下滑（用户所见"滑一次卡住"）。修复：`delta := int16(m.ButtonState >> 16)`，为 0 时回退读 `ControlKeyState` 高 16 位（兼容旧注入脚本）；按钮位 `buttons := m.ButtonState & 0xFFFF`；`inject.py` 的 wheel 改写到 `ButtonState` 高 16 位（与真实硬件一致）。新增 `term_windows_test.go`（2 项：双向/交替/小增量/回退/按钮位不受污染）。
+2. **中文双语 help**：新增 `help_zh.go`（`helpOverviewZH` + `helpPagesZH`，全部 24 命令 + 12 专题）；`help.go` `printHelp`：总览英文后中文、详细页中文后英文；`printBlock` 逐行输出。
+3. **中文双语欢迎卡**：`ui.go` `renderWelcome` 增中英文副标题/标语/提示（7 条提示英文+中文，行宽 ≤ 面板内宽）；`notice` 4s→8s。
+4. **测试**：`cmd/myoscore` 26 项（main+1.26 工作树）；`gencheck` 两树 `myosgen-ok`；两份真实控制台 E2E 全过（E2E1 9 节 + E2E2 0/1/1b 新断言）；E2E 行宽与切片改为显示宽度（`cut`/`cells`，CJK=2 列）。
+5. **预览**：`render_buffer.py` 支持 CJK（consola + 微软雅黑逐格绘制）；重生成 10 张预览图（含中文 welcome/help）。
+6. **文档**：指南 §4.1、README、报告 1.179/本日志 2.128/规格 189（1.26：1.177/2.121/187）。
 
 ## 3. 关键设计判断（给未来 OS 移植）
 

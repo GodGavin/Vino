@@ -818,7 +818,8 @@ func TestFullScreenConsoleWelcome(t *testing.T) {
 	_, m, term, tui := newTUITest(t, 110, 32)
 	rows := initFrame(t, tui, term)
 	plain := framePlainText(rows)
-	for _, want := range []string{"welcome", "Vino is not an OS!", "QUICK START", "load", "start 1", "click a pane", "0 console"} {
+	for _, want := range []string{"welcome", "Vino is not an OS!", "Vino 不是操作系统！", "原生模块宿主",
+		"QUICK START", "快速上手", "load", "start 1", "click a pane", "0 console"} {
 		if !strings.Contains(plain, want) {
 			t.Errorf("welcome frame missing %q:\n%s", want, plain)
 		}
@@ -1140,13 +1141,41 @@ func TestConsoleHelp(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "unknown help topic") || !strings.Contains(err.Error(), "input") {
 		t.Errorf("help unknown topic error = %v, want unknown-topic error listing topics", err)
 	}
-	// Every command in the overview has a detailed page.
+	// Every command in the overview has a detailed page, in English and Chinese.
 	for _, cmd := range []string{"load", "update", "activate", "rollback", "start", "run", "wait", "input", "eof",
 		"list", "status", "acquire", "drain", "retire", "hold", "unload", "route", "call", "focus", "clear", "echo", "sleep", "quit", "help",
-		"keys", "mouse", "layout", "io", "modules", "routes", "refs", "copy", "complete", "faults"} {
+		"keys", "mouse", "layout", "io", "modules", "routes", "refs", "copy", "complete", "faults", "generations"} {
 		if _, ok := helpPages[cmd]; !ok {
 			t.Errorf("help page missing for %q", cmd)
 		}
+		if _, ok := helpPagesZH[cmd]; !ok {
+			t.Errorf("Chinese help page missing for %q", cmd)
+		}
+	}
+	// Bilingual help: the overview prints the English guide first and the
+	// Chinese guide after it; every detailed page prints the Chinese half first
+	// and the English half after it. The raw console log keeps the full text.
+	tui.mu.Lock()
+	raw := strings.Join(tui.console, "\n")
+	tui.mu.Unlock()
+	enIdx := strings.Index(raw, "Vino / MyOS module console - quick guide")
+	zhIdx := strings.Index(raw, "Vino / MyOS 模块控制台 - 快速指南")
+	if enIdx < 0 || zhIdx < 0 || enIdx > zhIdx {
+		t.Errorf("help overview is not bilingual in the expected order (en=%d zh=%d)", enIdx, zhIdx)
+	}
+	for _, want := range []string{"▸ 屏幕", "▸ 鼠标", "▸ 复制 / 粘贴", "▸ 键盘", "▸ 命令", "▸ 专题"} {
+		if !strings.Contains(raw, want) {
+			t.Errorf("Chinese help overview missing section %q", want)
+		}
+	}
+	// `help input` printed the Chinese page first, then the English page.
+	zhInput := strings.Index(raw, "input - 给模块 stdin 发送一行文本")
+	enInput := strings.Index(raw, "input - send one line to a module's stdin")
+	if zhInput < 0 || enInput < 0 || zhInput > enInput {
+		t.Errorf("help input is not bilingual in the expected order (zh=%d en=%d)", zhInput, enInput)
+	}
+	if !strings.Contains(raw, "用法 / usage:   input <generation-id> <text...>") {
+		t.Errorf("Chinese help input page missing its usage line")
 	}
 }
 
@@ -1980,9 +2009,16 @@ func TestConsoleGenerationsHelpAndHints(t *testing.T) {
 	}
 	waitFor(t, "generations help page", func() bool {
 		rows := initFrame(t, tui, term)
-		flat := strings.NewReplacer("\n", "", " ", "", "│", "", "─", "", "╭", "", "╮", "", "╰", "", "╯", "").Replace(framePlainText(rows))
-		return strings.Contains(flat, "defaultroute") && strings.Contains(flat, "namedroutes") && strings.Contains(flat, "unloadEVERYgeneration")
+		flat := strings.ReplaceAll(strings.ReplaceAll(flattenPane(paneText(rows, tui.lastLayout.console)), "\n", ""), " ", "")
+		return strings.Contains(flat, "unloadEVERYgeneration") && strings.Contains(flat, "Unrelatedmodulesdonotblockeachother")
 	})
+	// The Chinese half of `help generations` is in the console log too.
+	tui.mu.Lock()
+	raw := strings.Join(tui.console, "\n")
+	tui.mu.Unlock()
+	if !strings.Contains(raw, "generation 与 route") || !strings.Contains(raw, "默认路由") || !strings.Contains(raw, "命名路由") {
+		t.Errorf("Chinese generations help page missing from the console log")
+	}
 	// Zero generations: switch explains to load an image first.
 	err := m.exec("switch 2")
 	if err == nil || !strings.Contains(err.Error(), "no generations are loaded") || !strings.Contains(err.Error(), "load") {

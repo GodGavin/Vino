@@ -2794,8 +2794,20 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 
 ### 1.176 卸载语义再简化：`unload` 自动 retire、无需默认代、可卸载全部 generation、已卸载面板/标签移除（go1.26.0 分支）
 
+> 注：随后新增中文双语 help 与欢迎卡，并修复真实滚轮"只能上滑一次后卡住"（滚轮增量应从 `dwButtonState` 高 16 位读取），见 1.177。
+
 - 与 main 同步（见 main 报告 1.178）：`Retire` 接受 Ready/Draining/当前默认路由（清空 current/previous）；`unload` 内部自动先 retire（`retired gen N (before unload)`、`default route cleared: no current generation ...`），只被运行中模块/`refs>0`/命名路由/`hold`/同族更新代阻止并给出下一步提示；`loadedIDs` 只列映射代；`switch` 对已退役/卸载代与无映射代给出 `load` 提示；`drain` 对 Ready/Active 提示直接 retire/unload；`focus` 拒绝 unmapped；`ui.go` 渲染与焦点循环跳过 `cg.unmapped`（已卸载面板/标签立即消失），`onGenUnmapped` 回收焦点/放大/选区/滚动；`help` 总览与 generations/unload/retire/drain/refs/modules/list/run 页更新。
 - 验证：`cmd/myoscore` 24 项单测（1.26 工作树）通过；真实控制台 E2E（直接卸载当前代、全卸→欢迎卡、重新 load→gen 4→run）通过；指南 §4.1/状态机/命令表/排错表、README 中英文、`help` 更新；新增 `fullscreen-console-unloaded.png`。
+
+### 1.179 中文双语 help 与欢迎卡 + 修复真实滚轮"只能上滑一次后卡住"（滚轮增量字段读错）
+
+- **用户反馈**：① 上下滚轮"滑动一次之后就卡住"，不能来回滑；② `help` 说明要有中文（中英双语）；③ Vino 开屏介绍要有中文（中英双语）。
+- **滚轮卡住的根因**：Windows `MOUSE_EVENT_RECORD` 的滚轮增量在 **`dwButtonState` 高 16 位**（有符号），而 `term_windows.go` 的 `translate` 从 `dwControlKeyState` 高 16 位取（真实硬件那里是 0）。于是每个滚轮事件（包括下滑 -120）都被当成"上滑"，第一次上滑到顶后无论怎么滚都停在顶部——即"滑一次就卡住"。我们的注入脚本当时也按错误字段构造事件，所以 E2E 自洽地"通过"，没能暴露。修复：`delta := int16(m.ButtonState >> 16)`（保留 `dwControlKeyState` 高 16 位作为旧脚本兼容回退）；按钮位只取 `ButtonState & 0xFFFF`（避免把滚轮高字误当按键）；`inject.py` 改为按真实硬件布局把增量写进 `ButtonState` 高 16 位。新增 Windows 专用单测 `term_windows_test.go`（`TestWindowsWheelDeltaUsesButtonStateHighWord`：±120 双向、8 轮上/下交替、小增量 ±30/-30、旧回退；`TestWindowsButtonBitsIgnoreWheelHighWord`：滚轮不污染 lastButtons、press/drag/release 正常）。
+- **中文双语 help**（新 `cmd/myoscore/help_zh.go`，`help.go` `printHelp` 双语输出）：`help` 总览 = 英文指南在前、中文指南（快速指南、屏幕、鼠标、复制/粘贴、键盘、命令、镜像路径、专题、演示脚本）在后；`help <command|topic>` = 中文页在前、英文页在后；覆盖全部 24 个命令 + `generations`/`keys`/`mouse`/`layout`/`io`/`modules`/`routes`/`refs`/`copy`/`complete`/`faults` 专题；每条命令页保留 `用法 / usage`、`示例 / example`，与英文页一一对应。
+- **中文双语欢迎卡**：`Vino is not an OS!` + `Vino 不是操作系统！`、`native module host • one Go runtime • native machine-code modules` + `原生模块宿主 • 单个 Go 运行时 • 原生机器码模块`、`QUICK START • 快速上手`，7 条提示全部英文+中文（`load mod98 加载镜像 load an image (Tab)`、`start 1 在独立 goroutine 运行`、`click a pane 点击面板输入`、`Tab / click tab 切换面板 switch • wheel 滚动 scroll`、`drag a divider 拖动分隔线 resize • double-click 放大`、`help 完整指南 full guide • help <command>`、`Ctrl+D 空行退出`）；提示行宽按 110/120 列面板内宽裁剪到不截断。
+- **其它**：复制/粘贴/补全的绿色 `✔` 提示（notice）显示时间 4s→8s，便于阅读与截图；`render_buffer.py` 预览渲染器改为窄字体 + 微软雅黑逐字符按单元格绘制（中文预览不再显示成方框）；新增/更新预览图（welcome、help、copy、complete、unload、unloaded 等均含中文）。
+- **测试**：`cmd/myoscore` 26 项单测（新增 2 项 Windows 滚轮解析回归、欢迎卡双语、help 双语/顺序断言）；真实 Windows 控制台 E2E：`tui_e2e.py`（9 节，滚轮用真实 ButtonState 布局：上滚 170 格→逐格下移找到英文指南→下滚 200 格）与 `tui_e2e2.py`（新增第 0 节双语欢迎卡、第 1 节中文 `help echo` 同屏双语、第 1b 节滚轮上/上/下/下/上/交替回归，断言 `▴ N` 递增/递减/归零/再次上滑成功）全部通过；E2E 行宽校验与列切片改为按**显示宽度**（CJK 占 2 列），适配中文控制台输出。
+- **文档**：指南 §4.1（help 中英双语、欢迎卡双语、滚轮说明、26 项单测/两份 E2E）、README 中英文要点；本报告 1.179/日志 2.128/规格 189。
 
 ## 2. 跨 OS 与宿主机制验证
 

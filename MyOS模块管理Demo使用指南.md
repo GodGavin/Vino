@@ -395,7 +395,7 @@ research/verify/bin/myosmetadarwin research/proto/build/mod95-meta.myx research/
   - **拖选文本**：在管理面板日志或任意模块面板里按住左键拖动 → 选中区域高亮（蓝底白字），**松手即自动复制到剪贴板**，底部显示 `✔ copied N chars`；`Esc` 或按任意键/点击清除选区；
   - **拖拽分隔线**：拖动 `console | modules` 竖直分隔线调整管理面板宽度（窄终端堆叠布局下拖水平分隔线调整高度）；拖动两个模块面板之间的分隔线调整各自高度；
   - **双击**任意面板或标签 → 该面板**放大占满整个主体**（再双击、按 `Esc`、或点其它标签/面板还原）；
-  - **滚轮**在光标所在面板上下滚动历史（滚动后标题显示 `• ▴ N`，滚回底部自动恢复跟随最新输出）。
+  - **滚轮**在光标所在面板上下滚动历史（滚动后标题显示 `• ▴ N`，滚回底部自动恢复跟随最新输出）；上滑/下滑可来回反复（Windows `MOUSE_WHEELED` 的增量按 MSDN 取 `dwButtonState` 高 16 位有符号值，1.179 修复了此前误读 `dwControlKeyState` 导致真实鼠标只能上滑、到顶后卡住的问题）。
   Windows 用 `ReadConsoleInputW` 读取真实 `INPUT_RECORD`（鼠标按下/拖动/滚轮/键盘/窗口大小）；Linux/macOS 用 xterm SGR 鼠标协议（`?1000h`+`?1002h` 拖拽跟踪+`?1006h`）。
 - **复制 / 粘贴**（各面板通用）：
   - **复制**：鼠标拖选（松手自动复制）；或 `Ctrl+Insert`（Windows 控制台标准） / `Ctrl+Shift+C` —— 有选区时复制选区，**没有选区时复制当前聚焦面板的可见文本**（管理面板日志或模块输出）；
@@ -409,7 +409,7 @@ research/verify/bin/myosmetadarwin research/proto/build/mod95-meta.myx research/
 - **generation 与 route 是什么**：`generation`（gen N）= 一次 `load` 加载出来的模块实例（有自己的 id、入口、状态、引用计数、虚拟终端与运行记录；**不同模块、或同一模块的不同版本都是不同的 generation**，例如 `load mod98`→gen 1、`load mod95`→gen 2、再 `load mod98`→gen 3）；`route` = 指向某个 generation 的名字——**默认路由**就是 `current`（`run`/`start` 不带 id 时使用；`activate`/`switch <id>` 切换、`rollback` 回退、`update <image>` 加载新代并切默认路由），**命名路由** `route set api 3` 等可让多个角色/版本并存。状态流转：`Ready`（已加载未成为 current）→ `Active`（current 或被路由）→ `Draining`（已切走）→ `Retired`（可 `unload`）。要卸载当前默认路由的 generation，先让另一个 generation 接替：`load mod95`（gen 2）→ `switch 2`（gen 1 变 Draining）→ `retire 1` → `unload 1`；只加载了一个 generation 时 `switch 2` 会提示先 `load` 另一个镜像（或 `quit` 退出宿主，进程退出自然释放映射）。`help generations` 有完整说明。
 - **`run` / `wait` 在全屏控制台里不阻塞命令行**：`run <id>` 启动模块后**立即返回**（控制台显示 `run gen N: started ... (running in background - result prints when it finishes; Ctrl+D in its pane or 'eof N' ends it)`），结果行 `run gen N: <entry>() = <result>` 在模块结束时自动打印；因此像 mod98 这种**读 stdin 的模块**不会让控制台"没反应"——点它的面板输入，或按 `Ctrl+D`（EOF）让它结束，`wait <id>` 在它仍在运行时给出提示、结束后打印结果。一次性模块（如 mod95）结果几乎立刻出现。**行模式**（`ctl <脚本>`/管道）里 `run` 仍是同步 `start`+`wait`，并在等待前关闭模块 stdin（EOF）以免脚本死锁。
 - **`clear` / `cls` 清屏**：清空管理面板日志（模块面板输出保留；命令历史仍可用 `↑`/`↓` 调出）；`Ctrl+L` 等效。
-- **`help` 完整指南**：控制台输入 `help` 显示完整使用说明（屏幕布局、鼠标、复制/粘贴、Tab 补全、键盘、行模式、全部命令索引与示例）；`help <command>` 显示单个命令的详细页（用途、`usage:` 语法、行为说明、`example:` 示例）；`help <topic>`（`generations`/`keys`/`mouse`/`copy`/`complete`/`layout`/`io`/`modules`/`routes`/`refs`/`unload`/`faults`）给出专题说明。未知主题会报错并列出可用主题。
+- **`help` 完整指南（中英双语）**：控制台输入 `help` 显示完整使用说明——**英文指南在前、中文指南（快速指南/屏幕/鼠标/复制粘贴/键盘/命令/镜像路径/专题/演示脚本）在后**；`help <command>`/`help <topic>` 为**中文页在前、英文页在后**（每条含 `用法 / usage` 与 `示例 / example`）。内容覆盖屏幕布局、鼠标、复制/粘贴、Tab 补全、键盘、行模式、全部命令索引与示例；`help <command>` 显示单个命令的详细页（用途、`usage:` 语法、行为说明、`example:` 示例）；`help <topic>`（`generations`/`keys`/`mouse`/`copy`/`complete`/`layout`/`io`/`modules`/`routes`/`refs`/`unload`/`faults`）给出专题说明。未知主题会报错并列出可用主题。
 
 ![help 完整指南（管理面板滚动到顶部，长行自动换行；标题显示已上滚 93 行）](<research/verify/img/fullscreen-console-help.png>)
 
@@ -441,14 +441,14 @@ research/verify/bin/myosmetadarwin research/proto/build/mod95-meta.myx research/
 
 ![全部卸载：0 modules、欢迎卡、无模块标签](<research/verify/img/fullscreen-console-unloaded.png>)
 
-- **未加载模块时的欢迎卡**（彩色 `VINO` ASCII 横幅、`Vino is not an OS!`、QUICK START 操作提示，含拖拽/放大/help 提示）：
+- **未加载模块时的欢迎卡（中英双语）**（彩色 `VINO` ASCII 横幅、`Vino is not an OS!` + `Vino 不是操作系统！`、`native module host • one Go runtime • native machine-code modules` + `原生模块宿主 • 单个 Go 运行时 • 原生机器码模块`、`QUICK START • 快速上手`，7 条操作提示均为英文+中文：`load mod98 加载镜像`、`start 1 在独立 goroutine 运行`、`click a pane 点击面板输入`、`Tab / click tab 切换面板 • wheel 滚动`、`drag a divider 拖动分隔线 • double-click 放大`、`help 完整指南 • help <command>`、`Ctrl+D 空行退出`）：
 
 ![欢迎界面（未加载模块）](<research/verify/img/fullscreen-console-welcome.png>)
 
 - **颜色与宽度**：`NO_COLOR`（非空）或 `TERM=dumb` 时关闭颜色（仍用粗体/反色标记焦点与选中标签）；界面符号全部选为在 Windows 中文控制台与 xterm 都占 1 列的窄字形，模块输出里的 CJK/emoji 按显示宽度（2 列）计算并据此软换行，保证各面板边框严格对齐、不会因宽字形折行错位。
 - **宿主生命周期**：模块 `return` 后其面板变 `✔ exited N`，宿主继续可用；`os.Exit` 被拦截并显示 `module requested exit (code N): ignored, host keeps running`；模块 panic 隔离为 `module panic: ...`；宿主只在用户退出（`quit`/`exit`、空行 `Ctrl+D`）或 Ctrl+C 时退出。
 
-> 截图说明：以上图片是运行中的 Windows 控制台**屏幕缓冲区**按真实字符与颜色渲染出的预览（自动化会话运行时桌面处于锁屏状态，无法直接截屏）；窗口内实际内容与之一致（真实终端另有字体/鼠标指针等）。全屏控制台的渲染、焦点、点击/拖拽/双击/滚轮/按键路由、复制粘贴、Tab 补全、清屏与卸载策略由 `cmd/myoscore` 的 **21 项单元测试**（假终端）覆盖：行模式 2 项 + 全屏 19 项（`...Multiplexer`、`...ScrollAndResize`、`...Welcome`、`...QuitCommand`、`...SoftWrap`、`...DragResize`、`...Zoom`、`...CommandsAndEcho`、`...KeyboardAndEOF`、`...LayoutSweep`、`...HiddenModules`、`...CJKAndBorders`、`...NoColor`、`...SelectionCopyPaste`、`...Completion`、`TestConsoleHelp`、`TestConsoleLoadPathsAndErrors`、`TestConsoleClearCommand`、`TestConsoleUnloadPolicyAndHints`）；真实 Windows 控制台路径另由两份端到端脚本注入真实 `INPUT_RECORD`（点击/拖拽/双击/滚轮/键盘/剪贴板）验证：`tui_e2e.py`（既有 9 节：初始/命令回显/help/模块输入/滚轮/Ctrl+D/拖拽/放大/quit）与 `tui_e2e2.py`（新增 8 节：Tab 补全/路径与坏镜像/拖选复制与 Ctrl+Insert/复制粘贴回控制台/粘贴进模块 stdin/clear 与 Ctrl+L/独立模块卸载/quit）。
+> 截图说明：以上图片是运行中的 Windows 控制台**屏幕缓冲区**按真实字符与颜色渲染出的预览（自动化会话运行时桌面处于锁屏状态，无法直接截屏）；窗口内实际内容与之一致（真实终端另有字体/鼠标指针等）。全屏控制台的渲染、焦点、点击/拖拽/双击/滚轮/按键路由、复制粘贴、Tab 补全、清屏与卸载策略由 `cmd/myoscore` 的 **26 项单元测试**（假终端 + Windows 控制台事件解析）覆盖：行模式 2 项 + 全屏 22 项（`...Multiplexer`、`...ScrollAndResize`、`...Welcome`、`...QuitCommand`、`...SoftWrap`、`...DragResize`、`...Zoom`、`...CommandsAndEcho`、`...KeyboardAndEOF`、`...LayoutSweep`、`...HiddenModules`、`...CJKAndBorders`、`...NoColor`、`...SelectionCopyPaste`、`...Completion`、`TestConsoleHelp`、`TestConsoleLoadPathsAndErrors`、`TestConsoleClearCommand`、`TestConsoleUnloadPolicyAndHints`、`TestConsoleUnloadAllGenerations`、`TestConsoleGenerationsHelpAndHints`、`TestConsoleRunNonBlocking`）+ Windows 滚轮解析 2 项（`TestWindowsWheelDeltaUsesButtonStateHighWord`、`TestWindowsButtonBitsIgnoreWheelHighWord`）；真实 Windows 控制台路径另由两份端到端脚本注入真实 `INPUT_RECORD`（点击/拖拽/双击/滚轮/键盘/剪贴板，滚轮增量按真实 `dwButtonState` 布局）验证：`tui_e2e.py`（9 节：初始/命令回显/help/模块输入/滚轮上滑 170 格并逐格下移找到指南、再下滚 200 格/Ctrl+D/拖拽/放大/quit）与 `tui_e2e2.py`（双语欢迎卡、Tab 补全、中文 help 同屏双语、滚轮上/上/下/下/上/交替往返回归、路径与坏镜像、拖选复制与 Ctrl+Insert、复制粘贴回控制台、粘贴进模块 stdin、clear 与 Ctrl+L、直接卸载当前代与全卸→欢迎卡→重载运行、quit）。
 
 ### 4.2 行模式（脚本 `ctl <script>`、管道、或非终端输入）
 

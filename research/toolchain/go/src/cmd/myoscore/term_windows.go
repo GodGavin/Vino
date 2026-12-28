@@ -368,10 +368,20 @@ func (t *realTerminal) translate(rec *inputRecord) []Event {
 		x := mouseX(int(m.MousePosition.X), t.winLeft)
 		y := int(m.MousePosition.Y) - t.winTop
 		flags := m.EventFlags
-		buttons := m.ButtonState
+		// Only the low 16 bits of dwButtonState are button bits; for a wheel
+		// event the HIGH word carries the signed wheel delta (MSDN:
+		// MOUSE_EVENT_RECORD dwButtonState). Reading the wrong field made real
+		// wheel-down events look like wheel-up (delta 0), so scrolling up got
+		// "stuck" at the top and could never come back down.
+		buttons := m.ButtonState & 0xFFFF
 		switch {
 		case flags&mouseWheeled != 0:
-			delta := int16(m.ControlKeyState >> 16)
+			delta := int16(m.ButtonState >> 16)
+			if delta == 0 {
+				// Fallback for older scripts/drivers that put the delta in the
+				// high word of dwControlKeyState instead.
+				delta = int16(m.ControlKeyState >> 16)
+			}
 			action := MouseWheelUp
 			if delta < 0 {
 				action = MouseWheelDown
