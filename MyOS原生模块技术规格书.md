@@ -704,6 +704,12 @@ UnloadModule(handle) -> status
 > 注：随后修复全屏控制台 `run`/`wait` 阻塞命令行问题，见 184。
 
 184. **全屏控制台 `run`/`wait`/`route run` 非阻塞（go1.26.0 分支）**：同步 main 的 `console.go` 非阻塞行为（`run` 立即返回并后台打印结果；`wait` 运行中提示/结束后结果；`route run` 后台打印；行模式同步等待 + `prepareWait` 关 stdin）；`help run/wait` 更新；`TestFullScreenConsoleRunNonBlocking`；`cmd/myoscore` 22 项单测通过。
+> 注：随后补充了 `help generations` 专题与更明确的 `switch`/`unload` 提示，见 185。
+
+185. **`help generations` 专题与 `switch`/`unload` 更明确提示（go1.26.0 分支）**：同步 main 的 `help generations` 专题（generation=一次 `load` 的模块实例；不同模块/同模块不同版本都是不同 generation；route=指向 generation 的名字；默认路由=current；命名路由；状态流转；卸载当前默认路由需先让另一代接替或 `quit`）；`gen()`/`switch`/`unload` 错误列出已加载代号并在仅一个 generation 时提示先 `load` 另一镜像或 `quit`；新增 `TestConsoleGenerationsHelpAndHints`，`cmd/myoscore` 23 项单测通过。
+> 注：随后进一步简化卸载语义，见 186。
+
+186. **卸载语义：`unload` 自动 retire、无需默认代、可全卸、已卸载面板/标签移除（go1.26.0 分支）**：同步 main 的 `Retire`（Ready/Draining/当前默认路由可退役，清空 current/previous）、`unload` 自动 retire 与阻止条件提示、`loadedIDs` 只列映射代、`switch`/`drain`/`focus` 提示、`ui.go` 跳过 `cg.unmapped` 与 `onGenUnmapped`、`help` 各页更新；24 项单测与 E2E 通过；新增 `fullscreen-console-unloaded.png`。
 
 
 ### 7.2 尚未验证/下一步门禁

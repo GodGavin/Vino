@@ -2123,8 +2123,25 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 
 ### 2.118 全屏控制台 `run`/`wait`/`route run` 非阻塞（go1.26.0 分支）
 
+> 注：随后补充了 `help generations` 专题与更明确的 `switch`/`unload` 提示（只加载了一个 generation 时说明先 `load` 另一个镜像或 `quit`），见 2.119。
+
 1. 同步 main 的 `console.go` 非阻塞改动：`run` 立即返回并打印 `run gen N: started ...`，后台 goroutine 打印 `run gen N: entry() = result`/`error`；`wait` 非阻塞提示/结果；`route run` 后台打印；行模式保持同步 `start`+`wait`+`prepareWait`；`help run/wait` 更新。
 2. 测试：`TestFullScreenConsoleRunNonBlocking` + 既有测试适配；1.26 工作树 22 项通过；E2E 回归通过；文档同 main（指南 §4.1、README、报告 1.174/本日志 2.118/规格书 184）。
+
+### 2.119 `help generations` 专题与 `switch`/`unload` 提示更明确
+
+> 注：随后进一步简化卸载语义，见 2.120。
+
+1. `help.go`：新增 `generations` 专题页（generation=一次 load 的模块实例；不同模块/同模块不同版本都是不同 generation；route=指向 generation 的名字，默认路由=current，命名路由 `route set api 3`；状态流转 Ready→Active→Draining→Retired；卸载当前默认路由需先让另一代接替或 quit）；Topics 列表加入 `generations`；`list` 页指向它。
+2. `console.go`：`loadedIDs()`；`gen()` 错误列已加载代号；`switch`/`activate` 找不到代号时（尤其仅一个 generation）提示先 `load` 另一镜像或 `quit`；`unload` 当前默认路由且仅一个 generation 时同样提示。
+3. 测试：新增 `TestConsoleGenerationsHelpAndHints`（帮助页、单代提示、加载第二个后 switch/retire/unload、`switch 9` 列已加载代号）；`cmd/myoscore` 23 项单测通过（main+1.26）。
+4. 文档：指南 §4.1 增加 generation/route 说明与 help 主题；报告 1.175/本日志 2.119/规格 185。
+
+### 2.120 卸载语义：`unload` 自动 retire、可卸载全部 generation、已卸载面板/标签移除（go1.26.0 分支）
+
+1. 同步 main：`generation.go` `Retire` 接受 Ready/Draining/Active（清空 current/previous）；`console.go` `unload` 自动 retire 并打印 `retired gen N (before unload)`/`default route cleared: no current generation ...`，阻止条件给 `eof`/`drop`/`release`/`route set`/同族从新到旧提示，`loadedIDs` 只列映射代，`switch`/`drain`/`focus` 相应提示；`ui.go` 过滤 `cg.unmapped` 并新增 `onGenUnmapped`；`help.go` 各页与总览更新。
+2. 测试：1.26 工作树 `cmd/myoscore` 24 项通过；E2E 全通过（直接卸载当前代、全卸→欢迎卡、重新 load+run）。
+3. 文档：指南 §4.1/状态机/命令表/排错表、README、报告 1.176/本日志 2.120/规格 186；新增 `fullscreen-console-unloaded.png`。
 
 ## 3. 关键设计判断（给未来 OS 移植）
 
