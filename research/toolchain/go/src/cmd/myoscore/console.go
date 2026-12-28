@@ -557,6 +557,22 @@ func (st *Manager) exec(line string) error {
 		if err != nil {
 			return err
 		}
+		if m.getTUI() != nil {
+			// Full-screen console: do not block the command line while the module
+			// runs. A module that reads stdin (like mod98) would otherwise keep
+			// the console "silent" until its pane gets input + Ctrl+D. The result
+			// line is printed when the run finishes; 'wait N' reports it too.
+			m.out("run gen %d: started %s (running in background - result prints when it finishes; Ctrl+D in its pane or 'eof %d' ends it)\n", id, cg.entryName, id)
+			go func(id uint64, entry string, run *moduleRun) {
+				<-run.done
+				if run.err != nil {
+					m.out("error: gen %d (%s): %v\n", id, entry, run.err)
+					return
+				}
+				m.out("run gen %d: %s() = %d\n", id, entry, run.result)
+			}(id, cg.entryName, run)
+			return nil
+		}
 		m.prepareWait(cg)
 		<-run.done
 		if run.err != nil {
@@ -584,6 +600,16 @@ func (st *Manager) exec(line string) error {
 		m.mu.Unlock()
 		if run == nil {
 			return fmt.Errorf("generation %d has not been started", id)
+		}
+		if m.getTUI() != nil {
+			// Full-screen console: never block the command line on a module that
+			// may still be waiting for input; report its state instead.
+			select {
+			case <-run.done:
+			default:
+				m.out("gen %d (%s) is still running; focus its pane and press Ctrl+D (EOF) or run 'eof %d' - the result prints when it finishes\n", id, cg.entryName, id)
+				return nil
+			}
 		}
 		m.prepareWait(cg)
 		<-run.done
@@ -994,6 +1020,19 @@ func (st *Manager) execRoute(fields []string) error {
 		run, err := m.startModule(cg)
 		if err != nil {
 			return err
+		}
+		if m.getTUI() != nil {
+			m.out("run route %s -> gen %d: started %s (running in background - result prints when it finishes)\n", fields[2], id, cg.entryName)
+			route := fields[2]
+			go func(route string, id uint64, entry string, run *moduleRun) {
+				<-run.done
+				if run.err != nil {
+					m.out("error: gen %d (%s): %v\n", id, entry, run.err)
+					return
+				}
+				m.out("run route %s -> gen %d: %s() = %d\n", route, id, entry, run.result)
+			}(route, id, cg.entryName, run)
+			return nil
 		}
 		m.prepareWait(cg)
 		<-run.done

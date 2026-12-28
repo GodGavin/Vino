@@ -2162,6 +2162,8 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 
 ### 2.124 独立模块卸载依赖修复（canonical 类型按家族限定）与 TUI 复制粘贴/Tab 补全/清屏/路径/错误提示
 
+> 注：随后修复了全屏控制台 `run`/`wait` 阻塞命令行的问题，见 2.125。
+
 1. **跨模块 canonical 类型限定家族**（`runtime/myos_register.go`，main+1.26）：`myosModuleFamily(md)` 取 `md.modulename`（`myos/<name>`）；`myosTypelinksInitModule` 候选桶 `(hash, family, host)`；模块私有类型与宿主类型全局统一，匿名/标准库生成类型仅同家族内统一。`mod98` 不再引用 `mod95` 的 170+ 个类型槽；`unload gen 1` 在 `mod95`/`mod79a` 仍加载时成功；同族 `mod79a/b`、`mod85a/b` 跨代类型/itab 相等与 `hot-update` 不变。验证：`LOADDBG` 定位（loader 临时调试）；`mod46/53/54/55`、`mod85a/b`、`hot-update`、`ctl demo ×5`。
 2. **剪贴板**（新 `clipboard.go`/`clipboard_windows.go`/`clipboard_unix.go`）：`copyToClipboard`/`pasteFromClipboardText` + 进程内 `fallbackClip`；Windows `OpenClipboard/EmptyClipboard/SetClipboardData(CF_UNICODETEXT)` + `GlobalAlloc/Lock`（20×5ms 重试）；unix 复制 `ESC]52;c;<base64>BEL`，粘贴由终端 bracketed paste 送入（`?2004h`/`?2004l`，`EvPaste` 事件 + `pasteMode/pasteBuf` 解析，`\x1b[200~`/`\x1b[201~`）。
 3. **终端事件**（`term.go`/`term_windows.go`/`term_unix.go`）：`Event.Text`、`EvPaste`、`keyCopy="\x1b[2;5~"`、`keyPaste="\x16"`；Windows：`vkInsert`（Shift+Insert 粘贴 / Ctrl+Insert 复制）、Ctrl+Shift+C 复制、Ctrl+V 粘贴（`ctrlPressed=0x0004|0x0008`）；unix CSI：`\x1b[2;2~`/`\x1b[2~`→粘贴、`\x1b[2;5~`→复制。
@@ -2171,6 +2173,13 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 7. **行模式防死锁**：`prepareWait(cg)`（非 TUI 时 `vt.CloseInput()`）用于 `run`/`wait`/`route run`。
 8. **测试/脚本**：`console_test.go` 新增 5 项（`fakeHost` 支持 `held` 与 `broken` 加载失败）；`help.go` 更新（`clear`、`copy`、`complete` 页、`unload` 语义、`load` 路径、`run/wait` 行模式说明）；`inject.py` 支持修饰键与命名特殊键（`tab`/`esc`/`ctrl+v`/`ctrl+insert`/`shift+insert`/`ctrl+shift+c` 等）；`clip.py`（ctypes 读写剪贴板）；`tui_e2e2.py`（补全/路径/复制粘贴/清屏/独立卸载）；`tui_e2e.py` 断言随新页脚/help 更新。
 9. **文档**：指南 §4.1 重写（复制粘贴/Tab 补全/路径/清屏/卸载语义/9 张预览图/21 项单测+2 份 E2E）；README 控制台要点与卸载语义；报告 1.175/本日志 2.124/规格书 185。
+
+### 2.125 全屏控制台 `run`/`wait`/`route run` 非阻塞（修复"`run` 之后没反应"）
+
+1. 现象：`run 1` 对读 stdin 的 mod98 在全屏控制台里同步 `<-run.done`，命令循环被卡住，后续 `list`/`help` 排队无输出。
+2. `console.go`：`run`/`wait`/`route run` 在 `m.getTUI() != nil` 时改为非阻塞——`run` 启动后立即返回并打印 `run gen N: started ... (running in background ...)`，goroutine 等 `run.done` 后打印 `run gen N: entry() = result`（或 `error: gen N (entry): ...`）；`wait` 用非阻塞 `select` 判断仍在运行→提示（聚焦面板按 `Ctrl+D` 或 `eof N`），已结束→打印结果；`route run` 同理后台打印 `run route <name> -> gen N: ...`。行模式保持同步 `start`+`wait` + `prepareWait` 关 stdin（EOF）。`help run`/`help wait` 更新。
+3. 测试：新增 `TestFullScreenConsoleRunNonBlocking`；`TestFullScreenConsoleCommandsAndEcho`/`TestConsoleUnloadPolicyAndHints` 适配异步 `run`（等 `running==nil && last!=nil` 再 `wait`/`retire`）；22 项单测（main+1.26）与两份真实控制台 E2E 通过。
+4. 文档：指南 §4.1 增加"`run`/`wait` 不阻塞命令行"说明并更新命令表；README 中英文要点；报告 1.176/本日志 2.125/规格书 186。
 
 ## 3. 关键设计判断（给未来 OS 移植）
 

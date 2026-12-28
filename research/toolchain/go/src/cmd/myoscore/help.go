@@ -142,24 +142,27 @@ var helpPages = map[string]string{
 `,
 	"run": `▸ run - start a generation and wait for it to finish
   usage:   run [id]        (default: the current generation)
-  Equivalent to 'start' followed by 'wait'. Best for one-shot modules (an entry that
-  returns). For a module that keeps running (e.g. mod98 reading stdin), use 'start'
-  and 'input'/'eof' (or its pane) instead of 'run' to feed it lines.
-  In line mode (ctl/script/piped stdin) there is no live keyboard: if the module
-  reads stdin, 'run' closes its stdin (EOF) so it can finish instead of deadlocking.
-  In the full-screen console stdin stays open, so you can click the module's pane and
-  type while 'run' waits.
-  Prints: run gen N: <entry>() = <result>    or   error: gen N (<entry>): <reason>
-  example: load mod95  ->  run 1   (prints the module output + result 42)
-           run 1 on mod98  ->  42  (line mode: stdin is closed at EOF)
+  In line mode (ctl/script/piped stdin) 'run' starts the module and waits for it:
+  a module that reads stdin has its stdin closed (EOF) first so it finishes instead of
+  deadlocking. Prints: run gen N: <entry>() = <result>  or an error line.
+  In the full-screen console 'run' does NOT block the command line: it starts the
+  module and prints "run gen N: started ... (running in background)"; the result line
+  "run gen N: <entry>() = <result>" is printed when the module finishes. This keeps
+  the console usable for a module that waits on stdin (e.g. mod98): click its pane and
+  type, or press Ctrl+D there (EOF), or run 'eof N'; 'wait N' reports whether it is
+  still running. For a one-shot module the result appears immediately.
+  example: load mod95  ->  run 1   (one-shot: result prints right away)
+           load mod98  ->  run 1  ->  click its pane, type hello, Ctrl+D  ->  result 42
 `,
 	"wait": `▸ wait - wait for a started run to finish
   usage:   wait [id]        (default: the current generation)
   Waits for the generation's current (or last) run and prints its result:
   "wait gen N: <entry>() = <result>", or an error line for a panic/exit request.
   In line mode a still-open module stdin is closed (EOF) before waiting, so a module
-  that reads stdin cannot deadlock the script; in the full-screen console it stays
-  open and you can type into the module's pane.
+  that reads stdin cannot deadlock the script.
+  In the full-screen console 'wait' never blocks the command line: if the module is
+  still running it prints a hint (focus its pane and press Ctrl+D / run 'eof N'); once
+  it has finished, 'wait N' prints its result.
   example: start 1  ->  input 1 hello  ->  eof 1  ->  wait 1
 `,
 	"input": `▸ input - send one line to a module's stdin

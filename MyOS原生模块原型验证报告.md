@@ -2826,6 +2826,8 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 
 ### 1.175 独立模块卸载互不阻塞（canonical 类型按模块家族限定）+ TUI 复制/粘贴、Tab 补全、清屏、路径解析与错误提示
 
+> 注：随后修复了全屏控制台里 `run`/`wait` 阻塞命令行导致"`run` 之后没反应"的问题（改为后台运行并打印结果），见 1.176。
+
 - **问题（用户反馈）**：`load mod95` + `load mod98` 后，`switch 2; retire 1; unload 1` 被拒 `module still has references`；用户质疑"两个独立模块为什么卸载一个依赖另一个的状态"。
 - **根因**：`myosTypelinksInitModule` 把所有模块的**全部**类型（含编译器生成的匿名 shape/泛型实例类型，如 `os` 包的 `sync.Mutex` 泛型 shape 结构体）跨模块用 `typesEqual` 统一，并把后加载模块的 `md.typemap` 指向前一模块的类型描述符。`MYOS_UNLOAD_DEBUG` + loader 符号定位显示 mod98 的 `data+56` 等 170+ 个类型槽指进 mod95 的映射（`LOADDBG new(mod98) data+56 sym="type:*[0]*go.shape.struct{...}" -> old(mod95) ...`）。这是跨代类型身份（`hot-gen1-type == hot-gen2-type`、itab 一致）所需，但对**无关模块**不必要，且使物理卸载必须按加载逆序。
 - **修复**（`runtime/myos_register.go` `myosTypelinksInitModule`，main 与 go1.26.0 两分支）：
@@ -2843,6 +2845,15 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
   - **首次 `load` 自动成为默认路由**：`loadGen` 在 `Current()==0` 时 `Activate`，`load mod95` 后可直接 `start`/`run`（`update` 仍强制切换）。
 - **测试**：`cmd/myoscore` 21 项（行模式 2 + 全屏 19）全过（新增 `TestConsoleLoadPathsAndErrors`、`TestConsoleClearCommand`、`TestConsoleUnloadPolicyAndHints`、`TestFullScreenConsoleSelectionCopyPaste`、`TestFullScreenConsoleCompletion`；`fakeHost` 支持 `hold/drop` 与坏镜像）；真实 Windows 控制台 E2E：`tui_e2e.py` 9 节 + `tui_e2e2.py` 8 节全部通过（含系统剪贴板可用时 `clipboard holds selected text: 'echo:hello'`、锁屏时回退 `(console clipboard)` 两条路径）；1.26 工作树同样 21 项通过；Linux/Darwin 交叉编译宿主与测试通过。
 - **预览图**：新增 `fullscreen-console-copy.png`、`fullscreen-console-complete.png`、`fullscreen-console-unload.png`。
+
+### 1.176 全屏控制台里 `run`/`wait` 不再阻塞命令行（修复"`run` 之后没反应"）
+
+- **现象（用户反馈）**：`load mod98` 后输入 `run 1`，控制台没有任何新输出；随后输入的 `list`/`help` 等命令也毫无反应（像卡死）。原因：`run` = `start`+`wait` 在命令循环里同步等待，而 mod98 是读 stdin 的常驻模块，全屏控制台里它的 stdin 保持打开，`run` 就一直等；命令循环被阻塞，后续命令排队，界面看起来"没反应"（模块面板和鼠标仍可用，但用户无从得知）。
+- **修复**（`cmd/myoscore/console.go`）：区分全屏控制台与行模式：
+  - **全屏控制台**（`m.getTUI() != nil`）：`run` 启动模块后**立即返回**，打印 `run gen N: started <entry> (running in background - result prints when it finishes; Ctrl+D in its pane or 'eof N' ends it)`；后台 goroutine 等 `run.done` 后打印 `run gen N: <entry>() = <result>`（失败时 `error: gen N (<entry>): ...`）。`wait N` 不再阻塞：仍在运行则打印 `gen N (<entry>) is still running; focus its pane and press Ctrl+D (EOF) or run 'eof N' - the result prints when it finishes`；已结束则打印结果。`route run` 同样异步启动并后台打印 `run route <name> -> gen N: ... = result`。
+  - **行模式**（`ctl <脚本>`/管道，`getTUI()==nil`）：保持同步 `start`+`wait`，并在等待前 `prepareWait` 关闭模块 stdin（EOF），脚本可确定性得到结果（`mod95` 等一次性模块、`mod98` 读到 EOF 返回 42）。
+  - `help run`/`help wait` 页面更新说明两种模式的行为。
+- **验证**：新增单测 `TestFullScreenConsoleRunNonBlocking`（TUI 中 `run 1` 立即返回 <500ms、后台 `list` 可用、运行中 `wait 1` 立即返回并提示、模块面板 `Ctrl+D` 后控制台出现 `run gen 1: fake/echo() = 42` 与面板 `exited 42`、随后 `wait 1` 打印结果）；既有 21 项单测同步调整（`wait`/`run` 步骤改为等待完成）；`cmd/myoscore` 共 22 项全过（main 与 1.26 工作树）；两份真实控制台 E2E 回归通过。
 
 ## 2. 跨 OS 与宿主机制验证
 

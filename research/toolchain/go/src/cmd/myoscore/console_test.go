@@ -1170,6 +1170,19 @@ func TestFullScreenConsoleCommandsAndEcho(t *testing.T) {
 		{"help route", "usage:   route"},
 	}
 	for _, st := range steps {
+		if st.cmd == "wait 1" {
+			// `wait` in the full-screen console never blocks: wait until the
+			// started run has finished, then `wait 1` reports its result.
+			waitFor(t, "gen 1 run finished before wait", func() bool {
+				cg, err := m.gen(1)
+				if err != nil {
+					return false
+				}
+				m.mu.Lock()
+				defer m.mu.Unlock()
+				return cg.running == nil && cg.last != nil
+			})
+		}
 		term.typeText(st.cmd + "\n")
 		select {
 		case line := <-tui.cmdCh:
@@ -1580,6 +1593,17 @@ func TestConsoleUnloadPolicyAndHints(t *testing.T) {
 			t.Fatalf("%s: %v", cmd, err)
 		}
 	}
+	// `run` is non-blocking in the full-screen console; wait until gen 1's
+	// printer run has actually finished before retiring/unloading it.
+	waitFor(t, "gen 1 run finished", func() bool {
+		cg, err := m.gen(1)
+		if err != nil {
+			return false
+		}
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		return cg.running == nil && cg.last != nil
+	})
 	initFrame(t, tui, term)
 	// gen1 is current: retire / drain / unload all explain what to do first.
 	err := m.exec("retire 1")
@@ -1866,4 +1890,65 @@ func TestFullScreenConsoleCompletion(t *testing.T) {
 	}
 	pressKey(tui, keyTab)
 	waitFor(t, "empty-line Tab cycles focus", func() bool { return tui.focus() != 0 })
+}
+
+// TestFullScreenConsoleRunNonBlocking checks that `run` in the full-screen
+// console starts the module and returns immediately (a stdin-reading module
+// would otherwise freeze the command line), prints the result when the run
+// finishes, and that `wait` reports a still-running module instead of blocking.
+func TestFullScreenConsoleRunNonBlocking(t *testing.T) {
+	_, m, term, tui := newTUITest(t, 110, 32)
+	if err := m.exec("load echo"); err != nil {
+		t.Fatal(err)
+	}
+	initFrame(t, tui, term)
+	start := time.Now()
+	if err := m.exec("run 1"); err != nil {
+		t.Fatalf("run 1: %v", err)
+	}
+	if d := time.Since(start); d > 500*time.Millisecond {
+		t.Fatalf("run 1 in the full-screen console blocked for %v; want immediate return", d)
+	}
+	waitFor(t, "run started notice in console", func() bool {
+		rows := initFrame(t, tui, term)
+		return strings.Contains(flattenPane(paneText(rows, tui.lastLayout.console)), "rungen1:startedfake/echo")
+	})
+	// The command line stays usable while the module runs.
+	if err := m.exec("list"); err != nil {
+		t.Fatalf("list while running: %v", err)
+	}
+	waitFor(t, "list works while module runs", func() bool {
+		rows := initFrame(t, tui, term)
+		return strings.Contains(flattenPane(paneText(rows, tui.lastLayout.console)), "1fake/echo")
+	})
+	// `wait 1` while it is still running reports state and returns immediately.
+	start = time.Now()
+	if err := m.exec("wait 1"); err != nil {
+		t.Fatalf("wait 1 while running: %v", err)
+	}
+	if d := time.Since(start); d > 500*time.Millisecond {
+		t.Fatalf("wait 1 in the full-screen console blocked for %v; want hint", d)
+	}
+	waitFor(t, "wait hint for running module", func() bool {
+		rows := initFrame(t, tui, term)
+		return strings.Contains(flattenPane(paneText(rows, tui.lastLayout.console)), "isstillrunning")
+	})
+	// Ctrl+D in the module's pane closes its stdin -> run finishes -> result line.
+	pressKey(tui, keyTab) // focus gen 1
+	waitFor(t, "gen 1 focused", func() bool { return tui.focus() == 1 })
+	pressKey(tui, "\x04")
+	waitFor(t, "async run result printed after EOF", func() bool {
+		rows := initFrame(t, tui, term)
+		con := flattenPane(paneText(rows, tui.lastLayout.console))
+		r, ok := findPane(tui.lastLayout, 1)
+		return ok && strings.Contains(con, "rungen1:fake/echo()=42") && strings.Contains(paneText(rows, r), "exited 42")
+	})
+	// After completion `wait 1` prints the result synchronously.
+	if err := m.exec("wait 1"); err != nil {
+		t.Fatalf("wait 1 after finish: %v", err)
+	}
+	waitFor(t, "wait result after finish", func() bool {
+		rows := initFrame(t, tui, term)
+		return strings.Contains(flattenPane(paneText(rows, tui.lastLayout.console)), "waitgen1:fake/echo()=42")
+	})
 }
