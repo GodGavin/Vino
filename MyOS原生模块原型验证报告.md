@@ -2809,6 +2809,15 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 - **测试**：`cmd/myoscore` 26 项单测（新增 2 项 Windows 滚轮解析回归、欢迎卡双语、help 双语/顺序断言）；真实 Windows 控制台 E2E：`tui_e2e.py`（9 节，滚轮用真实 ButtonState 布局：上滚 170 格→逐格下移找到英文指南→下滚 200 格）与 `tui_e2e2.py`（新增第 0 节双语欢迎卡、第 1 节中文 `help echo` 同屏双语、第 1b 节滚轮上/上/下/下/上/交替回归，断言 `▴ N` 递增/递减/归零/再次上滑成功）全部通过；E2E 行宽校验与列切片改为按**显示宽度**（CJK 占 2 列），适配中文控制台输出。
 - **文档**：指南 §4.1（help 中英双语、欢迎卡双语、滚轮说明、26 项单测/两份 E2E）、README 中英文要点；本报告 1.179/日志 2.128/规格 189。
 
+### 1.180 Portable 规范目标缺口的纠正记录（`GOOS=myos` 未实现；当前 Portable 实为 v11.0 禁止的 Linux 别名）+ 源码门禁
+
+- **问题（用户指出）**：规格 §0/§1.2 把 Portable 的编译目标写成 `GOOS=myos GOARCH=amd64`、`-myos-abi=canonical`，v11.0 更明确“目标名和模块输出模式均为待实现的 fork 功能。**禁止以 Linux 别名替代独立目标**”；而仓库实现的 60+ “Portable” 镜像全部是 `GOOS=linux` 对象 + `-myostarget=portable`，且验证报告/README/指南把它们当作 Portable 合同已成立来陈述，未记录这个缺口。这是必须纠正的违规交付，不是措辞问题。
+- **核查证据**：`GOOS=myos go list std` 对所有标准库包报 `not in std`（无 myos 源码选择/可移植标准库）；`internal/goos`、`go/build`、`apply-fork.sh` 无 `myos` 目标；linker 只有 `-myosout`/`-myosmoduleobjs`/`-myosentry`/`-myostarget`（`-myos-abi` 全树 grep 为空）；`-myostarget` 只写入镜像、加载时由 `imageparse.go:161` 校验（`portable` 或 `hostTarget`），不改变 ABI/标准库/重定位路径；`rebuild-portable-images.py`/`build-demo-modules.sh` 对 portable 一律 `GOOS=linux`；验证报告/日志/规格 §7.2 此前没有“GOOS=myos 未实现”的门禁条目。
+- **影响与撤回**：跨 OS 测试（同一 `.myx` 在 Windows PE / Linux ELF / macOS Mach-O 宿主加载）证明的是“OS 无关源码 + 通用 loader/宿主导出绑定（hostExports 自宿主原生符号表 + manifest）+ 重定位/注册/运行时”这条链路，以及 OS-targeted 与 target 校验；**不构成 Portable 规范目标的实现**。撤回“Portable 已按规格实现/跨 OS Portable 已验证”的表述；真实应用 WeCronGo 属 OS-targeted（windows/amd64），其实测结论不受影响。规格中 Portable 与 OS-targeted 的 canonical/native ABI 区分、Portable 标准库合同也均未实现（同一套 manifest 签名校验 + hostExports）。
+- **新增源码门禁** `research/verify/check-portable-source.py`：检查模块源码的 OS 文件名后缀、OS 构建标签、`syscall`/`golang.org/x/sys`/cgo 导入、`runtime.GOOS/GOARCH`、`os.PathSeparator`/`filepath.Separator`/`os.DevNull` 等编译期 OS 常量与 `syscall.*` 调用（`unsafe` 给出人工复核警告）；Portable 构建前必须通过，否则改用 OS-targeted。**审计结果（99 个 prog 目录）**：95 个 OS 无关；含 OS 专用源码的为 prog23（windows 标签+syscall）、prog29（linux 标签+syscall）、prog82（`_linux.go`/`_windows.go` 双目标）、progwecron（app 的 syscall 与带 OS 分支的第三方依赖）——这 4 个本来就应是 OS-targeted；其余演示模块源码确为 OS 无关，因此既有 Linux 构建的跨 OS 加载结果对它们仍成立（但只是过渡实现证据）。
+- **纠正措施与里程碑**：① 本记录 + 规格 §0“实现状态与纠正”/§7.2 门禁 + README/指南更正，撤回不实结论；② 门禁脚本与构建脚本接入（Portable 构建前强制检查）；③ **A1**：`-myos-abi=canonical|native` 写入镜像/manifest 并由 loader 校验，Portable 构建入口统一走门禁；④ **A2（主工作）**：fork 工具链实现独立 `GOOS=myos` 目标（`internal/goos`/`platform`/`go/build`/`cmd/go` 源码选择、Portable 标准库合同/ABI、常量/类型/布局一致性、`-myos-abi=canonical`、模块链接模式不经 OS 标准库链接生成 pclntab/rodata、构建期拒绝 OS 专用源码）；⑤ **A3**：用 `GOOS=myos` 重建全部 Portable 镜像、更新 hash 清单、三端 CI 重验并更新文档。在 A2/A3 完成前，Portable 不作为已实现能力宣称；不再用 Linux 别名替代。
+- **规则**：本次纠正已写进规格 §0/§7.2 与 README；后续每轮交付若涉及 Portable，必须先过门禁并如实标注实现状态。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码

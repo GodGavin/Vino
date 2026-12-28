@@ -24,6 +24,12 @@
 3. 一个模块文件只含一个原生镜像；Portable 模块不按 OS 复制，OS-targeted 模块也不需要携带其他 OS 的镜像。
 4. 业务方仍只执行一次构建、得到一个模块文件。OS-targeted 模块的一次构建目标是该 OS；Portable 模块的一次构建产出一个跨 OS 镜像。
 
+> **实现状态与纠正（2026-12-28）** — 本表是规格目标，**尚未全部实现**：
+> - `GOOS=myos GOARCH=amd64` 独立目标与 `-myos-abi=canonical|native` **尚未实现**：`GOOS=myos go list std` 对所有标准库包报 `not in std`；`internal/goos`/`go/build` 无 `myos` 目标；linker 只有 `-myosout`/`-myosmoduleobjs`/`-myosentry`/`-myostarget`，没有 `-myos-abi`。
+> - 仓库现有 60+ “Portable” 镜像与全部跨 OS 验证均以 **`GOOS=linux` 对象 + `-myostarget=portable`** 构建（正是 v11.0 禁止的“Linux 别名”）；`-myostarget` 只写入镜像并在加载时校验允许的宿主；Portable 与 OS-targeted 共用同一套 hostExports/manifest ABI 校验、重定位与加载路径（`myoscore.Relocate`）。
+> - 这些跨 OS 结果证明的是“OS 无关源码 + 通用 loader/宿主符号绑定”链路在三个宿主上可用，**不构成 Portable 规范目标的实现**。源码 OS 无关性此前无人校验；2026-12-28 新增构建期门禁 `research/verify/check-portable-source.py`：审计 99 个 prog 目录，95 个 OS 无关，OS 专用源码仅 prog23/prog29/prog82（既有 OS-targeted）与 progwecron（真实应用，按规则走 OS-targeted）。
+> - 剩余工作见 §7.2“Portable 规范目标”门禁：实现独立 `GOOS=myos` 目标、Portable 标准库/ABI 合同与模块链接模式、构建期拒绝 OS 专用源码，用 `GOOS=myos` 重建全部 Portable 镜像并在三端重验；在此之前不得以 Linux 别名宣称 Portable 已实现。
+
 ---
 
 ## 1. 构建
@@ -714,9 +720,12 @@ UnloadModule(handle) -> status
 
 189. **中文双语 help/欢迎卡与滚轮增量修复**：`term_windows.go` 滚轮增量改读 `dwButtonState` 高 16 位（`ControlKeyState` 回退），按钮位 `ButtonState & 0xFFFF`；`inject.py` 同步真实布局；新增 `term_windows_test.go` 2 项（双向/交替/小增量/回退/按钮位）；新增 `help_zh.go`（`helpOverviewZH` + `helpPagesZH`，24 命令 + 12 专题），`printHelp` 输出中英双语（总览英→中，命令页中→英）；`renderWelcome` 中英双语标语/提示（窄行宽不截断）；`notice` 8s；`cmd/myoscore` 26 项单测与两份真实控制台 E2E（含滚轮上下往返回归）通过；预览渲染器支持 CJK，重生成 10 张预览图。
 
+190. **纠正：Portable 规范目标未实现（`GOOS=myos`/`-myos-abi=canonical`），现有 Portable 实为 v11.0 禁止的 `GOOS=linux` 别名**：核查证据（`GOOS=myos go list std` 全 not in std；无 `-myos-abi`；`-myostarget` 仅加载允许校验；portable 一律 `GOOS=linux` 构建）；新增 `research/verify/check-portable-source.py` 源码门禁（审计 99 prog：95 OS 无关，OS 专用仅 prog23/29/82/progwecron）；规格 §0 增实现状态与纠正、§7.2 增 Portable 规范目标门禁；撤回“Portable 已实现”表述，跨 OS 结果改述为过渡证据；后续 A1（`-myos-abi` 合同 + 构建门禁强制）、A2（独立 `GOOS=myos` 目标、Portable 标准库/ABI、模块链接模式、构建期拒绝）、A3（重建全部 Portable 镜像 + 三端重验）。
+
 
 ### 7.2 尚未验证/下一步门禁
 
+- **Portable 规范目标未实现（2026-12-28 纠正）**：`GOOS=myos` 独立目标、`-myos-abi=canonical|native`、Portable 标准库/ABI 合同、模块链接模式（不经 metadata exe 的 OS 标准库链接生成 pclntab/rodata）均未实现；现有 60+ “Portable” 镜像为 `GOOS=linux` 别名构建（v11.0 禁止），需用 `GOOS=myos` 重建并三端重验；Portable 源码 OS 无关性门禁已加入（`research/verify/check-portable-source.py`，95/99 OS 无关；OS 专用源码 prog23/29/82 与 progwecron 必须用 OS-targeted）。
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
 - 模块 moduledata 注册、`findfunc`/GC/栈增长/类型身份/itab 在动态模块上的正确性。
 - Portable 标准库 ABI 子集、宿主 thunk/导出表。

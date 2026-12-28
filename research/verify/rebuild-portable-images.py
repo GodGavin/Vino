@@ -102,8 +102,21 @@ def pkg_map(src):
     return m, root_has_go
 
 
+PORTABLE_GATE = os.path.join(HERE, 'check-portable-source.py')
+
+
 def build(name, prog, obj, entry, target, goos):
     src = os.path.join(ROOT, 'research', 'proto', prog)
+    if target == 'portable':
+        # Portable modules must be OS-neutral source (spec section 0). The gate
+        # refuses OS-specific source (build tags/GOOS suffixes, syscall/x/sys,
+        # runtime.GOOS, PathSeparator, ...); such modules must use an OS-targeted
+        # target instead. NOTE: the GOOS=myos canonical target is not implemented
+        # yet; this gate keeps the current GOOS=linux stand-in honest until it is.
+        g = subprocess.run([sys.executable, PORTABLE_GATE, src], capture_output=True, text=True)
+        if g.returncode != 0:
+            raise RuntimeError('portable source gate failed for %s (use an OS-targeted target):\n%s%s'
+                               % (prog, g.stdout, g.stderr))
     pmap, root_has_go = pkg_map(src)
     # Object list: primary object plus any extra *nested* myos/* package
     # objects (for example mod67/mod67sub). A module package that merely shares

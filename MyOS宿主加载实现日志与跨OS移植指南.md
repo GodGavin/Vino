@@ -2154,6 +2154,13 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 5. **预览**：`render_buffer.py` 支持 CJK（consola + 微软雅黑逐格绘制）；重生成 10 张预览图（含中文 welcome/help）。
 6. **文档**：指南 §4.1、README、报告 1.179/本日志 2.128/规格 189（1.26：1.177/2.121/187）。
 
+### 2.129 纠正：Portable 规范目标（`GOOS=myos`/`-myos-abi=canonical`）未实现，现有 Portable 为 v11.0 禁止的 Linux 别名；新增源码门禁
+
+1. 核查：`GOOS=myos go list std` 全部 `not in std`；`internal/goos`/`go/build` 无 myos；linker 仅 `-myosout/-myosmoduleobjs/-myosentry/-myostarget`（无 `-myos-abi`）；`-myostarget` 仅写镜像并做加载允许校验（`imageparse.go:161`）；portable 镜像一律 `GOOS=linux` 构建（`rebuild-portable-images.py`）；报告/日志/§7.2 此前未记录该缺口。
+2. 撤回与更正：规格 §0 增“实现状态与纠正”、§7.2 增门禁；README（中英）与指南 §3.3 更正；本日志与报告补记；跨 OS 结果重新界定为“OS 无关源码 + 通用 loader/宿主导出绑定”的过渡证据；OS-targeted（含 WeCronGo）结论不变。
+3. 门禁：新增 `research/verify/check-portable-source.py`（OS 标签/文件名后缀、syscall/x-sys/cgo、runtime.GOOS/GOARCH、PathSeparator/Separator/DevNull、syscall.*；unsafe 警告）；审计 99 prog：95 OS 无关，OS 专用仅 prog23/29/82 与 progwecron。
+4. 后续：A1（`-myos-abi` 合同字段 + 构建入口强制门禁）→ A2（真 `GOOS=myos` 目标 + Portable 标准库/ABI + 模块链接模式 + 构建期拒绝）→ A3（用 myos 目标重建全部 Portable 镜像、hash、三端 CI 重验、文档）。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
