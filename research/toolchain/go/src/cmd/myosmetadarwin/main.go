@@ -512,7 +512,15 @@ type ctlHost struct{ exports map[string]hostExport }
 
 var ctlHeld []unsafe.Pointer
 
-func (h ctlHost) Load(path string) (string, uintptr, any, error) {
+func (h ctlHost) Load(path string) (entryName string, entryAddr uintptr, token any, err error) {
+	// A bad or missing image (or a malformed module) must be reported to the
+	// console as an error, never crash the host.
+	defer func() {
+		if r := recover(); r != nil {
+			entryName, entryAddr, token = "", 0, nil
+			err = fmt.Errorf("%v", r)
+		}
+	}()
 	lm := loadModule(path, h.exports)
 	loadedModules = append(loadedModules, lm)
 	return lm.entryName, lm.entryAddr, lm, nil
@@ -526,7 +534,12 @@ func (ctlHost) Sym(token any, name string) (uintptr, bool) {
 	v, ok := lm.syms[name]
 	return v, ok
 }
-func (ctlHost) Unload(token any) error {
+func (ctlHost) Unload(token any) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("%v", r)
+		}
+	}()
 	lm, ok := token.(*loadedModule)
 	if !ok {
 		return fmt.Errorf("bad module token")

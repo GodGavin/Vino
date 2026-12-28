@@ -17,6 +17,10 @@ const (
 	EvMouse
 	// EvResize means the terminal size changed; the UI re-reads Size().
 	EvResize
+	// EvPaste carries pasted text (bracketed paste on unix terminals); the
+	// UI inserts it into the console input line or feeds it to the focused
+	// module's stdin.
+	EvPaste
 )
 
 // MouseAction is the kind of mouse event.
@@ -40,11 +44,12 @@ type MouseEvent struct {
 	X, Y   int // 0-based cell coordinates
 }
 
-// Event is one input event: key, mouse, or resize.
+// Event is one input event: key, mouse, resize or paste.
 type Event struct {
 	Kind  EventKind
 	Key   []byte
 	Mouse MouseEvent
+	Text  string // EvPaste payload
 }
 
 // Terminal is the minimal terminal backend used by the full-screen console:
@@ -80,6 +85,12 @@ const (
 	keyDelete   = "\x1b[3~"
 	keyPgUp     = "\x1b[5~"
 	keyPgDn     = "\x1b[6~"
+	// keyCopy is Ctrl+Insert (Windows convention) or Ctrl+Shift+C: copy the
+	// current text selection, or the focused pane's visible text.
+	keyCopy = "\x1b[2;5~"
+	// keyPaste is Ctrl+V or Shift+Insert: paste the clipboard into the console
+	// input line or the focused module's stdin.
+	keyPaste = "\x16"
 )
 
 // utf8SeqLen returns the length of the UTF-8 sequence starting with b, or 1

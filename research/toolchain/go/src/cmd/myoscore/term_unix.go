@@ -24,6 +24,8 @@ type unixTerminal struct {
 	raw         bool
 	buf         []byte
 	pending     []Event
+	pasteMode   bool
+	pasteBuf    []byte
 }
 
 func newTerminal() (Terminal, error) {
@@ -50,7 +52,7 @@ func (t *unixTerminal) EnterRaw() error {
 	}
 	t.raw = true
 	// alternate screen, hide cursor, enable SGR mouse reporting, clear, home
-	t.writeRaw([]byte("\x1b[?1049h\x1b[?25l\x1b[?1000h\x1b[?1002h\x1b[?1006h\x1b[2J\x1b[H"))
+	t.writeRaw([]byte("\x1b[?1049h\x1b[?25l\x1b[?1000h\x1b[?1002h\x1b[?1006h\x1b[?2004h\x1b[2J\x1b[H"))
 	return nil
 }
 
@@ -59,7 +61,7 @@ func (t *unixTerminal) LeaveRaw() {
 		_ = ioctlSetTermios(t.inFd, &t.orig)
 		t.raw = false
 	}
-	t.writeRaw([]byte("\x1b[?1006l\x1b[?1002l\x1b[?1000l\x1b[?25h\x1b[?1049l"))
+	t.writeRaw([]byte("\x1b[?2004l\x1b[?1006l\x1b[?1002l\x1b[?1000l\x1b[?25h\x1b[?1049l"))
 }
 
 func (t *unixTerminal) writeRaw(p []byte) {
@@ -173,6 +175,35 @@ func (t *unixTerminal) parseOne(b []byte) (*Event, int) {
 	if len(b) == 0 {
 		return nil, 0
 	}
+	// Bracketed paste (enabled with ?2004h): gather pasted text until the
+	// end marker and deliver it as one EvPaste event.
+	const pasteStart, pasteEnd = "\x1b[200~", "\x1b[201~"
+	if t.pasteMode || (len(b) >= len(pasteStart) && string(b[:len(pasteStart)]) == pasteStart) {
+		if !t.pasteMode {
+			t.pasteMode = true
+			b = b[len(pasteStart):]
+			if i := strings.Index(string(b), pasteEnd); i >= 0 {
+				text := string(t.pasteBuf) + string(b[:i])
+				t.pasteBuf = nil
+				t.pasteMode = false
+				return &Event{Kind: EvPaste, Text: text}, len(pasteStart) + i + len(pasteEnd)
+			}
+			t.pasteBuf = append(t.pasteBuf, b...)
+			return nil, len(pasteStart) + len(b)
+		}
+		if i := strings.Index(string(b), pasteEnd); i >= 0 {
+			text := string(t.pasteBuf) + string(b[:i])
+			t.pasteBuf = nil
+			t.pasteMode = false
+			return &Event{Kind: EvPaste, Text: text}, i + len(pasteEnd)
+		}
+		t.pasteBuf = append(t.pasteBuf, b...)
+		return nil, len(b)
+	}
+	if b[0] == 0x1b && len(b) < len(pasteStart) && strings.HasPrefix(pasteStart, string(b)) {
+		// Possibly the beginning of a bracketed-paste start marker.
+		return nil, 0
+	}
 	if b[0] != 0x1b {
 		if b[0] < 0x80 {
 			return &Event{Kind: EvKey, Key: []byte{b[0]}}, 1
@@ -217,7 +248,14 @@ func (t *unixTerminal) parseOne(b []byte) (*Event, int) {
 			}
 			return nil, 0
 		}
-		return &Event{Kind: EvKey, Key: append([]byte(nil), b[:i+1]...)}, i + 1
+		seq := append([]byte(nil), b[:i+1]...)
+		switch string(seq) {
+		case "\x1b[2;2~", "\x1b[2~": // Shift+Insert / Insert: paste
+			return &Event{Kind: EvKey, Key: []byte(keyPaste)}, len(seq)
+		case "\x1b[2;5~": // Ctrl+Insert: copy
+			return &Event{Kind: EvKey, Key: []byte(keyCopy)}, len(seq)
+		}
+		return &Event{Kind: EvKey, Key: seq}, len(seq)
 	case 'O':
 		if len(b) < 3 {
 			return nil, 0

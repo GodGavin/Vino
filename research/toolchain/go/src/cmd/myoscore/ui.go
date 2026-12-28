@@ -90,6 +90,63 @@ func (l paneLine) plain() string {
 
 func (l paneLine) width() int { return textWidth(l.plain()) }
 
+// selection is a text selection inside one pane. rows is a snapshot of the
+// pane's visible content rows (plain text, padded to the pane's inner width)
+// taken when the drag started; anchor/current positions are row and display
+// column coordinates inside those rows.
+type selection struct {
+	gen    uint64
+	rows   []string
+	width  int
+	aR, aC int
+	bR, bC int
+	active bool
+}
+
+func (sel *selection) norm() (r0, c0, r1, c1 int) {
+	r0, c0, r1, c1 = sel.aR, sel.aC, sel.bR, sel.bC
+	if r0 > r1 || (r0 == r1 && c0 > c1) {
+		r0, c0, r1, c1 = r1, c1, r0, c0
+	}
+	return
+}
+
+// text extracts the selected text, one line per selected row, trailing padding
+// trimmed.
+func (sel *selection) text() string {
+	if sel == nil || len(sel.rows) == 0 {
+		return ""
+	}
+	r0, c0, r1, c1 := sel.norm()
+	if r0 < 0 {
+		r0 = 0
+	}
+	if r1 >= len(sel.rows) {
+		r1 = len(sel.rows) - 1
+	}
+	var out []string
+	for r := r0; r <= r1; r++ {
+		lo, hi := 0, sel.width
+		if r == r0 {
+			lo = c0
+		}
+		if r == r1 {
+			hi = c1
+		}
+		if lo < 0 {
+			lo = 0
+		}
+		if hi > sel.width {
+			hi = sel.width
+		}
+		out = append(out, sliceCols(sel.rows[r], lo, hi))
+	}
+	for len(out) > 0 && strings.TrimSpace(out[len(out)-1]) == "" {
+		out = out[:len(out)-1]
+	}
+	return strings.Join(out, "\n")
+}
+
 // tuiState is the full-screen console multiplexer.
 type tuiState struct {
 	m    *Manager
@@ -124,6 +181,11 @@ type tuiState struct {
 	dragStartH   []int
 	lastClickAt  time.Time
 	lastClickGen uint64
+
+	// Clipboard / selection state.
+	notice      string
+	noticeUntil time.Time
+	sel         *selection
 
 	cmdCh      chan string
 	stopCh     chan struct{}
@@ -341,6 +403,8 @@ func (t *tuiState) handleEvent(ev Event) {
 		t.handleMouse(ev.Mouse)
 	case EvKey:
 		t.handleKey(ev.Key)
+	case EvPaste:
+		t.pasteText(ev.Text)
 	}
 }
 
@@ -362,23 +426,44 @@ func (t *tuiState) handleMouse(me MouseEvent) {
 			t.mu.Unlock()
 			if dbl {
 				// Double-click a pane (or its tab) to zoom it.
+				t.clearSelection()
 				t.setMaximized(gen)
 				return
 			}
 			t.setFocus(gen)
+			if gen != 0 && t.isTabHit(me.X, me.Y) {
+				t.clearSelection()
+				return
+			}
+			// Pressing inside a pane starts a text selection; dragging copies
+			// the selected text to the clipboard on release.
+			t.beginSelection(gen, me.X, me.Y)
 		}
 	case MouseDrag:
 		t.dragTo(me.X, me.Y)
 	case MouseRelease:
 		t.mu.Lock()
+		kind := t.dragKind
 		t.dragKind = 0
 		t.dragStartH = nil
+		sel := t.sel
 		t.mu.Unlock()
+		if kind == 4 && sel != nil && sel.active {
+			t.copySelectionText(sel.text())
+		}
 	case MouseWheelUp:
 		t.scrollAt(me.X, me.Y, 3) // scroll back (towards earlier lines)
 	case MouseWheelDown:
 		t.scrollAt(me.X, me.Y, -3)
 	}
+}
+
+// isTabHit reports whether (x, y) is on the tab strip.
+func (t *tuiState) isTabHit(x, y int) bool {
+	t.mu.Lock()
+	l := t.lastLayout
+	t.mu.Unlock()
+	return y == l.tabY
 }
 
 // tryStartDrag checks whether (x, y) is on a pane divider; if so it starts a
@@ -471,6 +556,23 @@ func (t *tuiState) dragTo(x, y int) {
 		t.mu.Lock()
 		t.stackFrac = float64(ch) / float64(bodyH)
 		t.mu.Unlock()
+	case 4: // text selection inside a pane
+		t.mu.Lock()
+		sel := t.sel
+		t.mu.Unlock()
+		if sel == nil {
+			return
+		}
+		if r, c, ok := t.contentPosClamped(sel.gen, x, y); ok {
+			t.mu.Lock()
+			sel.bR, sel.bC = r, c
+			if r != sel.aR || c != sel.aC {
+				sel.active = true
+			}
+			t.mu.Unlock()
+			t.notifyRender()
+		}
+		return
 	case 3: // divider between two module panes
 		if idx < 0 || idx+1 >= len(startH) {
 			return
@@ -687,20 +789,49 @@ func tailWrappedRows(lines []string, width, rowsNeeded, scroll int, styleOf func
 func (t *tuiState) handleKey(k []byte) {
 	s := string(k)
 	focus := t.focus()
-	// Esc restores the split layout when a pane is zoomed (double-click).
+	// Clipboard shortcuts work in every pane: Ctrl+Insert / Ctrl+Shift+C copy
+	// the selection (or the focused pane's visible text); Ctrl+V / Shift+Insert
+	// paste into the console input line or the focused module's stdin.
+	if s == keyCopy {
+		t.copyFocused()
+		return
+	}
+	if s == keyPaste {
+		t.pasteClipboard()
+		return
+	}
+	// Esc: restore a zoomed pane, else drop the text selection.
 	if s == keyEsc {
 		if on, _ := t.maximized(); on {
 			t.unmaximize()
 			return
 		}
+		if t.hasSelection() {
+			t.clearSelection()
+			return
+		}
 	}
-	// Pane-independent focus switching.
+	// Tab: in the console (while editing) complete commands / paths / help
+	// topics; otherwise (and in module panes) cycle pane focus. Ctrl+] and
+	// Shift+Tab always cycle focus.
 	switch s {
-	case keyTab, "\x1d":
+	case "\x1d":
 		t.cycleFocus(1)
 		return
 	case keyShiftTab:
 		t.cycleFocus(-1)
+		return
+	case keyTab:
+		if focus == 0 {
+			t.mu.Lock()
+			editing := len(t.input) > 0 || t.cursor > 0
+			t.mu.Unlock()
+			if editing {
+				t.completeConsole()
+				return
+			}
+		}
+		t.cycleFocus(1)
 		return
 	}
 	// Page scrolling of the focused pane.
@@ -723,6 +854,8 @@ func (t *tuiState) handleKey(k []byte) {
 		t.scrollPane(focus, delta)
 		return
 	}
+	// Any other key clears a text selection.
+	t.clearSelection()
 	if focus == 0 {
 		t.handleConsoleKey(s)
 		return
@@ -791,12 +924,8 @@ func (t *tuiState) handleConsoleKey(s string) {
 			t.requestQuit()
 		}
 	case "\x0c": // Ctrl+L: clear console log
-		t.mu.Lock()
-		t.console = nil
-		t.consolePartial = nil
-		t.consoleScroll = 0
-		t.mu.Unlock()
-		t.notifyRender()
+		t.clearConsoleLog()
+		t.setNotice("console cleared")
 	default:
 		r, size := utf8.DecodeRuneInString(s)
 		if size == len(s) && r >= 0x20 && r != 0x7f {
@@ -870,6 +999,30 @@ func (t *tuiState) setFlash(msg string) {
 	t.mu.Lock()
 	t.flash = msg
 	t.flashUntil = time.Now().Add(6 * time.Second)
+	t.notice = ""
+	t.mu.Unlock()
+	t.notifyRender()
+}
+
+// setNotice shows a short green status line (copy/paste/completion feedback)
+// in the footer for a few seconds.
+func (t *tuiState) setNotice(msg string) {
+	t.mu.Lock()
+	t.notice = msg
+	t.noticeUntil = time.Now().Add(4 * time.Second)
+	t.flash = ""
+	t.mu.Unlock()
+	t.notifyRender()
+}
+
+// clearConsoleLog empties the management console pane (the `clear` command and
+// Ctrl+L).
+func (t *tuiState) clearConsoleLog() {
+	t.mu.Lock()
+	t.console = nil
+	t.consolePartial = nil
+	t.consoleScroll = 0
+	t.sel = nil
 	t.mu.Unlock()
 	t.notifyRender()
 }
@@ -890,6 +1043,361 @@ func (t *tuiState) handleModuleKey(gen uint64, s string) {
 		s = "\n"
 	}
 	vt.Feed([]byte(s))
+}
+
+// clampInt clamps v to [lo, hi].
+func clampInt(v, lo, hi int) int {
+	if v < lo {
+		return lo
+	}
+	if v > hi {
+		return hi
+	}
+	return v
+}
+
+// padPlainText pads or truncates s to exactly width display cells.
+func padPlainText(s string, width int) string {
+	if width <= 0 {
+		return ""
+	}
+	s = truncateWidth(s, width)
+	if w := textWidth(s); w < width {
+		s += strings.Repeat(" ", width-w)
+	}
+	return s
+}
+
+// sliceCols extracts the text occupying display columns [lo, hi) of a row.
+func sliceCols(line string, lo, hi int) string {
+	if hi <= lo {
+		return ""
+	}
+	var b strings.Builder
+	col := 0
+	for _, r := range line {
+		w := runeWidth(r)
+		if w == 0 {
+			if col >= lo && col < hi {
+				b.WriteRune(r)
+			}
+			continue
+		}
+		if col >= lo && col < hi {
+			b.WriteRune(r)
+		}
+		col += w
+		if col >= hi {
+			break
+		}
+	}
+	return strings.TrimRight(b.String(), " ")
+}
+
+// highlightCols rebuilds one pane row with columns [lo, hi) highlighted.
+func highlightCols(line paneLine, lo, hi int) paneLine {
+	if hi <= lo {
+		return line
+	}
+	out := make(paneLine, 0, len(line)+4)
+	col := 0
+	for _, sg := range line {
+		var b strings.Builder
+		flush := func() {
+			if b.Len() > 0 {
+				out = append(out, seg{sg.sgr, b.String()})
+				b.Reset()
+			}
+		}
+		for _, r := range sg.text {
+			w := runeWidth(r)
+			if w == 0 {
+				b.WriteRune(r)
+				continue
+			}
+			if col >= lo && col < hi {
+				flush()
+				out = append(out, seg{style(pWhite, pAccent, "b"), string(r)})
+			} else {
+				b.WriteRune(r)
+			}
+			col += w
+		}
+		flush()
+	}
+	return out
+}
+
+// highlightSelection overlays the current text selection onto a pane's content
+// rows (gen identifies the pane; 0 = console).
+func (t *tuiState) highlightSelection(lines []paneLine, gen uint64) []paneLine {
+	t.mu.Lock()
+	sel := t.sel
+	t.mu.Unlock()
+	if sel == nil || !sel.active || sel.gen != gen {
+		return lines
+	}
+	r0, c0, r1, c1 := sel.norm()
+	for row := 0; row < len(lines); row++ {
+		if row < r0 || row > r1 {
+			continue
+		}
+		lo, hi := 0, sel.width
+		if row == r0 {
+			lo = c0
+		}
+		if row == r1 {
+			hi = c1
+		}
+		lines[row] = highlightCols(lines[row], lo, hi)
+	}
+	return lines
+}
+
+// capturePaneRows snapshots the visible plain-text content rows of a pane
+// (console: log rows without the input line; module: output rows).
+func (t *tuiState) capturePaneRows(gen uint64) ([]string, int, bool) {
+	t.mu.Lock()
+	l := t.lastLayout
+	t.mu.Unlock()
+	if gen == 0 {
+		w := l.console.w() - 2
+		logRows := l.consoleLogRows
+		if w < 1 || logRows < 1 {
+			return nil, 0, false
+		}
+		lines, scroll, _, _ := t.consoleSnapshot()
+		content := tailWrappedRows(lines, w, logRows, scroll, consoleLineStyle)
+		rows := make([]string, 0, logRows)
+		for _, pl := range content {
+			rows = append(rows, padPlainText(pl.plain(), w))
+		}
+		for len(rows) < logRows {
+			rows = append(rows, strings.Repeat(" ", w))
+		}
+		return rows, w, true
+	}
+	r, ok := t.moduleRect(gen)
+	if !ok || r.w() < 3 || r.h() < 3 {
+		return nil, 0, false
+	}
+	cg, err := t.m.gen(gen)
+	if err != nil || cg.vt == nil {
+		return nil, 0, false
+	}
+	w := r.w() - 2
+	rowsN := r.h() - 2
+	lines := moduleSnapshot(cg)
+	t.mu.Lock()
+	scroll := t.moduleScroll[gen]
+	t.mu.Unlock()
+	content := tailWrappedRows(lines, w, rowsN, scroll, func(string) string { return "" })
+	rows := make([]string, 0, rowsN)
+	for _, pl := range content {
+		rows = append(rows, padPlainText(pl.plain(), w))
+	}
+	for len(rows) < rowsN {
+		rows = append(rows, strings.Repeat(" ", w))
+	}
+	return rows, w, true
+}
+
+// contentPos maps a cell to (row, col) inside a pane's content area.
+func (t *tuiState) contentPos(gen uint64, x, y int) (int, int, bool) {
+	t.mu.Lock()
+	l := t.lastLayout
+	t.mu.Unlock()
+	var r rect
+	var rows, w int
+	if gen == 0 {
+		if !l.console.contains(x, y) {
+			return 0, 0, false
+		}
+		r = l.console
+		rows = l.consoleLogRows
+		w = r.w() - 2
+	} else {
+		rr, ok := t.moduleRect(gen)
+		if !ok {
+			return 0, 0, false
+		}
+		r = rr
+		rows = r.h() - 2
+		w = r.w() - 2
+	}
+	row := y - (r.y0 + 1)
+	col := x - (r.x0 + 1)
+	if row < 0 || row >= rows || col < 0 || col >= w {
+		return 0, 0, false
+	}
+	return row, col, true
+}
+
+// contentPosClamped is contentPos with the coordinates clamped to the pane's
+// content area (used while dragging a selection beyond the pane).
+func (t *tuiState) contentPosClamped(gen uint64, x, y int) (int, int, bool) {
+	t.mu.Lock()
+	l := t.lastLayout
+	t.mu.Unlock()
+	var r rect
+	var rows, w int
+	if gen == 0 {
+		if l.console.w() < 3 || l.consoleLogRows < 1 {
+			return 0, 0, false
+		}
+		r = l.console
+		rows = l.consoleLogRows
+		w = r.w() - 2
+	} else {
+		rr, ok := t.moduleRect(gen)
+		if !ok || rr.w() < 3 || rr.h() < 3 {
+			return 0, 0, false
+		}
+		r = rr
+		rows = r.h() - 2
+		w = r.w() - 2
+	}
+	row := clampInt(y-(r.y0+1), 0, rows-1)
+	col := clampInt(x-(r.x0+1), 0, w-1)
+	return row, col, true
+}
+
+// beginSelection starts a text selection in a pane at cell (x, y).
+func (t *tuiState) beginSelection(gen uint64, x, y int) {
+	row, col, ok := t.contentPos(gen, x, y)
+	if !ok {
+		t.clearSelection()
+		return
+	}
+	rows, w, ok := t.capturePaneRows(gen)
+	if !ok || len(rows) == 0 {
+		t.clearSelection()
+		return
+	}
+	sel := &selection{gen: gen, rows: rows, width: w, aR: row, aC: col, bR: row, bC: col}
+	t.mu.Lock()
+	t.sel = sel
+	t.dragKind = 4
+	t.mu.Unlock()
+	t.notifyRender()
+}
+
+func (t *tuiState) hasSelection() bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.sel != nil && t.sel.active
+}
+
+func (t *tuiState) clearSelection() {
+	t.mu.Lock()
+	had := t.sel != nil
+	t.sel = nil
+	if t.dragKind == 4 {
+		t.dragKind = 0
+	}
+	t.mu.Unlock()
+	if had {
+		t.notifyRender()
+	}
+}
+
+// copySelectionText writes text to the clipboard and shows a notice.
+func (t *tuiState) copySelectionText(text string) {
+	text = strings.TrimRight(text, "\n")
+	if strings.TrimSpace(text) == "" {
+		t.setNotice("nothing selected to copy")
+		return
+	}
+	if copyToClipboard(text) {
+		t.setNotice(fmt.Sprintf("copied %d chars", len([]rune(text))))
+	} else {
+		// The system clipboard is unavailable (locked/headless session): the
+		// text is kept in the in-console clipboard so Ctrl+V still works here.
+		t.setNotice(fmt.Sprintf("copied %d chars (console clipboard)", len([]rune(text))))
+	}
+}
+
+// copyFocused copies the current text selection, or the focused pane's visible
+// text when nothing is selected (Ctrl+Insert / Ctrl+Shift+C).
+func (t *tuiState) copyFocused() {
+	t.mu.Lock()
+	sel := t.sel
+	t.mu.Unlock()
+	if sel != nil && sel.active {
+		t.copySelectionText(sel.text())
+		return
+	}
+	gen := t.focus()
+	rows, _, ok := t.capturePaneRows(gen)
+	if !ok || len(rows) == 0 {
+		t.setNotice("nothing to copy")
+		return
+	}
+	out := make([]string, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, strings.TrimRight(r, " "))
+	}
+	t.copySelectionText(strings.Join(out, "\n"))
+}
+
+// pasteClipboard pastes the system clipboard (Ctrl+V / Shift+Insert), falling
+// back to the in-console clipboard when the system clipboard is unavailable.
+func (t *tuiState) pasteClipboard() {
+	text, system := pasteFromClipboardText()
+	if text == "" {
+		if runtime.GOOS == "windows" {
+			t.setNotice("clipboard is empty or unreadable")
+		} else {
+			t.setNotice("paste with the terminal (Ctrl+Shift+V / Cmd+V); Ctrl+V pastes what you copied here")
+		}
+		return
+	}
+	if !system {
+		t.setNotice("pasting from the console clipboard (system clipboard unavailable)")
+	}
+	t.pasteText(text)
+}
+
+// pasteText inserts pasted text: into the console input line (newlines become
+// spaces) or into the focused module's stdin (newlines kept as line breaks).
+func (t *tuiState) pasteText(text string) {
+	if text == "" {
+		return
+	}
+	focus := t.focus()
+	if focus == 0 {
+		s := strings.NewReplacer("\r\n", " ", "\r", " ", "\n", " ", "\t", "  ").Replace(text)
+		rs := []rune(s)
+		t.mu.Lock()
+		if room := 2048 - len(t.input); room < len(rs) {
+			if room < 0 {
+				room = 0
+			}
+			rs = rs[:room]
+		}
+		cur := t.cursor
+		if cur > len(t.input) {
+			cur = len(t.input)
+		}
+		ni := make([]rune, 0, len(t.input)+len(rs))
+		ni = append(ni, t.input[:cur]...)
+		ni = append(ni, rs...)
+		ni = append(ni, t.input[cur:]...)
+		t.input = ni
+		t.cursor = cur + len(rs)
+		t.mu.Unlock()
+		t.notifyRender()
+		t.setNotice(fmt.Sprintf("pasted %d chars", len(rs)))
+		return
+	}
+	vt := t.m.vtOf(focus)
+	if vt == nil {
+		return
+	}
+	s := strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(text)
+	vt.Feed([]byte(s))
+	t.notifyRender()
+	t.setNotice(fmt.Sprintf("pasted %d chars -> gen %d stdin", len([]rune(s)), focus))
 }
 
 // ---------------------------------------------------------------------------
@@ -944,6 +1452,8 @@ func consoleLineStyle(line string) string {
 		return style(pPurple, -1)
 	case strings.HasPrefix(line, "input gen "), strings.HasPrefix(line, "eof gen "):
 		return style(pPurple, -1)
+	case strings.HasPrefix(line, "• "):
+		return style(pMuted, -1)
 	case strings.HasPrefix(line, "▸ "):
 		return style(pPurple, -1, "b")
 	case strings.HasPrefix(line, "  usage:"):
@@ -1136,6 +1646,7 @@ func (t *tuiState) renderConsolePane(r rect, focus uint64, lop *layout) []string
 			inLine = append(inLine, seg{style(pDim, -1), hint})
 		}
 	}
+	content = t.highlightSelection(content, 0)
 	content = append(content, inLine)
 
 	title := paneLine{
@@ -1194,6 +1705,7 @@ func (t *tuiState) renderModulePane(cg *ctlGen, r rect, focus uint64) []string {
 	for len(content) < rows {
 		content = append(content, paneLine{})
 	}
+	content = t.highlightSelection(content, cg.id)
 
 	glyph, label, gcol := t.moduleState(cg)
 	title := paneLine{
@@ -1440,16 +1952,17 @@ func (t *tuiState) buildTabs(cols int, focus uint64, gens []*ctlGen) (string, []
 	return row.String(), hits
 }
 
-func (t *tuiState) buildFooter(cols int, focus uint64, gens []*ctlGen, flash string) string {
+func (t *tuiState) buildFooter(cols int, focus uint64, gens []*ctlGen, flash, notice string) string {
 	var left paneLine
 	if focus == 0 {
 		left = paneLine{
-			{style(pAccent, -1, "b"), " Tab/click"}, {style(pMuted, -1), " focus  "},
+			{style(pAccent, -1, "b"), " Tab/click"}, {style(pMuted, -1), " complete/focus  "},
+			{style(pAccent, -1, "b"), "^V"}, {style(pMuted, -1), " paste  "},
+			{style(pAccent, -1, "b"), "^Ins"}, {style(pMuted, -1), " copy  "},
 			{style(pAccent, -1, "b"), "drag"}, {style(pMuted, -1), " resize  "},
 			{style(pAccent, -1, "b"), "dblclick"}, {style(pMuted, -1), " zoom  "},
 			{style(pAccent, -1, "b"), "Enter"}, {style(pMuted, -1), " run  "},
-			{style(pAccent, -1, "b"), "Up/Dn"}, {style(pMuted, -1), " history  "},
-			{style(pAccent, -1, "b"), "Ctrl+D"}, {style(pMuted, -1), " quit  "},
+			{style(pAccent, -1, "b"), "^D"}, {style(pMuted, -1), " quit  "},
 			{style(pAccent, -1, "b"), "wheel"}, {style(pMuted, -1), " scroll"},
 		}
 	} else {
@@ -1472,7 +1985,9 @@ func (t *tuiState) buildFooter(cols int, focus uint64, gens []*ctlGen, flash str
 		}
 	}
 	right := paneLine{{style(pBrandFg, pBrandBg, "b"), " vino "}}
-	if flash != "" {
+	if notice != "" {
+		right = paneLine{{style(pGreen, -1, "b"), " ✔ " + fit(notice, cols/2) + " "}}
+	} else if flash != "" {
 		right = paneLine{{style(pRed, -1, "b"), " ✖ " + fit(flash, cols/2) + " "}}
 	}
 	// Fit left hints into cols-right-1.
@@ -1528,6 +2043,10 @@ func (t *tuiState) buildFrame(cols, rows int) ([]string, layout) {
 	flash := t.flash
 	if flash != "" && now.After(t.flashUntil) {
 		flash = ""
+	}
+	notice := t.notice
+	if notice != "" && now.After(t.noticeUntil) {
+		notice = ""
 	}
 	maxOn, maxGen := t.maximizedOn, t.maximizedGen
 	conFrac, stackFrac := t.consoleFrac, t.stackFrac
@@ -1731,7 +2250,7 @@ func (t *tuiState) buildFrame(cols, rows int) ([]string, layout) {
 		}
 	}
 
-	frame = append(frame, t.buildFooter(cols, focus, gens, flash))
+	frame = append(frame, t.buildFooter(cols, focus, gens, flash, notice))
 
 	out := make([]string, 0, rows)
 	for i := 0; i < rows; i++ {

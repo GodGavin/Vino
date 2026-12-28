@@ -697,6 +697,10 @@ UnloadModule(handle) -> status
 
 
 182. **macOS 卸载误拒修复（go1.26.0 分支）**：同步 `myosHeapHasRef` 跳过 noscan 数据对象、`unload` 重试收窄（非 held ≤4 次）、`MYOS_UNLOAD_DEBUG` 诊断；本地 5/5 次 `module-ctl-demo` 通过；重建并提交本分支三端宿主与 manifest。
+> 注：随后按反馈修复“独立模块卸载互相阻塞”（canonical 类型只在同家族内统一）并新增 TUI 复制粘贴、Tab 补全、`clear` 清屏、路径解析与可操作错误提示，见 183。
+
+
+183. **独立模块卸载互不阻塞与 TUI 复制粘贴/Tab 补全/清屏/路径/错误提示（go1.26.0 分支）**：同步 `myosTypelinksInitModule` 家族限定（1.26 `typelinks`/`typeOff` 版）使无关模块互不引用、可各自卸载（同族热更新仍共享类型/itab）；同步 `clipboard*.go`、`complete.go`、`ui.go` 拖选复制/Ctrl+Insert/Ctrl+Shift+C/Ctrl+V/Shift+Insert/notice/clear、`term*.go` `EvPaste`/bracketed paste/Insert 键、`help.go`、`console.go` 路径解析/错误提示/`prepareWait`/首次 load 自动路由、21 项单测；loader recover；新增 3 张预览图。
 
 
 ### 7.2 尚未验证/下一步门禁

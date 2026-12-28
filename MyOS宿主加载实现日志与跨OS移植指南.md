@@ -2103,12 +2103,21 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 
 ### 2.116 macOS 卸载误拒修复（go1.26.0 分支）
 
+> 注：随后按反馈修复“独立模块卸载互相阻塞”（canonical 类型只在同家族内统一）并新增 TUI 复制粘贴、Tab 补全、`clear` 清屏、路径解析与可操作错误提示，见 2.117。
+
 1. 同步 main 的 `myosHeapHasRef` noscan 跳过修复与 `unload` 重试收窄（`console.go`）；本地 5/5 次 `module-ctl-demo` 通过；`cmd/myoscore` 16 项测试通过。
 2. 以最新源码重建本分支三端宿主与 manifest（`research/verify/bin/`，go1.26.0）并提交；文档同步报告 1.172/本日志 2.116/规格书 182。
 
 - **CI**：`main` commit `a5298c8326f3e68290771e5c6ff53010f80453b4`：Linux [52137203137](https://github.com/GodGavin/Vino/actions/runs/52137203137)、Windows [52137203076](https://github.com/GodGavin/Vino/actions/runs/52137203076)、macOS [52137203172](https://github.com/GodGavin/Vino/actions/runs/52137203172)；`go1.26.0` commit `5c9860657528cf8bc38eb1e1bd730386465c7375`：Linux [52137422874](https://github.com/GodGavin/Vino/actions/runs/52137422874)、Windows [52137422865](https://github.com/GodGavin/Vino/actions/runs/52137422865)、macOS [52137422858](https://github.com/GodGavin/Vino/actions/runs/52137422858) 全绿（含 Go 自带测试；`module-ctl-demo` 5 次重复在 macOS 通过）。
 
 - **CI**：`main` commit `4c8ae945a45deefe9c7e050a426a44c2ddb277de`：Linux [52143197676](https://github.com/GodGavin/Vino/actions/runs/52143197676)、Windows [52143197671](https://github.com/GodGavin/Vino/actions/runs/52143197671)、macOS [52143197739](https://github.com/GodGavin/Vino/actions/runs/52143197739)；`go1.26.0` commit `e79013699d63ab599e275f2c4a2845c976174a13`：Linux [52143124304](https://github.com/GodGavin/Vino/actions/runs/52143124304)、Windows [52143124275](https://github.com/GodGavin/Vino/actions/runs/52143124275)、macOS [52143124323](https://github.com/GodGavin/Vino/actions/runs/52143124323) 全绿（含 Go 自带测试；`module-ctl-demo` 5 次重复在 macOS 通过；此前 `a5298c83` main-darwin 首跑命中上游 `Test/maplinear.go` 计时偶发，同代码 `4c8ae945` 一轮通过）。
+
+### 2.117 独立模块卸载依赖修复与 TUI 复制粘贴/Tab 补全/清屏/路径/错误提示（go1.26.0 分支）
+
+1. 同步 main 的 `myosTypelinksInitModule` 家族限定（`myosModuleFamily`/候选桶 `(hash, family, host)`；1.26 使用 `prev.typelinks`+`typeOff`）；`mod95` 与 `mod98` 可各自卸载。
+2. 同步 `cmd/myoscore`：`clipboard*.go`、`complete.go`、`ui.go`（拖选复制、Ctrl+Insert/Ctrl+Shift+C、Ctrl+V/Shift+Insert、notice、clear）、`term*.go`（`EvPaste`/bracketed paste/Insert 键）、`help.go`、`console.go`（`resolveImagePath`、可操作错误、`prepareWait`、首次 load 自动路由）、`console_test.go` 21 项；三端 loader recover。
+3. 保持 1.26 专属核心文件不覆盖；1.26 工作树 21 项测试、交叉编译、本地 harness 子集与 `ctl demo ×5` 通过。
+4. 文档同 main（指南 §4.1、README、报告 1.173/本日志 2.117/规格书 183、新增预览图）。
 
 ## 3. 关键设计判断（给未来 OS 移植）
 

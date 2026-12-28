@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -23,10 +24,14 @@ import (
 type fakeHost struct {
 	mu    sync.Mutex
 	names map[uintptr]string
+	held  map[string]bool
 	next  uintptr
 }
 
 func (h *fakeHost) Load(path string) (string, uintptr, any, error) {
+	if strings.Contains(path, "broken") {
+		return "", 0, nil, fmt.Errorf("open %s: The system cannot find the file specified", path)
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.names == nil {
@@ -82,9 +87,32 @@ func (h *fakeHost) Call(addr uintptr, a, b int) int {
 }
 
 func (h *fakeHost) Sym(token any, name string) (uintptr, bool) { return 0, false }
-func (h *fakeHost) Unload(token any) error                     { return nil }
-func (h *fakeHost) Hold(addr uintptr)                          {}
-func (h *fakeHost) Drop(addr uintptr)                          {}
+
+func (h *fakeHost) Unload(token any) error {
+	name, _ := token.(string)
+	h.mu.Lock()
+	held := h.held[name]
+	h.mu.Unlock()
+	if held {
+		return fmt.Errorf("module still has references (goroutine, heap, or globals)")
+	}
+	return nil
+}
+
+func (h *fakeHost) Hold(addr uintptr) {
+	h.mu.Lock()
+	if h.held == nil {
+		h.held = map[string]bool{}
+	}
+	h.held[h.names[addr]] = true
+	h.mu.Unlock()
+}
+
+func (h *fakeHost) Drop(addr uintptr) {
+	h.mu.Lock()
+	delete(h.held, h.names[addr])
+	h.mu.Unlock()
+}
 
 func setupTestHost(t *testing.T) *fakeHost {
 	t.Helper()
@@ -1081,13 +1109,13 @@ func TestConsoleHelp(t *testing.T) {
 		return strings.Contains(txt, "module-ctl-demo.txt") && strings.Contains(txt, "module-ctl-output-demo.txt")
 	})
 	conRect := tui.lastLayout.console
-	for i := 0; i < 40; i++ {
+	for i := 0; i < 160; i++ {
 		term.wheel((conRect.x0+conRect.x1)/2, (conRect.y0+conRect.y1)/2, true)
 	}
 	waitFor(t, "help overview top in console", func() bool {
 		rows := initFrame(t, tui, term)
 		txt := flat(paneText(rows, tui.lastLayout.console))
-		return strings.Contains(txt, "quickguide") && strings.Contains(txt, "Mouse") && strings.Contains(txt, "Screen")
+		return strings.Contains(txt, "quickguide") && strings.Contains(txt, "Screen") && strings.Contains(txt, "Badges")
 	})
 	// `help input`: a detailed page with usage, description and example.
 	term.typeText("help input\n")
@@ -1114,8 +1142,8 @@ func TestConsoleHelp(t *testing.T) {
 	}
 	// Every command in the overview has a detailed page.
 	for _, cmd := range []string{"load", "update", "activate", "rollback", "start", "run", "wait", "input", "eof",
-		"list", "status", "acquire", "drain", "retire", "hold", "unload", "route", "call", "focus", "echo", "sleep", "quit", "help",
-		"keys", "mouse", "layout", "io", "modules", "routes", "refs", "faults"} {
+		"list", "status", "acquire", "drain", "retire", "hold", "unload", "route", "call", "focus", "clear", "echo", "sleep", "quit", "help",
+		"keys", "mouse", "layout", "io", "modules", "routes", "refs", "copy", "complete", "faults"} {
 		if _, ok := helpPages[cmd]; !ok {
 			t.Errorf("help page missing for %q", cmd)
 		}
@@ -1390,4 +1418,452 @@ func TestFullScreenConsoleNoColor(t *testing.T) {
 	if !strings.Contains(raw, "\x1b[7m") && !strings.Contains(raw, "\x1b[1m") {
 		t.Errorf("NO_COLOR frame lost focus emphasis (no reverse/bold SGR)")
 	}
+}
+
+// typeKeys feeds text to the UI as key events (synchronous, for deterministic
+// console editing / completion tests).
+func typeKeys(tui *tuiState, text string) {
+	for _, r := range text {
+		tui.handleEvent(Event{Kind: EvKey, Key: []byte(string(r))})
+	}
+}
+
+func pressKey(tui *tuiState, key string) {
+	tui.handleEvent(Event{Kind: EvKey, Key: []byte(key)})
+}
+
+func tuiInput(tui *tuiState) string {
+	tui.mu.Lock()
+	defer tui.mu.Unlock()
+	return string(tui.input)
+}
+
+// TestConsoleLoadPathsAndErrors checks bare image names / repo-root-relative
+// paths (load works from any directory), Tab-completable image lookup, and
+// that a bad image is reported as a console error instead of crashing.
+func TestConsoleLoadPathsAndErrors(t *testing.T) {
+	root := t.TempDir()
+	build := filepath.Join(root, "research", "proto", "build")
+	bin := filepath.Join(root, "research", "verify", "bin")
+	if err := os.MkdirAll(build, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	img := filepath.Join(build, "demo-one-meta.myx")
+	if err := os.WriteFile(img, []byte("dummy"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(bin)
+	if got := resolveImagePath("demo-one"); got != img {
+		t.Errorf("resolveImagePath(demo-one) = %q, want %q", got, img)
+	}
+	if got := resolveImagePath("demo-one-meta.myx"); got != img {
+		t.Errorf("resolveImagePath(demo-one-meta.myx) = %q, want %q", got, img)
+	}
+	if got := resolveImagePath("research/proto/build/demo-one-meta.myx"); got != img {
+		t.Errorf("resolveImagePath(repo-relative) = %q, want %q", got, img)
+	}
+	if got := resolveImagePath("does-not-exist"); got != "does-not-exist" {
+		t.Errorf("resolveImagePath(missing) = %q, want unchanged", got)
+	}
+
+	_, m, term, tui := newTUITest(t, 110, 32)
+	// Bare image name: resolved to the file and handed to the host.
+	if err := m.exec("load demo-one"); err != nil {
+		t.Fatalf("load demo-one: %v", err)
+	}
+	cg, err := m.gen(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cg.path != img {
+		t.Errorf("loaded path = %q, want resolved %q", cg.path, img)
+	}
+	// Repo-root-relative path works from the nested directory too.
+	if err := m.exec("load research/proto/build/demo-one-meta.myx"); err != nil {
+		t.Fatalf("load repo-relative: %v", err)
+	}
+	// A host load failure is an error line with an actionable hint.
+	err = m.exec("load broken")
+	if err == nil {
+		t.Fatal("load broken: want error")
+	}
+	if !strings.Contains(err.Error(), "image not found") || !strings.Contains(err.Error(), "help load") {
+		t.Errorf("load error = %v, want image-not-found hint", err)
+	}
+	// The console command loop prints returned errors as "error: ..." lines
+	// (m.exec only returns them); the host lives on.
+	m.out("error: %v\n", err)
+	waitFor(t, "load error in console", func() bool {
+		rows := initFrame(t, tui, term)
+		return strings.Contains(framePlainText(rows), "error: cannot load")
+	})
+	if err := m.exec("load demo-one"); err != nil {
+		t.Fatalf("host unusable after failed load: %v", err)
+	}
+}
+
+// TestConsoleClearCommand checks `clear`/`cls` and Ctrl+L empty the console log
+// while leaving the input line, history and module panes intact.
+func TestConsoleClearCommand(t *testing.T) {
+	_, m, term, tui := newTUITest(t, 110, 32)
+	if err := m.exec("echo kept-in-module?"); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.exec("load printer"); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.exec("start 1"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "printer output", func() bool {
+		rows := initFrame(t, tui, term)
+		r, ok := findPane(tui.lastLayout, 1)
+		return ok && strings.Contains(paneText(rows, r), "printer-line-1")
+	})
+	if err := m.exec("clear"); err != nil {
+		t.Fatalf("clear: %v", err)
+	}
+	waitFor(t, "console cleared", func() bool {
+		tui.mu.Lock()
+		n := len(tui.console)
+		tui.mu.Unlock()
+		rows := initFrame(t, tui, term)
+		con := paneText(rows, tui.lastLayout.console)
+		// Only the prompt/notice remain; old lines are gone.
+		return n == 0 && !strings.Contains(con, "printer") && !strings.Contains(con, "kept-in-module")
+	})
+	// Module pane output is untouched by clearing the console.
+	rows := initFrame(t, tui, term)
+	r, _ := findPane(tui.lastLayout, 1)
+	if !strings.Contains(paneText(rows, r), "printer-line-1") {
+		t.Errorf("clear removed module pane output:\n%s", paneText(rows, r))
+	}
+	// Ctrl+L clears again. Submit a command through the input line so it lands
+	// in the history.
+	typeKeys(tui, "echo temp")
+	pressKey(tui, keyEnter)
+	select {
+	case line := <-tui.cmdCh:
+		if err := m.exec(line); err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("echo temp not submitted")
+	}
+	waitFor(t, "echo temp printed", func() bool {
+		rows := initFrame(t, tui, term)
+		return strings.Contains(paneText(rows, tui.lastLayout.console), "temp")
+	})
+	pressKey(tui, "\x0c")
+	waitFor(t, "Ctrl+L cleared console", func() bool {
+		tui.mu.Lock()
+		defer tui.mu.Unlock()
+		return len(tui.console) == 0
+	})
+	// History still recalls previous commands after a clear.
+	pressKey(tui, keyUp)
+	waitFor(t, "history after clear", func() bool {
+		return tuiInput(tui) == "echo temp"
+	})
+}
+
+// TestConsoleUnloadPolicyAndHints checks the retire/drain/unload state rules,
+// the actionable error hints, and that an unrelated module does not block
+// unloading another one (gen1 unloads while gen2 stays loaded and running).
+func TestConsoleUnloadPolicyAndHints(t *testing.T) {
+	_, m, term, tui := newTUITest(t, 110, 32)
+	for _, cmd := range []string{"load printer", "load echo", "run 1", "start 2"} {
+		if err := m.exec(cmd); err != nil {
+			t.Fatalf("%s: %v", cmd, err)
+		}
+	}
+	initFrame(t, tui, term)
+	// gen1 is current: retire / drain / unload all explain what to do first.
+	err := m.exec("retire 1")
+	if err == nil || !strings.Contains(err.Error(), "current default route") || !strings.Contains(err.Error(), "switch") {
+		t.Errorf("retire current error = %v, want switch-first hint", err)
+	}
+	err = m.exec("drain 1")
+	if err == nil || !strings.Contains(err.Error(), "current default route") {
+		t.Errorf("drain current error = %v, want current-route hint", err)
+	}
+	err = m.exec("unload 1")
+	if err == nil || !strings.Contains(err.Error(), "not retired") || !strings.Contains(err.Error(), "switch") {
+		t.Errorf("unload active error = %v, want switch-then-retire hint", err)
+	}
+	// gen2 is Ready (never current): retire explains that it needs to become
+	// Draining first.
+	err = m.exec("retire 2")
+	if err == nil || !strings.Contains(err.Error(), "Ready") || !strings.Contains(err.Error(), "Draining") {
+		t.Errorf("retire Ready error = %v, want Ready/Draining hint", err)
+	}
+	// switch -> gen1 Draining; retire -> Retired; unload succeeds even though
+	// gen2 is still loaded AND running (independent modules do not block).
+	for _, cmd := range []string{"switch 2", "retire 1", "unload 1", "list"} {
+		if err := m.exec(cmd); err != nil {
+			t.Fatalf("%s: %v", cmd, err)
+		}
+	}
+	waitFor(t, "gen 1 unmapped while gen 2 runs", func() bool {
+		rows := initFrame(t, tui, term)
+		flat := strings.NewReplacer(" ", "", "│", "", "─", "", "╭", "", "╮", "", "╰", "", "╯", "").Replace(framePlainText(rows))
+		return strings.Contains(flat, "unloadgen1:ok") && strings.Contains(flat, "fake/printer") &&
+			strings.Contains(flat, "unmapped") && strings.Contains(flat, "fake/echo")
+	})
+	// gen2 is current and running: unload is refused with a hint (needs EOF first).
+	err = m.exec("unload 1")
+	if err == nil || !strings.Contains(err.Error(), "already unmapped") {
+		t.Errorf("second unload error = %v, want already unmapped", err)
+	}
+	// A freshly loaded (Ready) generation cannot be retired directly: it must
+	// be made current once and switched away first.
+	if err := m.exec("load printer"); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.exec("load echo"); err != nil {
+		t.Fatal(err)
+	}
+	err = m.exec("retire 3")
+	if err == nil || !strings.Contains(err.Error(), "Ready") {
+		t.Errorf("retire Ready error = %v, want Ready hint", err)
+	}
+	// Hold refusal keeps the "unload refused" wording and adds a drop hint.
+	for _, cmd := range []string{"activate 3", "switch 4", "retire 3", "hold 3"} {
+		if err := m.exec(cmd); err != nil {
+			t.Fatalf("%s: %v", cmd, err)
+		}
+	}
+	err = m.exec("unload 3")
+	if err == nil || !strings.Contains(err.Error(), "unload refused") || !strings.Contains(err.Error(), "drop 3") {
+		t.Errorf("held unload error = %v, want drop hint", err)
+	}
+}
+
+// TestFullScreenConsoleSelectionCopyPaste checks mouse drag selection +
+// auto-copy to the clipboard, Ctrl+Insert pane copy, Ctrl+V / paste into the
+// console input line and into a module's stdin.
+func TestFullScreenConsoleSelectionCopyPaste(t *testing.T) {
+	oldRead, oldWrite := clipboardRead, clipboardWrite
+	var clip string
+	clipboardRead = func() string { return clip }
+	clipboardWrite = func(s string) bool { clip = s; return true }
+	t.Cleanup(func() { clipboardRead, clipboardWrite = oldRead, oldWrite })
+
+	_, m, term, tui := newTUITest(t, 110, 32)
+	for _, cmd := range []string{"load printer", "load echo", "start 1", "start 2"} {
+		if err := m.exec(cmd); err != nil {
+			t.Fatalf("%s: %v", cmd, err)
+		}
+	}
+	waitFor(t, "printer output in gen 1", func() bool {
+		rows := initFrame(t, tui, term)
+		r, ok := findPane(tui.lastLayout, 1)
+		return ok && strings.Contains(paneText(rows, r), "printer-line-1")
+	})
+	initFrame(t, tui, term)
+	r1, _ := findPane(tui.lastLayout, 1)
+
+	// Drag-select the first content row of gen 1 (whole row). gen 1 shows the
+	// tail of the 40-line printer output (lines ~28..40).
+	term.press(r1.x0+1, r1.y0+1)
+	term.drag(r1.x0+20, r1.y0+1)
+	term.drag(r1.x1-1, r1.y0+1)
+	term.release(r1.x1-1, r1.y0+1)
+	waitFor(t, "selection copied from gen 1 pane", func() bool {
+		initFrame(t, tui, term)
+		tui.mu.Lock()
+		notice := tui.notice
+		tui.mu.Unlock()
+		return strings.Contains(clip, "printer-line-") && strings.Contains(notice, "copied")
+	})
+	tui.mu.Lock()
+	sel := tui.sel
+	notice := tui.notice
+	tui.mu.Unlock()
+	if sel == nil || !sel.active {
+		t.Errorf("selection not active after drag")
+	}
+	if !strings.Contains(notice, "copied") {
+		t.Errorf("notice = %q, want copied N chars", notice)
+	}
+	// The selected row is highlighted in the rendered frame.
+	raw := strings.Join(initFrame(t, tui, term), "\n")
+	if !strings.Contains(raw, bg256(pAccent)) {
+		t.Errorf("selection highlight not rendered (no accent background in frame)")
+	}
+	// Typing clears the selection.
+	pressKey(tui, "x")
+	waitFor(t, "typing clears selection", func() bool {
+		tui.mu.Lock()
+		defer tui.mu.Unlock()
+		return tui.sel == nil
+	})
+	pressKey(tui, "\x03") // Ctrl+C clears the input line
+
+	// Ctrl+Insert copies the focused pane's visible text when nothing is selected.
+	clip = ""
+	tui.mu.Lock()
+	tui.lastClickAt = time.Time{} // avoid the click being taken as a double-click zoom
+	tui.mu.Unlock()
+	term.click(r1.x0+3, r1.y0+1) // focus gen 1
+	waitFor(t, "gen 1 focused", func() bool { return tui.focus() == 1 })
+	pressKey(tui, keyCopy)
+	waitFor(t, "Ctrl+Insert copies pane", func() bool {
+		return strings.Contains(clip, "printer-line-1") && strings.Contains(clip, "printer-line-2")
+	})
+
+	// Paste into the console: line breaks become spaces; Enter runs the command.
+	clip = "echo pasted-from-clipboard\nand-more"
+	term.click(20, 10) // console pane
+	waitFor(t, "console focused", func() bool { return tui.focus() == 0 })
+	pressKey(tui, keyPaste)
+	waitFor(t, "pasted into console input", func() bool {
+		return tuiInput(tui) == "echo pasted-from-clipboard and-more"
+	})
+	pressKey(tui, keyEnter)
+	select {
+	case line := <-tui.cmdCh:
+		if line != "echo pasted-from-clipboard and-more" {
+			t.Fatalf("submitted %q", line)
+		}
+		if err := m.exec(line); err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("pasted command not submitted")
+	}
+	waitFor(t, "pasted command result", func() bool {
+		rows := initFrame(t, tui, term)
+		flat := strings.NewReplacer(" ", "", "│", "", "─", "", "╭", "", "╮", "", "╰", "", "╯", "").Replace(paneText(rows, tui.lastLayout.console))
+		return strings.Contains(flat, "pasted-from-clipboardand-more")
+	})
+
+	// Paste into a module pane: text goes to that module's stdin, line breaks kept.
+	r2, _ := findPane(tui.lastLayout, 2)
+	clip = "pasteA\npasteB\n"
+	term.click((r2.x0+r2.x1)/2, (r2.y0+r2.y1)/2)
+	waitFor(t, "gen 2 focused", func() bool { return tui.focus() == 2 })
+	pressKey(tui, keyPaste)
+	waitFor(t, "pasted lines reach gen 2 stdin", func() bool {
+		rows := initFrame(t, tui, term)
+		r, ok := findPane(tui.lastLayout, 2)
+		if !ok {
+			return false
+		}
+		txt := paneText(rows, r)
+		return strings.Contains(txt, "echo:pasteA") && strings.Contains(txt, "echo:pasteB")
+	})
+}
+
+// TestFullScreenConsoleCompletion checks Tab completion in the console:
+// commands, help topics, image/file paths (bare names and repo-root-relative
+// paths from a nested directory) and ambiguous candidate hints.
+func TestFullScreenConsoleCompletion(t *testing.T) {
+	root := t.TempDir()
+	build := filepath.Join(root, "research", "proto", "build")
+	bin := filepath.Join(root, "research", "verify", "bin")
+	if err := os.MkdirAll(build, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{"demo-one-meta.myx", "demo-two-meta.myx"} {
+		if err := os.WriteFile(filepath.Join(build, n), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.MkdirAll(filepath.Join(build, "nested"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(build, "nested", "demo-one-meta.myx"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(bin)
+
+	_, m, term, tui := newTUITest(t, 110, 32)
+	initFrame(t, tui, term)
+
+	// Command completion: unique prefix -> command + space.
+	typeKeys(tui, "lo")
+	pressKey(tui, keyTab)
+	if got := tuiInput(tui); got != "load " {
+		t.Errorf("completing %q gave %q, want %q", "lo", got, "load ")
+	}
+	// Ctrl+C clears the line, then help <topic> completion.
+	pressKey(tui, "\x03")
+	typeKeys(tui, "help un")
+	pressKey(tui, keyTab)
+	if got := tuiInput(tui); got != "help unload " {
+		t.Errorf("help completion gave %q, want %q", got, "help unload ")
+	}
+	pressKey(tui, "\x03")
+
+	// Ambiguous command: common prefix is filled and candidates are listed.
+	typeKeys(tui, "l")
+	pressKey(tui, keyTab)
+	if got := tuiInput(tui); got != "l" {
+		t.Errorf("ambiguous completion changed input to %q, want %q", got, "l")
+	}
+	waitFor(t, "ambiguous candidates listed", func() bool {
+		rows := initFrame(t, tui, term)
+		flat := framePlainText(rows)
+		return strings.Contains(flat, "•") && strings.Contains(flat, "load") && strings.Contains(flat, "list")
+	})
+	pressKey(tui, "\x03")
+
+	// Image completion by bare name: ambiguous LCP then unique completion.
+	typeKeys(tui, "load demo-")
+	pressKey(tui, keyTab)
+	if got := tuiInput(tui); got != "load demo-" {
+		t.Errorf("ambiguous image completion gave %q, want %q", got, "load demo-")
+	}
+	waitFor(t, "image candidates listed", func() bool {
+		rows := initFrame(t, tui, term)
+		flat := framePlainText(rows)
+		return strings.Contains(flat, "demo-one-meta.myx") && strings.Contains(flat, "demo-two-meta.myx")
+	})
+	typeKeys(tui, "o")
+	pressKey(tui, keyTab)
+	if got := tuiInput(tui); got != "load demo-one-meta.myx " {
+		t.Errorf("unique image completion gave %q, want %q", got, "load demo-one-meta.myx ")
+	}
+	pressKey(tui, "\x03")
+
+	// Repo-root-relative directory completion from a nested cwd: the temp
+	// workspace root is one of the search roots, so research/proto/build/nested
+	// completes even though the shell cwd is research/verify/bin.
+	typeKeys(tui, "load research/proto/build/nes")
+	pressKey(tui, keyTab)
+	if got := tuiInput(tui); got != "load research/proto/build/nested/" {
+		t.Errorf("dir completion gave %q, want %q", got, "load research/proto/build/nested/")
+	}
+	// Then complete a file inside it.
+	typeKeys(tui, "demo-o")
+	pressKey(tui, keyTab)
+	if got := tuiInput(tui); got != "load research/proto/build/nested/demo-one-meta.myx " {
+		t.Errorf("path file completion gave %q, want %q", got, "load research/proto/build/nested/demo-one-meta.myx ")
+	}
+	// `load ` + Tab without a prefix lists the available images.
+	pressKey(tui, "\x03")
+	typeKeys(tui, "load ")
+	pressKey(tui, keyTab)
+	waitFor(t, "bare load Tab lists images", func() bool {
+		rows := initFrame(t, tui, term)
+		flat := framePlainText(rows)
+		return strings.Contains(flat, "demo-one-meta.myx") && strings.Contains(flat, "demo-two-meta.myx")
+	})
+	// Tab on an empty console line still cycles focus (old behaviour).
+	pressKey(tui, "\x03")
+	if err := m.exec("load printer"); err != nil {
+		t.Fatal(err)
+	}
+	if f := tui.focus(); f != 0 {
+		t.Fatalf("focus = %d, want console", f)
+	}
+	pressKey(tui, keyTab)
+	waitFor(t, "empty-line Tab cycles focus", func() bool { return tui.focus() != 0 })
 }

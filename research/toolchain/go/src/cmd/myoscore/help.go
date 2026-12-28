@@ -24,16 +24,31 @@ const helpOverview = `▸ Vino / MyOS module console - quick guide
   Tabs: click a tab to focus that pane; the active tab is highlighted.
   Badges: ◉ running   ✔ exited N   ✖ error   ◦ idle   ◌ unmapped   ▸ typing, ▴ N = scrolled up N rows.
   Small terminals stack the console above the module panes automatically.
+  The footer always shows which pane gets your keys (also in the header: keyboard ▸ ...).
 
 ▸ Mouse
   click a pane or tab      focus it (keys then go there)
+  drag inside a pane       select text (highlighted); releasing copies the selection to the clipboard
   drag a divider           resize panes: console|modules divider, or between two module panes
   double-click a pane      zoom it to the whole body; double-click again (or Esc / click another) restores
   wheel over a pane        scroll that pane's history (title shows ▴ N while scrolled up)
 
+▸ Copy / paste
+  drag to select           select text in the console or any module pane; on release it is copied
+  Ctrl+Insert              copy the selection (or the whole visible text of the focused pane)
+  Ctrl+Shift+C             same as Ctrl+Insert (on terminals that deliver it; Ctrl+Insert always works)
+  Ctrl+V / Shift+Insert    paste into the console input line, or into the focused module's stdin
+  Pasting into the console turns line breaks into spaces; pasting into a module pane sends the
+  text (with line breaks) to that module's stdin. On Linux/macOS copy uses OSC 52 and paste
+  comes from the terminal's bracketed paste; unknown terminals simply ignore the escape.
+
 ▸ Keyboard
-  Tab / Shift+Tab          cycle focus: console -> gen1 -> gen2 -> ... -> console (Ctrl+] also works)
-  Esc                      restore the split layout when a pane is zoomed
+  Tab (console, while typing)  complete the word at the cursor: command names, image/file paths
+                               (load/update), help commands/topics, focus targets. Ambiguous
+                               matches fill the common prefix and are listed in the console log.
+  Tab (empty console / module pane)  cycle to the next pane; Shift+Tab cycles backwards;
+                               Ctrl+] also cycles from anywhere. Clicking works too.
+  Esc                      drop the text selection, or restore the split layout when a pane is zoomed
   Console focused:  type a command, Enter runs it; Up/Down = history; Left/Right/Home/End = move the
                     cursor; Backspace/Delete = edit; Ctrl+C clears the line; Ctrl+L clears the log;
                     Ctrl+D on an empty line exits; PageUp/PageDown scroll the log.
@@ -44,8 +59,8 @@ const helpOverview = `▸ Vino / MyOS module console - quick guide
   prefixed '[gen N]'; feed a module's stdin with 'input <id> <text...>', close it with 'eof <id>'.
 
 ▸ Commands (type 'help <command>' for a detailed page)
-  load <image.myx>         map a module image as a new generation (Ready, not running)
-  update <image.myx>       map a new generation and make it the default route
+  load <image>             map a module image as a new generation (Ready, not running)
+  update <image>           map a new generation and make it the default route
   activate <id> / switch   make a generation the default route
   rollback                 switch the default route back to the previous generation
   start [id]               run the entry in its own goroutine and return immediately
@@ -63,12 +78,17 @@ const helpOverview = `▸ Vino / MyOS module console - quick guide
   route <sub> ...          named routes: list | set | switch | rollback | acquire | release | run
   call <id> <sym> [a] [b]  call any function symbol in a module generation (e.g. myos/mod85.Type)
   focus <gen|console>      move the keyboard focus (same as clicking a pane or tab)
+  clear / cls              clear the console log (same as Ctrl+L)
   echo <text>              print text to the console log
   sleep <ms>               pause the command loop for a while
   help [command|topic]     this guide, or details for one command or topic
   quit / exit              leave the console (the host exits)
 
-▸ Topics: keys, mouse, layout, io, modules, routes, refs, unload, faults, help
+▸ Image paths: load/update accept absolute paths, paths relative to the current directory, paths
+  relative to the repository root, and bare names like 'mod98' or 'mod98-meta.myx' (looked up in
+  research/proto/build). Tab completes them; 'load' + Tab lists available images.
+
+▸ Topics: keys, mouse, layout, io, modules, routes, refs, unload, copy, complete, faults, help
 ▸ Demo scripts: research/verify/module-ctl-demo.txt (15-step management demo),
   research/verify/module-ctl-output-demo.txt (I/O separation and fault isolation demo).
 `
@@ -76,20 +96,27 @@ const helpOverview = `▸ Vino / MyOS module console - quick guide
 // helpPages holds the detailed page for every command and topic.
 var helpPages = map[string]string{
 	"load": `▸ load - map a module image as a new generation
-  usage:   load <image.myx>
+  usage:   load <image>
   Maps the .myx image, validates its manifest/ABI/relocations and registers a new
-  generation in state Ready. Nothing executes yet. The path is relative to the
-  loader's working directory (run from the repository root for the demo images).
-  The new generation becomes the current default route only if it is the first one;
-  use 'update' or 'activate' to switch, then 'start' / 'run' to execute it.
-  example: load research/proto/build/mod98-meta.myx
-           -> gen 1 loaded: myos/mod98.Run   ->  start 1  ->  click gen 1's pane and type
+  generation in state Ready. Nothing executes yet.
+  <image> can be:
+    * a bare name:  load mod98          (also mod98-meta.myx; looked up in research/proto/build)
+    * a path relative to the current directory:  load images/mod98-meta.myx
+    * a path relative to the repository root:    load research/proto/build/mod98-meta.myx
+    * an absolute path
+  Press Tab after 'load ' to list and complete the available images; paths are completed too.
+  The new generation becomes the current default route only if it is the first one; use
+  'update' or 'activate' to switch, then 'start' / 'run' to execute it.
+  A missing or bad image is reported as an error in the console - it never crashes the host.
+  example: load mod98
+           load mod98  ->  start 1  ->  click gen 1's pane and type
+           load research/proto/build/mod95-meta.myx
 `,
 	"update": `▸ update - map a new generation and make it the default route
-  usage:   update <image.myx>
-  Same as load, then switches the default route to the new generation. Existing
-  generations stay loaded (run them by id, or retire them later). Does not run the
-  new generation; use 'run' / 'start' afterwards.
+  usage:   update <image>
+  Same as load (same path rules and Tab completion), then switches the default route to
+  the new generation. Existing generations stay loaded (run them by id, or retire them
+  later). Does not run the new generation; use 'run' / 'start' afterwards.
   example: load mod79a  ->  run  ->  update mod79b  ->  run   (runs the new default)
 `,
 	"activate": `▸ activate / switch - make a generation the default route
@@ -111,27 +138,36 @@ var helpPages = map[string]string{
   mode: lines prefixed [gen N]), its stdin is the pane you focus (or 'input').
   When the entry returns/panics/os.Exit()s, the console prints "gen N (...) finished"
   and the pane badge becomes ✔/✖. Faults never take the host down.
-  example: load mod98-meta.myx  ->  start 1  ->  click the gen 1 pane and type hello
+  example: load mod98  ->  start 1  ->  click the gen 1 pane and type hello
 `,
 	"run": `▸ run - start a generation and wait for it to finish
   usage:   run [id]        (default: the current generation)
   Equivalent to 'start' followed by 'wait'. Best for one-shot modules (an entry that
   returns). For a module that keeps running (e.g. mod98 reading stdin), use 'start'
-  and 'input'/'eof' (or its pane) instead of 'run'.
+  and 'input'/'eof' (or its pane) instead of 'run' to feed it lines.
+  In line mode (ctl/script/piped stdin) there is no live keyboard: if the module
+  reads stdin, 'run' closes its stdin (EOF) so it can finish instead of deadlocking.
+  In the full-screen console stdin stays open, so you can click the module's pane and
+  type while 'run' waits.
   Prints: run gen N: <entry>() = <result>    or   error: gen N (<entry>): <reason>
-  example: load mod95-meta.myx  ->  run 1   (prints the module output + result 42)
+  example: load mod95  ->  run 1   (prints the module output + result 42)
+           run 1 on mod98  ->  42  (line mode: stdin is closed at EOF)
 `,
 	"wait": `▸ wait - wait for a started run to finish
   usage:   wait [id]        (default: the current generation)
   Waits for the generation's current (or last) run and prints its result:
   "wait gen N: <entry>() = <result>", or an error line for a panic/exit request.
+  In line mode a still-open module stdin is closed (EOF) before waiting, so a module
+  that reads stdin cannot deadlock the script; in the full-screen console it stays
+  open and you can type into the module's pane.
   example: start 1  ->  input 1 hello  ->  eof 1  ->  wait 1
 `,
 	"input": `▸ input - send one line to a module's stdin
   usage:   input <generation-id> <text...>
   Appends <text> plus a newline to the module's own stdin queue (the module reads it
   from os.Stdin just like typed input). In the full-screen console you can
-  alternatively click the module's pane and type directly; both feed the same stdin.
+  alternatively click the module's pane and type (or paste) directly; both feed the
+  same stdin.
   example: input 2 hello world
            -> module reading stdin sees "hello world\n"
 `,
@@ -164,14 +200,22 @@ var helpPages = map[string]string{
   usage:   drain <generation-id>
   Waits until a Draining (or Retired) generation has zero references, then prints
   "drained gen N: refs=0". Use after releasing the last caller reference.
+  It fails with an explanation if the generation is still Active (the current default
+  route) or Ready: switch the default route away first. When refs are already 0 you
+  can go straight to 'retire'.
 `,
 	"retire": `▸ retire - retire a generation
   usage:   retire <generation-id>
   Marks the generation Retired so its mapping may be unmapped later. Requirements:
   state Draining, refs=0, not the current generation, not used by any named route,
-  and not held by a host reference. Errors: "generation busy" (references remain) or
-  "invalid generation state".
-  example: switch 3  ->  retire 2  ->  unload 2
+  and not held by a host reference.
+  If it is still the current default route ('Active'), switch to another generation
+  first ('switch <other-id>', or 'load <image>' then 'switch <new-id>'). A 'Ready'
+  generation (loaded but never current) must be made current once and then switched
+  away, or just retire a generation that is already Draining.
+  Errors: "generation busy" (references remain) or a message saying which state
+  blocked the retire.
+  example: switch 2  ->  retire 1  ->  unload 1
 `,
 	"hold": `▸ hold / drop - hidden host uintptr reference (for demos)
   usage:   hold <generation-id>      drop <generation-id>
@@ -185,9 +229,19 @@ var helpPages = map[string]string{
   Requirements: the generation is Retired, no references, no running module goroutine,
   no host globals/heap pointing into its mapping. On success prints
   "unload gen N: ok (mapping released)"; otherwise the mapping is restored and an
-  error explains why ("unload refused: ..."). Unload never kills running code: a module
-  still executing makes unload refuse, so let it finish first ('eof' / its own return).
-  example: retire 2  ->  unload 2  ->  list   (gen 2 shows unmapped)
+  error explains why (the console adds a hint about what to do next).
+  Getting there:
+    1. switch the default route away from the generation (it becomes Draining);
+    2. let its module finish if it is running ('eof <id>' / Ctrl+D in its pane, or wait);
+    3. retire it ('retire <id>');    4. unload it ('unload <id>').
+  Unrelated modules are independent: you can load mod95 and mod98, use both, and
+  unload either one (after retiring it) while the other stays loaded and running.
+  Generations of the SAME module (hot-update family, e.g. mod79a -> mod79b) share
+  canonical Go types/itabs owned by the earliest generation that introduced them, so
+  a newer generation can hold pointers into an older one: unload such a family from
+  newest to oldest (retire+unload the newer generation first).
+  example: load mod95  ->  load mod98  ->  activate 1  ->  run 1  ->  switch 2
+           ->  retire 1  ->  unload 1     (gen 2 may stay loaded/running)
 `,
 	"route": `▸ route - named routes
   usage:   route list
@@ -212,6 +266,13 @@ var helpPages = map[string]string{
   or to that module's stdin. In line mode there is no focus; the command reports that.
   example: focus 2  ->  type hello + Enter   (goes to gen 2's stdin)
 `,
+	"clear": `▸ clear / cls - clear the console log
+  usage:   clear        cls
+  Empties the management console pane (scrollback, command history stays available with
+  Up/Down). Ctrl+L does the same while the console has focus. Module panes keep their
+  own output; use 'clear' only affects the console. In line mode the script log is the
+  process output and is not erased.
+`,
 	"echo": `▸ echo - print text to the console log
   usage:   echo <text...>
   Prints the text as a management-console line (useful to separate demo sections in
@@ -229,28 +290,62 @@ var helpPages = map[string]string{
   Line mode also exits at end of script / stdin EOF.
 `,
 	"help": `▸ help - full guide and per-command pages
-  usage:   help              this overview (screen, mouse, keyboard, command index)
+  usage:   help              this overview (screen, mouse, clipboard, keyboard, command index)
            help <command>    detailed page for one command (e.g. help input)
-           help <topic>      keys, mouse, layout, io, modules, routes, refs, unload, faults
+           help <topic>      keys, mouse, layout, io, modules, routes, refs, unload, copy, complete, faults
 `,
 	"keys": `▸ topic: keyboard reference
-  global       Tab / Shift+Tab cycle focus (Ctrl+] also cycles) • Esc restores a zoomed pane
-  console      Enter run • Up/Down history • Left/Right/Home/End cursor • Backspace/Delete edit
+  global       Tab in a module pane (or empty console) cycles panes; Shift+Tab / Ctrl+] cycle from anywhere
+               Esc drops the selection, or restores a zoomed pane
+  console      typing + Tab completes commands / image paths / help topics / focus targets
+               Enter run • Up/Down history • Left/Right/Home/End cursor • Backspace/Delete edit
                Ctrl+C clear line • Ctrl+L clear log • Ctrl+D (empty line) exit
+               Ctrl+V / Shift+Insert paste • Ctrl+Insert / Ctrl+Shift+C copy selection (or pane text)
                PageUp/PageDown scroll the console log
   module pane  all printable keys + arrows + Ctrl+C go to that module's stdin
                Enter sends a newline • Ctrl+D closes its stdin (EOF) • Tab switches pane
-               PageUp/PageDown scroll its output
+               Ctrl+V / Shift+Insert paste into that module's stdin • PageUp/PageDown scroll its output
   line mode    no keys; use input/eof/start/wait and script commands
 `,
 	"mouse": `▸ topic: mouse reference
   click a pane or tab      focus it; the focused pane gets a highlighted border + ▸ typing
   click a tab              same as clicking the pane (tabs also work for zoomed panes)
+  drag inside a pane       select text between two cells (reverse-blue highlight); releasing copies
+                           the selection to the clipboard and shows "copied N chars" in the footer
   double-click a pane/tab  zoom that pane to the whole body; double-click again to restore
   drag the divider         between console and modules: change the console width (or height
                            in the stacked layout); between two module panes: change their heights
   wheel over a pane        scroll that pane's history up/down; ▴ N in the title shows the offset
   For scripts/pipes (line mode) mouse events do not exist; use input/eof and start/wait.
+`,
+	"copy": `▸ topic: copying and pasting
+  Select with the mouse: press inside the console log or a module pane and drag; the selected
+  cells are highlighted. Releasing the button copies the selected text to the system clipboard
+  (Windows clipboard; on Linux/macOS via OSC 52) and the footer shows "copied N chars".
+  Esc or any key/click clears the highlight.
+  Keyboard:
+    Ctrl+Insert  or Ctrl+Shift+C    copy the selection; with no selection, copy the visible
+                                    text of the focused pane (console log or module output)
+    Ctrl+V       or Shift+Insert    paste: into the console input line (line breaks become
+                                    spaces) when the console is focused, or into the focused
+                                    module's stdin (line breaks preserved) when a module pane is focused
+  On Windows the key handling uses the console's raw key events, so copy/paste work without
+  QuickEdit. On Linux/macOS copy uses the OSC 52 terminal escape and paste is delivered by the
+  terminal's bracketed paste (mode 2004). Terminals that do not support OSC 52 ignore the copy.
+`,
+	"complete": `▸ topic: Tab completion
+  In the console (while the input line is not empty) Tab completes the word at the cursor:
+    * first word       command names: lo<Tab> -> load ; un<Tab> -> unload
+    * load/update      image and file paths: mod<Tab> lists images like mod95-meta.myx;
+                       research/proto/b<Tab> -> research/proto/build/ ; load <Tab> lists all images
+                       (bare names, paths relative to the current directory or the repository
+                       root, and directory names are all completed)
+    * help             command and topic names: help un<Tab> -> help unload
+    * focus            'console' and generation ids
+  One match is inserted completely (plus a space for files/commands). Several matches fill the
+  longest common prefix and are listed as a "• ..." hint line in the console log; keep typing to
+  narrow, or press Tab again. Tab on an empty console line (or inside a module pane) cycles panes
+  instead; Shift+Tab / Ctrl+] always cycle.
 `,
 	"layout": `▸ topic: layout
   Wide terminals (>= 88 columns): console on the left, module panes stacked on the right.
@@ -287,11 +382,15 @@ var helpPages = map[string]string{
   acquire adds a caller reference; 'retire' requires refs=0 (else "error: generation busy").
   'drain' waits for refs to reach 0. 'release' drops a reference. References protect a
   generation from retirement while someone is still using it.
+  retire also requires the generation to be Draining and neither current nor routed:
+  switch the default route away first. A Ready generation must be made current once and
+  then switched away before it can become Draining.
 `,
 	"faults": `▸ topic: fault containment
   * Module calls os.Exit: intercepted, reported as an error for that generation only.
   * Module panics: recovered by the host, reported as "module panic: ...".
   * Module blocks forever: only that module waits; the console and other modules keep working.
+  * Bad image path / bad image: reported as an error in the console; the host keeps running.
   * Run 'ctl research/verify/module-ctl-output-demo.txt' to see mod95/mod98/mod96/mod97 in action.
 `,
 }

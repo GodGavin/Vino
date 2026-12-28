@@ -2753,12 +2753,21 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 
 ### 1.172 macOS `unload gen 2` 偶发被拒根因修复（go1.26.0 分支）
 
+> 注：随后按反馈修复“独立模块卸载互相阻塞”（canonical 类型只在同家族内统一）并新增 TUI 复制粘贴、Tab 补全、`clear` 清屏、路径解析与可操作错误提示，见 1.173。
+
 - 与 main 同步的根因与修复（见 main 报告 1.174）：macOS 低地址映射与 noscan 数据缓冲（字符串/`[]byte`）中的字节字重合导致 `myosHeapHasRef` 保守扫描误报；`myosHeapHasRef` 现跳过 noscan 堆对象，真实引用路径（goroutine PC、全局区、指针槽位、`hold` 的 `[]unsafe.Pointer`）保持；`unload` 重试收窄为非 held 瞬态拒绝（≤4 次）。
 - 验证：本地 1.26 工作树 `cmd/myoscore` 16 项测试通过；Windows 5/5 次 `module-ctl-demo`（含 hold 拒绝 + `unload gen 2: ok`）通过；重新构建并提交本分支三端宿主与 manifest（go1.26.0）。
 
 - **CI 结果**：`main` commit `a5298c8326f3e68290771e5c6ff53010f80453b4`：Linux [52137203137](https://github.com/GodGavin/Vino/actions/runs/52137203137)、Windows [52137203076](https://github.com/GodGavin/Vino/actions/runs/52137203076)、macOS [52137203172](https://github.com/GodGavin/Vino/actions/runs/52137203172) 全绿（含 Go 自带测试；main-darwin 首次尝试的 Go 自测失败于上游计时敏感项 `cmd/internal/testdir Test/maplinear.go`（iterdelete: too slow，与本次改动无关），重跑失败 job 后通过；`.myx` 自测含 `module-ctl-demo` 5 次重复 + 定向卸载 ×5、`module-output-and-faults`、`default-mode-console`、`host-stays-alive` 等；`cmd/myoscore` 16 项测试随 Go 自测在 Linux/Windows/macOS 运行）；`go1.26.0` commit `5c9860657528cf8bc38eb1e1bd730386465c7375`：Linux [52137422874](https://github.com/GodGavin/Vino/actions/runs/52137422874)、Windows [52137422865](https://github.com/GodGavin/Vino/actions/runs/52137422865)、macOS [52137422858](https://github.com/GodGavin/Vino/actions/runs/52137422858) 全绿（含 Go 自带测试）。macOS 上 5 次 `module-ctl-demo` 重复（含 `unload gen 2: ok` 与 `hold` 拒绝）在本次 CI 全部通过，验证了 noscan 修复。
 
 - **CI 结果**：`main` commit `4c8ae945a45deefe9c7e050a426a44c2ddb277de`：Linux [52143197676](https://github.com/GodGavin/Vino/actions/runs/52143197676)、Windows [52143197671](https://github.com/GodGavin/Vino/actions/runs/52143197671)、macOS [52143197739](https://github.com/GodGavin/Vino/actions/runs/52143197739) 全绿（含 Go 自带测试；`.myx` 自测含 `module-ctl-demo` 5 次重复 + 定向卸载 ×5、`module-output-and-faults`、`default-mode-console`、`host-stays-alive` 等；`cmd/myoscore` 16 项测试随 Go 自测在 Linux/Windows/macOS 运行；此前 `a5298c83`（与本次提交代码完全相同、仅文档不同的前置提交）的 main-darwin 首跑曾失败于上游计时敏感测试 `cmd/internal/testdir Test/maplinear.go`（iterdelete: too slow，与本项目改动无关），同一代码在 `4c8ae945` 三端一轮通过）；`go1.26.0` commit `e79013699d63ab599e275f2c4a2845c976174a13`：Linux [52143124304](https://github.com/GodGavin/Vino/actions/runs/52143124304)、Windows [52143124275](https://github.com/GodGavin/Vino/actions/runs/52143124275)、macOS [52143124323](https://github.com/GodGavin/Vino/actions/runs/52143124323) 全绿（含 Go 自带测试）。macOS 上 5 次 `module-ctl-demo` 重复（含 `unload gen 2: ok` 与 `hold` 拒绝）与 16 项 `cmd/myoscore` 测试均通过，验证了 noscan 修复与 TUI 改进。
+
+### 1.173 独立模块卸载互不阻塞（canonical 类型按家族限定）与 TUI 复制粘贴/Tab 补全/清屏/路径/错误提示（go1.26.0 分支）
+
+- **与 main 同步**：`runtime/myos_register.go` 的 `myosModuleFamily` + `myosTypelinksInitModule` 家族限定（1.26 的 `typeOff`/`typelinks` 版本，同样只在同家族内统一匿名/标准库生成类型）；`cmd/myoscore` 新 `clipboard*.go`/`complete.go`、`ui.go` 选择/复制/粘贴/notice/clear、`term*.go` `EvPaste`/Insert/Ctrl+Shift+C/bracketed paste、`help.go` 更新、`console.go` 路径解析/错误提示/`prepareWait`/首次 load 自动路由、`console_test.go` 21 项；三端 loader `ctlHost.Load/Unload` recover。
+- **1.26 分支注意**：`bench.go/generation.go/image.go/imageparse.go/initorder.go/layout.go/manifest.go/moduledata.go/reloc.go/typecanon.go/types.go` 保持 1.26 专属版本；共享文件已同步；1.26 工作树 21 项单测通过、Linux/Darwin 交叉编译通过。
+- **验证**：本地 Windows 1.26 宿主 `mod46/53/54/55`、`mod85a/b` 跨代类型/itab、`hot-update`、`ctl demo ×5` 通过；真实控制台 E2E 与 main 相同脚本。
+- **CI**：见 README“最近一次三端全绿（含 Go 自带测试）”。
 
 ## 2. 跨 OS 与宿主机制验证
 
