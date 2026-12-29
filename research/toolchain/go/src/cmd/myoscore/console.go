@@ -17,6 +17,16 @@ import (
 	"time"
 )
 
+// entryResultSuffix renders " = <r>" for entry functions that return a value.
+// A plain Go program's entry is main.main, which returns nothing: the module
+// prints its own output and the register value after the call is meaningless.
+func entryResultSuffix(entry string, r int) string {
+	if entry == "main.main" {
+		return ""
+	}
+	return fmt.Sprintf(" = %d", r)
+}
+
 // CtlHost is the loader-side adapter used by the module-management console.
 // The console owns generation and route policy and all terminal I/O; the host
 // owns mapping images, calling module code and physically unmapping modules.
@@ -610,7 +620,7 @@ func (st *Manager) exec(line string) error {
 					m.out("error: gen %d (%s): %v\n", id, entry, run.err)
 					return
 				}
-				m.out("run gen %d: %s() = %d\n", id, entry, run.result)
+				m.out("run gen %d: %s()%s\n", id, entry, entryResultSuffix(entry, run.result))
 			}(id, cg.entryName, run)
 			return nil
 		}
@@ -619,7 +629,7 @@ func (st *Manager) exec(line string) error {
 		if run.err != nil {
 			return fmt.Errorf("gen %d (%s): %v", id, cg.entryName, run.err)
 		}
-		m.out("run gen %d: %s() = %d\n", id, cg.entryName, run.result)
+		m.out("run gen %d: %s()%s\n", id, cg.entryName, entryResultSuffix(cg.entryName, run.result))
 	case "wait":
 		def, err := m.currentGen()
 		if err != nil && arg(1) == "" {
@@ -657,7 +667,7 @@ func (st *Manager) exec(line string) error {
 		if run.err != nil {
 			return fmt.Errorf("gen %d (%s): %v", id, cg.entryName, run.err)
 		}
-		m.out("wait gen %d: %s() = %d\n", id, cg.entryName, run.result)
+		m.out("wait gen %d: %s()%s\n", id, cg.entryName, entryResultSuffix(cg.entryName, run.result))
 	case "input":
 		if len(fields) < 3 {
 			return fmt.Errorf("usage: input <generation-id> <text...>")
@@ -1113,7 +1123,7 @@ func (st *Manager) execRoute(fields []string) error {
 					m.out("error: gen %d (%s): %v\n", id, entry, run.err)
 					return
 				}
-				m.out("run route %s -> gen %d: %s() = %d\n", route, id, entry, run.result)
+				m.out("run route %s -> gen %d: %s()%s\n", route, id, entry, entryResultSuffix(entry, run.result))
 			}(route, id, cg.entryName, run)
 			return nil
 		}
@@ -1122,7 +1132,7 @@ func (st *Manager) execRoute(fields []string) error {
 		if run.err != nil {
 			return fmt.Errorf("gen %d (%s): %v", id, cg.entryName, run.err)
 		}
-		m.out("run route %s -> gen %d: %s() = %d\n", fields[2], id, cg.entryName, run.result)
+		m.out("run route %s -> gen %d: %s()%s\n", fields[2], id, cg.entryName, entryResultSuffix(cg.entryName, run.result))
 	default:
 		return fmt.Errorf("unknown route subcommand %q", sub)
 	}

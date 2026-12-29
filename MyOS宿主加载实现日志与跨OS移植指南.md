@@ -2340,6 +2340,16 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 4. 实测：crossos hello（slices 泛型）运行 `hello from crossos [1 2 3]`；`-myoshost=windows` 模块 `GOOS= windows ... windows-only-file`；crossos→crossos 依赖绑定/缺失报错/卸载保护；crossos→host=windows（platwin 由 `-myoshost=windows` 构建，appw 依赖之）`appw: platform says windows-native-impl`；重复构建覆盖成功；旧式 asm 构建兼容；66 镜像 hash 不变。
 5. 下一步：语料改普通 Go 程序并重建镜像/hash/脚本/测试；CI 更新；go1.26.0 同步。
 
+### 2.142 语料改普通 Go 程序 + 全部镜像 `GOOS=myos go build` 重建
+
+1. `convert-corpus.py`：66 crossos + prog82 → `module myos/<pkg>`、根 `package main` + `main.go`（入口 `main.main`）；版本对共享模块名；删 `main/` 驱动。
+2. harness：`ModuleName()`；按模块名分派、按 `main.*` 符号驱动（`main.Run`/`SumSlice`/`MaxInt`/`Save`、`main.r`/`result`/`global`/`ch`、`type:main.*`）；mod44 走 main.main；期望随 main 包名调整（62→6、63→5、65→14）；bench 按模块名；loader `*_TEST` 用 `moduleResultAddr`/`moduleEntryAddr`；console 对 `main.main` 不打印返回值。
+3. mod85 类型移入 `myos/mod85/mod85` 子包恢复跨代 type/itab 统一（实测相等）。
+4. `rebuild-crossos-images.py` → `GOOS=myos go build`（crossos）、`-myoshost=`（OS 专用）；重跑 66+4 镜像；hash 清单更新。
+5. 三端脚本期望改 `main.main`/`main.Type`/`main.Itab`；ctl 演示同步。
+6. 本机 Windows：66 镜像 MYOS_TEST 全过；dynamic/unload/typed/负例/hot/cross-gen/ctl 5 遍/output/faults/default-console/target 全过。
+7. 待做：deps/asm/wecron 演示改造；CI workflow；go1.26.0；三端 CI。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。

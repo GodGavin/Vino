@@ -73,10 +73,10 @@ status
 echo === 14. cross-gen symbols: load mod85a/b as gen5/gen6 ===
 load research/proto/build/mod85a-meta.myx
 load research/proto/build/mod85b-meta.myx
-call 5 myos/mod85.Type
-call 6 myos/mod85.Type
-call 5 myos/mod85.Itab
-call 6 myos/mod85.Itab
+call 5 main.Type
+call 6 main.Type
+call 5 main.Itab
+call 6 main.Itab
 
 echo === 15. final state ===
 list

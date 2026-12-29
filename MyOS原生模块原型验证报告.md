@@ -3090,6 +3090,17 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
   - 重复构建覆盖已有 `.myx` 成功；旧式 asm 演示（显式 `-myos*` ldflags、桩 GOROOT）仍能构建（兼容路径）；66 个已提交镜像未变（hash 清单不变）。
 - **下一步**：语料改成普通 Go 程序形态并重建 66 镜像/更新 hash/脚本/测试；CI 步骤更新（安装合同到 GOROOT、新构建用例、完整合同重生成校验）；`go1.26.0` 同步。
 
+### 1.194 语料改为普通 Go 程序（package main / main.main），全部镜像用 `GOOS=myos go build` 重建；三端 E2E 同步
+
+- **模块转换**（`research/verify/convert-corpus.py`）：66 个 crossos 模块 + `prog82`：`go.mod` → `module myos/<pkg>`（成对版本共享模块名：prog79a/b → `myos/mod79`、prog85a/b → `myos/mod85`）；逻辑文件移到模块根、改 `package main`；删除 `main/main.go` 驱动，新增根 `main.go`（`func main()`，入口 `main.main`）；prog44 保持根 main 程序（仅模块路径改 `myos/mod44`）；prog67 的 `mod67/sub` → `sub`（import `myos/mod67/sub`）；prog49 不在 crossos 集合（保持原样）。`go build` 编译：66/66 通过；`prog82` 用 `-myoshost=windows|linux` 构建通过。
+- **host 侧**：`myoscore/harness.go` 的 `HarnessEnv` 增加 `ModuleName()`；harness 按**模块名**（镜像记录 15 = go module path）分派用例，按**符号名**驱动模块入口（`main.Run`/`main.SumSlice`/`main.MaxInt`/`main.Save`）与模块内部符号（`main.r`/`main.result`/`main.global`/`main.ch`/`type:main.I`/`type:main.T`/`type:main.impl`）；mod44 走 `main.main`；mod60 断言消息 `main.T`/`main.I`；反射类期望随 `main` 包名调整（mod62 6、mod63 5、mod65 14）。`bench.go` 按模块名分派；三端 loader 的 `*_TEST` 模式改调 `main.Run`（`moduleResultAddr`）/`main.SumSlice` 等（`moduleEntryAddr`）；`console.go` 对 `main.main` 不显示无意义的 `= <寄存器值>`（`run/wait/route …: main.main()`）。
+- **mod85 跨代类型/itab 共享**：模块类型移入子包 `myos/mod85/mod85`（包路径 `myos/mod85/...` 才被运行时视为模块类型并跨代统一），`main.Type`/`main.Itab` 转发；实测 `hot-gen1-type == hot-gen2-type`、`hot-gen1-itab == hot-gen2-itab`。
+- **构建/清单**：`rebuild-crossos-images.py` 重写为普通 `go build`：crossos 模块 `GOOS=myos go build -o build/<name>-meta.myx .`；OS 专用模块 `-myoshost=windows|linux`；构建前跑源码门禁 + 不透明按值门禁；`crossos-image-hashes.txt` 刷新 66 条。全部 66+4 镜像已重建。
+- **测试脚本**：`run-linux-native.sh`/`run-darwin-native.sh`/`run-windows-native.ps1` 的 console 期望改为 `main.main`（`gen N loaded: main.main`、`run gen N: main.main()`、`wait gen N: main.main()`、`error: gen N (main.main): …`），版本区分由模块自身输出（`[gen N] 2` 等）；ctl 演示 `call 5 main.Type`/`main.Itab`；`module-ctl-demo.txt` 同步。
+- **本机验证（Windows host，新 host loader 用 fork 源码重建）**：66 镜像 `MYOS_TEST` 全部通过（marker/断言/`meta-image-ok`）；剩余分节全部通过：dynamic-load、unload-refuse、typed-unload、manifest/abi/buildid/签名负例、abi-mismatch、hot-update（`hot-gen2-after-unload=2` 等）、cross-gen type/itab、module-ctl-demo 5 遍、module-output-and-faults（`[gen N]` 前缀、mod96 os.Exit 截获、mod97 panic 隔离）、default-mode-console、target-windows、os-specific-windows（mod82-win `Run()=2`）、target-mismatch-linux。
+- 说明：`module-ctl-demo` 的 unload 校验偶发（1/6 次）在 GC 前看到 loader 自身堆对象引用（unload 重试窗口），重跑/重复 5 遍均通过；属既有 unload 校验的瞬态窗口。
+- **待做**：依赖演示（dep1/app1/plat1/appwin/wecronx）改新构建方式（去掉 sha 钉扎演示）；asm/WeCronGo 演示改普通 Go 程序 + `-myoshost=windows`；CI 工作流更新（合同安装到 `$GOROOT/myos`、新构建用例、重建步骤）；`go1.26.0` 维护线；全量三端 CI 绿。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码

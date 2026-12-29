@@ -562,15 +562,47 @@ func forceRecover() (r int) {
 	panic("force")
 }
 
+// moduleEntryAddr returns the module's entry function used by the host-side
+// conformance harness and benchmarks. Modules are normal Go programs (entry
+// main.main, which returns nothing); the tests drive the module's exported
+// function (main.Run / main.SumSlice / main.MaxInt / main.Save) by symbol.
+func moduleEntryAddr(lm *loadedModule) uintptr {
+	sym := "main.Run"
+	switch lm.moduleName {
+	case "myos/mod8":
+		sym = "main.SumSlice"
+	case "myos/mod14":
+		sym = "main.MaxInt"
+	case "myos/mod72", "myos/mod73", "myos/mod74":
+		sym = "main.Save"
+	}
+	if a, ok := lm.syms[sym]; ok {
+		return a
+	}
+	return lm.entryAddr
+}
+
+// moduleResultAddr returns the module function whose return value the
+// scripted host tests compare (main.Run). The image entry main.main returns
+// nothing.
+func moduleResultAddr(lm *loadedModule) uintptr {
+	if a, ok := lm.syms["main.Run"]; ok {
+		return a
+	}
+	return lm.entryAddr
+}
+
 type harnessEnv struct {
-	entryName string
-	entryAddr uintptr
+	entryName  string
+	moduleName string
+	entryAddr  uintptr
 	syms      map[string]uintptr
 	offsets   map[string]uint64
 	gcData    *uint8
 }
 
 func (e *harnessEnv) EntryName() string                   { return e.entryName }
+func (e *harnessEnv) ModuleName() string                  { return e.moduleName }
 func (e *harnessEnv) EntryAddr() uintptr                  { return e.entryAddr }
 func (e *harnessEnv) Call(fn uintptr, a, b int) int       { return callAdd(fn, a, b) }
 func (e *harnessEnv) SymAddr(name string) (uintptr, bool) { v, ok := e.syms[name]; return v, ok }
@@ -896,7 +928,7 @@ func main() {
 		panic("no image")
 	}
 	if dynamic && len(loaded) == 1 {
-		fmt.Printf("dynamic-gen1=%d\n", callAdd(loaded[0].entryAddr, 0, 0))
+		fmt.Printf("dynamic-gen1=%d\n", callAdd(moduleResultAddr(loaded[0]), 0, 0))
 	}
 	fmt.Printf("hostBase=%x makeslice=%x morestack=%x export-makeslice=%x export-morestack=%x target=%q\n", hostBase, syms["runtime.makeslice"], syms["runtime.morestack_noctxt"], exports["runtime.makeslice"].Addr, exports["runtime.morestack_noctxt"].Addr, loaded[0].target)
 	if len(loaded) > 1 || (dynamic && len(paths) > 1) {
@@ -940,7 +972,7 @@ func main() {
 			if err != nil {
 				panic(err)
 			}
-			r := callAdd(modsByGen[g.ID].entryAddr, 0, 0)
+			r := callAdd(moduleResultAddr(modsByGen[g.ID]), 0, 0)
 			mgr.Release(g)
 			return r
 		}
@@ -948,7 +980,7 @@ func main() {
 		if err != nil {
 			panic(err)
 		}
-		fmt.Printf("hot-gen1=%d\n", callAdd(loaded[0].entryAddr, 0, 0))
+		fmt.Printf("hot-gen1=%d\n", callAdd(moduleResultAddr(loaded[0]), 0, 0))
 		if err := mgr.Switch(gens[1].ID); err != nil {
 			panic(err)
 		}
@@ -990,7 +1022,7 @@ func main() {
 				if err != nil {
 					panic(err)
 				}
-				r := callAdd(routeMods[g.ID].entryAddr, 0, 0)
+				r := callAdd(moduleResultAddr(routeMods[g.ID]), 0, 0)
 				rm.Release(g)
 				return r
 			}
@@ -1043,6 +1075,7 @@ func main() {
 	entryAddr := lm.entryAddr
 	env := &harnessEnv{
 		entryName: entryName,
+		moduleName: lm.moduleName,
 		entryAddr: entryAddr,
 		syms:      lm.syms,
 		offsets:   lm.offsets,
@@ -1058,7 +1091,7 @@ func main() {
 		return
 	}
 	if os.Getenv("MYOS_UNLOAD_REFUSE_TEST") != "" {
-		entry := lm.entryAddr
+		entry := moduleResultAddr(lm)
 		unloadTestSlice = []unsafe.Pointer{unsafe.Pointer(entry)}
 		err := unloadModule(lm)
 		unloadTestSlice = nil
@@ -1072,7 +1105,7 @@ func main() {
 		return
 	}
 	if os.Getenv("MYOS_BENCH") != "" {
-		myoscore.RunBench(entryName, entryAddr, callAdd)
+		myoscore.RunBench(lm.moduleName, entryName, moduleEntryAddr(lm), callAdd)
 	}
 }
 

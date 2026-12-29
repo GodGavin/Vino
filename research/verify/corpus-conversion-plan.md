@@ -1,0 +1,97 @@
+# 语料改普通 Go 程序（转换清单，2026-12-29）
+
+目标形态（用户 2026-12-29 更正）：每个模块=普通 Go 程序：`package main` + `func main()`，入口
+`main.main`；镜像用 `GOOS=myos go build -o <name>-meta.myx .`（crossos）或
+`GOOS=myos go build -myoshost=windows -o ... .`（OS 专用）直接产出；模块名=Go module path
+（`myos/modXX`）；依赖=非 vendored 外部模块（`require`+`replace`）。
+
+## 1. 模块目录转换（66 crossos + 4 targeted + plat1/wecron/dep/app/asm 演示）
+
+每个 `research/proto/progXX/`（现为 `module myos` + `modXX/mod.go` package modXX + `main/main.go` 驱动）：
+
+1. `go.mod` → `module myos/<pkg>`（如 prog79a/prog79b 均为 `myos/mod79`；prog85a/b 为 `myos/mod85`）。
+2. `modXX/*.go` → 移到 prog 根，`package modXX` → `package main`（符号从 `myos/modXX.*` 变 `main.*`：
+   `main.Run`、`main.SumSlice`、`main.MaxInt`、`main.Save`、`main.r`、`main.result`、`main.global`、
+   `main.ch`、`main.Type`、`main.Itab`、`type:main.I` …）。prog67 的 `mod67/sub/` → `sub/`（import
+   `myos/mod67/sub`）。prog49 若 import `myos/mod46` → 改成模块内子包（`myos/mod49/mod46` 或合并）。
+3. 删除 `main/main.go` 驱动，写新的根 `main.go`（package main，`func main()`）：
+   - 跑本模块逻辑（原 harness 的断言搬进来）：`Run()`/`SumSlice(3)`/`MaxInt(3,7)` 等调用与
+     `if r != 期望 { panic/os.Exit }`；
+   - 打印原 harness/脚本期望的 marker（`module-...-ok`、`SumSlice(3)=3 (want 3)` 等），并把
+     版本区分的值自己打印（如 mod79a 打印 `dynamic-gen1=1` / mod79b 的 v2 值），供脚本 grep；
+   - mod44：`var result int` + `init(){result=41}` + `main(){result++}`（已有，保持包 main）；
+   - mod35：`Run()` 后 `r` 应为 3，由模块自己断言并打印（host 侧 `main.r` 读取可保留作双重检查）；
+   - mod46：`global`（interface 值）由 host harness 用 `type:main.I` 修补 itab 后调 `Run()`；
+     host 输出 `module-interface-canonical-ok`；
+   - mod51：`ch` 的 GC mask 由 host 检查（`main.ch`）→ `gc-mask-ok`；
+   - mod96：`main()` 调 `os.Exit(7)`（host 截获 → `module requested exit (code 7): ignored; host keeps running`）；
+   - mod97：`main()` panic("mod97 boom")（host 报错 `module panic: mod97 boom`）。
+
+## 2. host 侧（fork 工具链内）
+
+- `cmd/myoscore/harness.go`（`RunTests`）：改成通用：
+  - 打印 `FuncForPC=<entry>`（`main.main`）；
+  - 若 `main.global` 存在：用 `type:main.I` + host `mod46.I` 的 itab 修补（原 mod46 逻辑），打印
+    `module-interface-canonical-ok`；若 `main.ch` 存在：GC mask 检查 → `gc-mask-ok`；
+  - `env.Call(entryAddr,0,0)`，捕获 `ModuleExitPanic`（打印 `module requested exit (code %d): ignored; host keeps running`），
+    其他 panic 重新抛出（脚本期望 rc!=0）；
+  - 若 `main.result` 存在：`result=<v> (want 42)` + `module-init-main-ok`（mod44）；
+  - 若 `main.r` 存在：`r-after=<v> (want 3)`（mod35）。
+- `cmd/myoscore/bench.go`：`MYOS_BENCH` 的入口 switch（`myos/mod8.SumSlice` 等）→ 按镜像/模块名
+  （`myos/mod8`/`myos/mod14`…）选择要 call 的符号：`main.SumSlice`/`main.MaxInt`/`main.Run`，或改由
+  模块自己打印基准值。
+- `cmd/myosmeta/main.go`、`cmd/myosmetalinux/main.go`、`cmd/myosmetadarwin/main.go` 的 *_TEST 模式
+  （`MYOS_ROUTE_TEST`/`MYOS_DYNAMIC_LOAD`/`MYOS_UNLOAD_TEST`/`MYOS_UNLOAD_TYPED_TEST`/
+  `MYOS_UNLOAD_REFUSE_TEST`/`MYOS_ROUTE_TABLE`）：其中按入口名/符号名查找处（如 `myos/mod79.Run`、
+  `myos/mod85.Type`/`Itab`、`myos/mod95`、`myos/mod98`、`myos/mod96`、`myos/mod97`）改为
+  `main.main`/`main.Type`/`main.Itab`；返回值语义改由模块打印（`main()` 无返回值）。
+- console `list`/`run`/`wait` 显示：入口名变为 `main.main`；建议 `list` 增列模块名（记录 15）或把
+  `Entry` 展示为 `<module> (main.main)`；`run`/`wait` 对 `main.main` 不打印 `= <r>`（void），
+  改为 `run gen N: <module> main.main()`（同时保留旧格式对非 main 入口的兼容）。
+
+## 3. 测试脚本（三端 + ctl 演示 + 其它）
+
+- `research/verify/run-linux-native.sh`、`run-windows-native.ps1`、`run-darwin-native.sh`：
+  - 每模块 `meta-image-*-ok` 与 `module-*-ok` 检查基本不变（marker 改由模块打印）；
+  - console 期望串 `gen 1 loaded: myos/mod79.Run` → `gen 1 loaded: main.main`（或新展示格式）；
+    `run gen 2: myos/mod79.Run() = 2` → `run gen 2: main.main()` + 模块打印的版本 marker；
+    `wait gen 1: myos/mod95.Run() = 42` → `wait gen 1: main.main()`；
+    `error: gen 3 (myos/mod96.Run): ...` → `error: gen 3 (main.main): ...`；
+  - mod46/mod53/mod54/... 的 host 侧 marker（`module-interface-canonical-ok` 等）项改为由模块打印
+    （或保留 host 侧检查的，仅更新符号名）。
+- `research/verify/module-ctl-demo.txt`、`module-ctl-output-demo.txt`：`call gen 5 myos/mod85.Type(0,0)`
+  → `main.Type`/`main.Itab`；`run`/`wait` 期望同步。
+- `run-crossos-deps-test.sh`：dep/app 模块改造（dep1 为独立 Go module `myos/dep1`，app1 `require`+`replace`；
+  平台模块 `myos/plat1` 用 `-myoshost=windows` 构建；`myos/appwin` 依赖它）；期望输出改为模块名/marker。
+- `run-crossos-asm-test.sh` + `build-crossos-asm-demo.sh`：asm 模块（progasm）改普通 Go 程序
+  （`package main`、`main.main`），用 `GOOS=myos go build` 构建；asm 测试期望 `gen 1 loaded: main.main`。
+- `wecron-crossos-test.py` + `build-wecron-module.sh` + `build-wecron-crossos-demo.sh` + `prep-wecron-module.py`：
+  WeCronGo 平台模块 `myos/wecron` = Go module（根 package wecron 库 + `cmd/wecron` main），用
+  `GOOS=myos go build -myoshost=windows -o wecron-platform.myx ./cmd/wecron` 构建；crossos 入口
+  `myos/wecronx` 普通 Go 程序，`require myos/wecron` + `replace` 到 stub 模块（可移植 API），
+  依赖自动记录；13/13 期望同步。
+
+## 4. 构建脚本/清单
+
+- 重写 `research/verify/rebuild-crossos-images.py`：
+  - crossos：`cd research/proto/progXX && GOROOT=<fork> GOOS=myos go build -o build/<name>-meta.myx .`；
+  - targeted：`... GOOS=myos go build -myoshost=<os> -o build/<name>-meta.myx .`（`mod14-win`→`-myoshost=windows`、
+    `mod82-win-target`→windows、`mod82-linux-target`→linux 等；mod82 含 `_windows.go`/`_linux.go` OS 源，
+    仅 targeted；mod82 不再有 crossos 版本（原 mod82 在 CROSSOS 中？检查：原 CROSSOS 含 mod82？不含）；
+  - 不再需要源码/opaque 门禁的单独编译步骤？保留 `check-crossos-source.py`/`check-crossos-opaque.sh`
+    对 crossos 模块源码的门禁（构建前跑）；
+  - 自动刷新 `crossos-image-hashes.txt`；`check-image-hashes.sh` 不变；
+  - 保留"重建可复现"（同一构建两次 hash 相同已验证）。
+- `research/proto/build/` 重新生成 66+4 镜像；旧 `mod14-abi-bad.myx` 等特殊镜像保留（检查其生成方式：
+  原脚本中 `rebuild mod14-abi-bad` 逻辑要保留）。
+- `research/verify/build-crossos-deps-demo.sh`、`build-wecron-*.sh`、`build-crossos-asm-demo.sh`：
+  改为普通 `go build`（无 `-ldflags`），并同步 `prep-wecron-module.py`。
+
+## 5. 验收（本机 + 三端 CI）
+
+- 本机（Windows）：重建全部镜像；`bash research/verify/run-windows-native.ps1`（powershell）或
+  `pwsh run-windows-native.ps1` 全过；`run-crossos-deps-test.sh`、`run-crossos-asm-test.sh`、
+  `run-crossos-opaque-test.sh`、`wecron-crossos-test.py`、`go list`/hash 校验全过。
+- CI：三端 workflow 更新（`prepare-crossos-toolchain.sh` 安装合同到 `$GOROOT/myos`；新增
+  "GOOS=myos go build" 构建用例（hello/依赖/平台模块）；asm 重建步骤改用新 UX；`go tool dist test`）。
+- 交付前：全部镜像 hash 校验、单测、集成、三端 E2E、WeCronGo、`go test cmd/go` 全绿。

@@ -400,17 +400,17 @@ for rep in 1 2 3 4 5; do
   if [ "$rep" = "1" ]; then
     echo "$out" | grep -E 'run gen|error:|unload gen|route |acquire|release|call gen' | tail -30
   fi
-  for pat in 'run gen 2: myos/mod79.Run() = 2' 'error: generation busy' 'error: unload refused: module still has references' 'run gen 1: myos/mod79.Run() = 1' 'unload gen 2: ok (mapping released)' 'run route api -> gen 3: myos/mod79.Run() = 2' 'run route admin -> gen 4: myos/mod79.Run() = 1' 'route api rolled back -> gen 3' 'acquire route api: gen 3 refs=1' 'release route api: gen 3 refs=0'; do
+  for pat in 'run gen 2: main.main()' '[gen 2] 2' 'error: generation busy' 'error: unload refused: module still has references' 'run gen 1: main.main()' '[gen 1] 1' 'unload gen 2: ok (mapping released)' 'run route api -> gen 3: main.main()' '[gen 3] 2' 'run route admin -> gen 4: main.main()' '[gen 4] 1' 'route api rolled back -> gen 3' 'acquire route api: gen 3 refs=1' 'release route api: gen 3 refs=0'; do
     if ! echo "$out" | grep -qF "$pat"; then
       echo "$out" | grep -E 'myosUnload|unload gen|retry' | tail -20 >&2 || true
       echo "FAIL module-ctl-demo (rep $rep) missing: $pat" >&2
       exit 1
     fi
   done
-  t5="$(echo "$out" | sed -n 's/^call gen 5 myos\/mod85\.Type(0,0) = //p' | head -1)"
-  t6="$(echo "$out" | sed -n 's/^call gen 6 myos\/mod85\.Type(0,0) = //p' | head -1)"
-  i5="$(echo "$out" | sed -n 's/^call gen 5 myos\/mod85\.Itab(0,0) = //p' | head -1)"
-  i6="$(echo "$out" | sed -n 's/^call gen 6 myos\/mod85\.Itab(0,0) = //p' | head -1)"
+  t5="$(echo "$out" | sed -n 's/^call gen 5 main\.Type(0,0) = //p' | head -1)"
+  t6="$(echo "$out" | sed -n 's/^call gen 6 main\.Type(0,0) = //p' | head -1)"
+  i5="$(echo "$out" | sed -n 's/^call gen 5 main\.Itab(0,0) = //p' | head -1)"
+  i6="$(echo "$out" | sed -n 's/^call gen 6 main\.Itab(0,0) = //p' | head -1)"
   if [ $rc -ne 0 ] || [ -z "$t5" ] || [ "$t5" != "$t6" ] || [ -z "$i5" ] || [ "$i5" != "$i6" ]; then
     echo "FAIL module-ctl-demo (rep $rep) type/itab t5=$t5 t6=$t6 i5=$i5 i6=$i6" >&2
     exit 1
@@ -429,15 +429,15 @@ for pat in \
   '[gen 1] module-output-line stdout' \
   '[gen 1] module-output-line stderr' \
   'module-output-line log' \
-  'wait gen 1: myos/mod95.Run() = 42' \
+  'wait gen 1: main.main()' \
   'input gen 2: queued 6 bytes for its stdin' \
   '[gen 2] echo:hello' \
   '[gen 2] echo:world from console' \
-  'wait gen 2: myos/mod98.Run() = 42' \
+  'wait gen 2: main.main()' \
   '[gen 3] before-exit-line' \
-  'error: gen 3 (myos/mod96.Run): module requested exit (code 7): ignored, host keeps running' \
+  'error: gen 3 (main.main): module requested exit (code 7): ignored, host keeps running' \
   '[gen 4] before-panic-line' \
-  'error: gen 4 (myos/mod97.Run): module panic: mod97 boom'; do
+  'error: gen 4 (main.main): module panic: mod97 boom'; do
   if ! echo "$out" | grep -qF "$pat"; then echo "FAIL module-output-and-faults missing: $pat" >&2; exit 1; fi
 done
 for bad in 'after-exit-line' 'after-panic-line'; do
@@ -465,13 +465,13 @@ rc=$?
 set -e
 echo "$out" | tail -30
 for pat in \
-  'gen 1 loaded: myos/mod95.Run' \
-  'started gen 1: myos/mod95.Run' \
-  'gen 2 loaded: myos/mod79.Run' \
-  'started gen 2: myos/mod79.Run' \
+  'gen 1 loaded: main.main' \
+  'started gen 1: main.main' \
+  'gen 2 loaded: main.main' \
+  'started gen 2: main.main' \
   '[gen 1] module-output-line stdout' \
-  'wait gen 1: myos/mod95.Run() = 42' \
-  'wait gen 2: myos/mod79.Run() = 1'; do
+  'wait gen 1: main.main()' \
+  'wait gen 2: main.main()'; do
   if ! echo "$out" | grep -qF "$pat"; then echo "FAIL default-mode-console missing: $pat" >&2; exit 1; fi
 done
 if ! echo "$out" | grep -qF 'myos> quit'; then echo "FAIL default-mode-console: console did not process piped commands" >&2; exit 1; fi
@@ -484,7 +484,7 @@ out="$(printf 'wait 1\nquit\n' | "$LOADER" "$ROOT/research/proto/build/mod96-met
 rc=$?
 set -e
 echo "$out" | tail -12
-for pat in 'module requested exit (code 7): ignored, host keeps running' 'gen 1 (myos/mod96.Run) finished with error' 'myos> quit'; do
+for pat in 'module requested exit (code 7): ignored, host keeps running' 'gen 1 (main.main) finished with error' 'myos> quit'; do
   if ! echo "$out" | grep -qF "$pat"; then echo "FAIL default-mode-console(os.Exit) missing: $pat" >&2; exit 1; fi
 done
 if echo "$out" | grep -qF 'after-exit-line'; then echo "FAIL default-mode-console: module continued after os.Exit" >&2; exit 1; fi
