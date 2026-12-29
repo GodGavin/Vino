@@ -669,6 +669,7 @@ func myosTypelinksInitModule(md *moduledata) {
 		}
 	}
 	family := myosModuleFamily(md)
+	_ = family // module families are only relevant for documentation/debug now (see below)
 	mdTypelinks := moduleTypelinks(md)
 	if md.typemap == nil {
 		tm := make(map[*_type]*_type, len(mdTypelinks))
@@ -680,10 +681,14 @@ func myosTypelinksInitModule(md *moduledata) {
 		set := t
 		private := myosIsModulePrivate(t)
 		for _, c := range typehash[t.Hash] {
-			// Unnamed / stdlib-generated types only unify inside the same
-			// module family or with the host; module-private types and
-			// host types keep global identity.
-			if !private && !c.host && (family == "" || c.family != family) {
+			// Named types of module packages (myos/... package path) and types
+			// identical to a host type keep global identity. Other unnamed /
+			// compiler-generated types (shapes, main-package temporaries, ...)
+			// are NOT unified with other modules: a module program's own
+			// generated type descriptors belong to that module image, so a
+			// newer generation does not pin an older generation's mapping
+			// (older generations stay unloadable while newer ones are loaded).
+			if !private && !c.host {
 				continue
 			}
 			seen := map[_typePair]struct{}{}
