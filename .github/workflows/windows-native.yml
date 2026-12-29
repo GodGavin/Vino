@@ -112,14 +112,16 @@ jobs:
           }
 
       - name: Rebuild crossos images with GOOS=myos go build (gates + reproducibility)
-        shell: bash
+        # git-bash's `python`/`python3` on Windows runners resolve to the Microsoft
+        # Store stub; run the rebuild with the runner's real Python from PowerShell
+        # and keep the hash check in bash.
+        shell: pwsh
         run: |
-          set -eux
-          ROOT="$GITHUB_WORKSPACE"
-          export GOROOT="$RUNNER_TEMP/go"
-          PY=python; command -v "$PY" >/dev/null 2>&1 || PY=python3
-          "$PY" "$ROOT/research/verify/rebuild-crossos-images.py"
-          bash "$ROOT/research/verify/check-image-hashes.sh"
+          $env:GOROOT = Join-Path $env:RUNNER_TEMP 'go'
+          python research/verify/rebuild-crossos-images.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          bash research/verify/check-image-hashes.sh
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Run .myx tests natively
         shell: pwsh
