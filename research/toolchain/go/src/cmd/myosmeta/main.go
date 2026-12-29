@@ -1604,9 +1604,15 @@ func unloadModule(lm *loadedModule) error {
 	lm.mapHandle = 0
 	lm.syms = nil
 	lm.offsets = nil
-	lm.pclnData = nil
-	lm.ftabData = nil
-	lm.findFuncData = nil
+	// pclnData / ftabData / findFuncData are heap copies owned by the loader and
+	// must stay referenced while the unload is undecided: the runtime's findfunc
+	// reads them through the module's ftab/findfunctab (moduledata.Findfunctab
+	// is a uintptr, so the GC does not keep that buffer alive through md; a
+	// refused unload + debug.FreeOSMemory would free it and the next stack
+	// growth/traceback of module code dies with "fatal error: index out of
+	// range" in findfunc). Only the mapped image slice (mem) points into the
+	// mapping and is dropped for the reference scan.
+	mem := lm.mem
 	lm.mem = nil
 	runtime.GC()
 	runtime.GC()
@@ -1618,6 +1624,7 @@ func unloadModule(lm *loadedModule) error {
 		lm.base = base
 		lm.mapSize = size
 		lm.mapHandle = mapHandle
+		lm.mem = mem
 		lm.syms, lm.offsets = rebuildSymTables(path, base)
 		return fmt.Errorf("module still has references (goroutine, heap, or globals)")
 	}
