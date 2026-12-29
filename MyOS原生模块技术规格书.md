@@ -785,6 +785,9 @@ UnloadModule(handle) -> status
 205. **汇编演示普通 Go 程序化（2026-12-30）**：`progasm` → Go module `myos/asm`（根 `package main`，`add_amd64.s` ABI0 汇编，`main.main` 打印 `Run()`=42096）；`GOOS=myos go build -o asm-meta.myx .`；`build-crossos-asm-demo.sh` 改 go build；`run-crossos-asm-test.sh` 期望 `gen 1 loaded: main.main`/`deps … none`/`gen 1 (main.main) finished`/`[gen 1] 42096`，本机 Windows PASS（Go→asm/asm→Go/asm 读数据/TLS 槽按宿主）。`console.go` 的 `finished` 行对 `main.main` 不显示寄存器值。
 
 
+206. **WeCronGo 平台模块普通 Go 构建 + unload 家族共享修复（2026-12-30）**：`progwecron` → `module myos/wecron`（根 `package wecron` 应用库导出 `Run` + `cmd/wecron` 程序入口 `main.main`；`internal` import 改 `myos/wecron/...`；删旧 `wecron/`、`meta/`）；`GOOS=myos go build -myoshost=windows -o modwecron-win-meta.myx ./cmd/wecron` → 70,326,538B、host=windows/abi=native/goos=windows/module=myos/wecron/86,603 符号/入口 main.main/导出 myos/wecron.Run；WeCronGo crossos 测试 14/14 PASS。unload：回退 runtime typemap 改动，loader `Modulename=""`（程序模块不做模块家族的类型/itab 共享；`myos/...` 类型仍全局统一，mod85 跨代 type/itab 相等）；`console.go` 12 次 unload 重试窗口；本机 module-ctl-demo 3/3、deps 5/5。
+
+
 ### 7.2 尚未验证/下一步门禁
 
 - **crossos 规范目标未实现（2026-12-28 纠正）**：`GOOS=myos` 独立目标、`-myos-abi=canonical|native`、crossos 标准库/ABI 合同、模块链接模式（不经 metadata exe 的 OS 标准库链接生成 pclntab/rodata）均未实现；现有 60+ “crossos” 镜像为 `GOOS=linux` 别名构建（v11.0 禁止），需用 `GOOS=myos` 重建并三端重验；crossos 源码 OS 无关性门禁已加入（`research/verify/check-crossos-source.py`，95/99 OS 无关；OS 专用源码 prog23/29/82 与 progwecron 必须用 OS-targeted）。

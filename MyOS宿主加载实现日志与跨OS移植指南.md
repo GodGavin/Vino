@@ -2364,6 +2364,14 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 2. `build-crossos-asm-demo.sh` → go build；`run-crossos-asm-test.sh` 期望 main.main / `[gen 1] 42096`；本机 Windows PASS。
 3. console `finished` 行对 main.main 不显示寄存器值。
 
+
+### 2.145 WeCronGo 平台模块普通 Go 构建 + 模块家族共享禁用
+
+1. progwecron → module myos/wecron（根 package wecron 库 + cmd/wecron 程序；internal import 改 myos/wecron/...；删 wecron/、meta/）；build-wecron-module.sh → go build -myoshost=windows；平台镜像 70.3MB（host=windows/native/goos=windows/module myos/wecron，入口 main.main，导出 myos/wecron.Run）。
+2. wecron-crossos-test.py 期望 main.main；14/14 PASS（真实 WeCronGo 服务经 crossos→host=windows 依赖运行）。
+3. runtime typemap 修改回退；loader 传 Modulename=""（程序模块无模块家族共享）；unload 重试 12 次；本机 module-ctl-demo 3/3、deps 5/5、cross-gen 相等。
+4. 待做：三端 CI、CI 工作流、go1.26.0、prep-wecron-module.py。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。

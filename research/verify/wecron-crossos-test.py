@@ -9,7 +9,7 @@ myos/wecron host=windows and calls myos/wecron.Run; the loader binds the
 crossos module's import to the loaded platform module's exported symbol.
 
 Checks (Windows host):
-  - platform module loads (gen 1: myos/wecron.Run), crossos module loads
+  - platform module loads (gen 1: main.main), crossos module loads
     (gen 2: main.main) and deps 2 shows the resolved host=windows dep;
   - start 2 prints the crossos hand-off banner and the real WeCronGo service
     answers HTTP: / (200, title), /static/css/common_home.css (200, text/css),
@@ -132,16 +132,16 @@ def main():
         proc.wait()
     logf.close()
     out = open(log_path, encoding='utf-8', errors='replace').read()
-    check('gen 1 loaded: myos/wecron.Run' in out, 'platform module loaded: gen 1 myos/wecron.Run')
+    check('gen 1 loaded: main.main' in out, 'platform module loaded: gen 1 main.main')
     check('gen 2 loaded: main.main' in out, 'crossos module loaded: gen 2 main.main')
     check('myos/wecron  host=crossos  ->  resolved: loaded module (host=windows)' in out,
           'deps 2 reports the resolved host=windows dependency')
     check('[gen 2] wecronx: crossos entry -> platform module myos/wecron (host=windows)' in out,
           'crossos entry runs and hands off to the platform module')
-    check('unload refused: generation 1 (myos/wecron.Run) is still required by loaded module(s) myos/wecronx; unload them first' in out,
+    check('unload refused: generation 1 (main.main) is still required by loaded module(s) myos/wecronx; unload them first' in out,
           'unload of the platform module refused while the crossos module depends on it')
-    stripped = out.replace('error: unload refused: generation 1 (myos/wecron.Run) is still required by loaded module(s) myos/wecronx; unload them first', '')
-    stripped = stripped.replace('unload refused: generation 1 (myos/wecron.Run) is still required by loaded module(s) myos/wecronx; unload them first', '')
+    stripped = out.replace('error: unload refused: generation 1 (main.main) is still required by loaded module(s) myos/wecronx; unload them first', '')
+    stripped = stripped.replace('unload refused: generation 1 (main.main) is still required by loaded module(s) myos/wecronx; unload them first', '')
     check('error: ' not in stripped, 'no unexpected console errors')
     db_ok = os.path.exists(DB) and os.path.getsize(DB) > 0
     check(db_ok, 'SQLite database file created via the platform module (%s bytes)' % (os.path.getsize(DB) if os.path.exists(DB) else 0))

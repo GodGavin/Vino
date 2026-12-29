@@ -96,6 +96,13 @@ func BuildModuleData(md *ModuleData, in ModuleDataInput) {
 	md.Gcdatamask = in.GcDataMask
 	md.Gcbssmask = BitVector{N: 0, ByteData: &moduleZeroByte}
 	md.Pluginpath = in.PluginPath
-	md.Modulename = in.ModuleName
+	// The runtime's module-family sharing (myosModuleFamily reads this name)
+	// is not used for program modules: an image's unnamed/generated type
+	// descriptors and module itabs stay owned by that image, so a newer
+	// generation never pins an older generation's mapping (older generations
+	// remain unloadable while a newer one is loaded). Module-defined types
+	// (myos/... package paths) still unify globally, which keeps cross-
+	// generation type/itab identity for module types.
+	md.Modulename = ""
 	runtime.MyOSRegisterModule(unsafe.Pointer(md))
 }

@@ -95,3 +95,27 @@
 - CI：三端 workflow 更新（`prepare-crossos-toolchain.sh` 安装合同到 `$GOROOT/myos`；新增
   "GOOS=myos go build" 构建用例（hello/依赖/平台模块）；asm 重建步骤改用新 UX；`go tool dist test`）。
 - 交付前：全部镜像 hash 校验、单测、集成、三端 E2E、WeCronGo、`go test cmd/go` 全绿。
+
+## 6. 2026-12-30 续：当前阻塞与线索（下一轮先看这里）
+
+- 已推送：`7dde9534`（语料普通 Go 程序化 + 66 镜像重建）、`019a6d6d`（依赖演示 + unload 重试 4→12）、
+  `079131ef`（asm 演示 + console finished 行）、`bc99e6c2`（runtime typemap：未命名/生成类型不再跨模块统一）、
+  `47ca768f`（wecronx 普通 Go 程序化）。本机 Windows：66 镜像 MYOS_TEST 全过；native E2E 全分节通过；
+  依赖 5/5；asm PASS；WeCronGo crossos 测试 PASS（平台镜像仍是旧构建的 modwecron-win-meta.myx）。
+- **CI 阻塞点**：`linux-native` 的 `Run .myx tests natively` 在 `module-ctl-demo` 第 10 步 `unload 2`
+  （gen 2 = mod79b；gen 3 = mod79b 已加载）报 "module still has references"；日志（`.gotmp/ci-fail-linux-native-bc99e6c2.log`
+  1204-1216 行）还出现两行 `fatal error: index out of range`，且 unload 只尝试了一次（12 次重试没发生）。
+  线索：
+  1) `fatal error: index out of range` — 疑似 `myos_register.go` 的 typemap 修改或 retire/unload 路径越界（需在
+     linux 上复现：本地仅 Windows host；可先重建本机 host 用 bc99e6c2 源码看是否复现，或直接读源码定位 index 越界处）；
+  2) unload 只一次尝试 → 说明 `unloadErr.Error()` 不含 "references" 或走了 `heldRef` 分支（`attempts=1`）；
+     `(this generation is held by a host uintptr reference: run 'drop 1' first...)` 是 step 8 的预期拒绝，
+     需确认 step 10 的 gen2 是否被误判为 heldRef；
+  3) 若 `fatal error` 来自 runtime 的 typemap/typehash 逻辑：检查 `myosTypelinksInitModule` 修改后 `family`
+     与 candidate 循环、`pinnedTypemapOwners`、`MyOSRestoreModuleTypemap`；或回退该修改改用"仅 main 包名类型
+     不统一"的更小改动。
+- 待做：修 CI；WeCronGo 平台模块本身改 `GOOS=myos go build -myoshost=windows`（progwecron：go.mod `module
+  myos/wecron`、根 `wecron/wecron.go` → 根 `package wecron`、`internal/...` imports `myos/...` →
+  `myos/wecron/...`、根 main.go → `cmd/wecron/main.go`、删 `meta/`；`build-wecron-module.sh` 改 go build +
+  `-myoshost=windows ./cmd/wecron`；prep-wecron-module.py 同步；重建 70MB 平台镜像；wecron 测试 gen 1 期望
+  改 main.main）；CI 工作流更新（安装合同到 `$GOROOT/myos`、新构建用例）；go1.26.0 同步；文档 1.197/2.145/206。

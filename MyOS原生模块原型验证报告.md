@@ -3121,6 +3121,15 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 - `console.go`：入口 `main.main` 的 `finished` 行不再显示无意义寄存器值（`gen N (main.main) finished`；非 main.main 入口保持 `finished: result=<r>`）。
 - 待做：WeCronGo 平台模块 + wecronx；CI 工作流更新；go1.26.0。
 
+
+### 1.197 WeCronGo 平台模块改 `GOOS=myos go build -myoshost=windows`；unload 家族共享修复（CI 阻塞解除）
+
+- **WeCronGo 平台模块**：`research/proto/progwecron` → Go module `myos/wecron`：根 `package wecron`（WeCronGo 应用库，导出 `Run`）保留在模块根；`cmd/wecron/main.go` 为程序（入口 `main.main`，调 `wecron.Run()`）；`internal/...` import `myos/...` → `myos/wecron/...`；删除旧入口包装 `wecron/` 与 `meta/`；`WeCron/` 前端资源恢复供 `//go:embed`。`build-wecron-module.sh` 重写为 `GOOS=myos go build -myoshost=windows -o build/modwecron-win-meta.myx ./cmd/wecron`。
+  - 产物：70,326,538 字节，`host=windows`、`abi=native`、`goos=windows`、模块名 `myos/wecron`、86,603 符号；入口 `main.main` + 导出 `myos/wecron.Run`（供 crossos `myos/wecronx` 绑定）。
+  - `wecron-crossos-test.py` 期望改 `gen 1 loaded: main.main`、unload 拒绝 `(main.main)`；**WeCronGo crossos 测试 14/14 PASS**（HTTP `/`、`/static/css/common_home.css`、`/reminds/api/`、`/eosram/api/`、`/wxhook`，SQLite DB 4096B，平台模块 unload 被拒，缺平台模块报 `missing dependency: myos/wecron (host=crossos)`）。
+- **unload/CI 修复**：`bc99e6c2` 的 runtime typemap 修改回退；改为在 loader 传给 runtime 的 moduledata 中**不提供模块家族**（`cmd/myoscore/moduledata.go`: `Modulename = ""`）→ 未命名/生成类型与模块 itab 不跨代/跨模块共享（新一代不会钉住旧一代映射 → 旧代可在新一代加载时卸载）；`myos/...` 模块类型仍全局统一 → 跨代类型/itab 身份保持（mod85: `hot-gen1-type == hot-gen2-type`、itab 相等，实测）。配合 `console.go` 12 次 unload 重试窗口：本机 `module-ctl-demo` 3/3、依赖测试 5/5、cross-gen 相等。
+- 待做：三端 CI 验证；CI 工作流更新（合同装到 `$GOROOT/myos`、新构建用例）；`go1.26.0` 维护线完整实现；`prep-wecron-module.py` 同步新布局；文档收尾。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
