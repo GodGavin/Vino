@@ -438,6 +438,8 @@ for rep in 1 2 3 4 5; do
   for pat in 'run gen 2: main.main()' '[gen 2] 2' 'error: generation busy' 'error: unload refused: module still has references' 'run gen 1: main.main()' '[gen 1] 1' 'run route api -> gen 3: main.main()' '[gen 3] 2' 'run route admin -> gen 4: main.main()' '[gen 4] 1' 'route api rolled back -> gen 3' 'acquire route api: gen 3 refs=1' 'release route api: gen 3 refs=0'; do
     if ! echo "$out" | grep -qF "$pat"; then
       echo "$out" | grep -E 'myosUnload|unload gen|retry' | tail -20 >&2 || true
+      echo "--- full ctl output (last 120 lines) ---" >&2
+      echo "$out" | tail -120 >&2 || true
       echo "FAIL module-ctl-demo (rep $rep) missing: $pat" >&2
       exit 1
     fi
