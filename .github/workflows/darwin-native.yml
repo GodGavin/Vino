@@ -70,5 +70,12 @@ jobs:
           export GOROOT="$RUNNER_TEMP/go"
           CROSSOS_REBUILD_ASM=1 bash research/verify/run-crossos-asm-test.sh
 
+      - name: Test crossos opaque-type gate
+        shell: bash
+        run: |
+          set -eux
+          export GOROOT="$RUNNER_TEMP/go"
+          bash research/verify/run-crossos-opaque-test.sh
+
       - name: Run Go self-tests (std + runtime + toolchain)
         run: bash research/verify/run-go-tests.sh

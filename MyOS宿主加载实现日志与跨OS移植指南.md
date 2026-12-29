@@ -2308,6 +2308,14 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 
 10. **WeCronGo 第三方汇编恢复**：`prep-wecron-module.py` 默认保留 `x/sys/cpu` 与 `x/image/vector/acc_amd64.s`（`--noasm` 回退旧改写）；重建平台镜像（47 对象/70.2MB），确认含 `x/sys/cpu.cpuid`/`xgetbv` 与 `x/image/vector.*SIMD` 的 ABI0 汇编体 + ABI1 包装；`wecron-crossos-test.py` 13/13 PASS。
 
+### 2.138 M9：合同 opaque 归类修正 + 不透明类型按值门禁（AST）；三端 CI 全绿（e767c7d8）；术语清理
+
+1. **CI 复核**：`e767c7d8` 三端 success；日志 `DEPS TEST (linux) 9/9`、`(windows) 9/9`、`(darwin) 8/8`；`PASS asm ... on Linux / MINGW64_NT-10.0-26100 / Darwin`（含 `CROSSOS_REBUILD_ASM=1` 从源码重建）；`.myx` 原生测试与 Go 自测三端全部 success。
+2. **合同 opaque 归类**：`stdgen.emitTypeDecl` 返回 placeholder 标志；`net.Dialer`/`net.ListenConfig`/`os.ProcAttr`/`os.ProcessState`/`crypto/internal/fips140deps/godebug.Setting` 由 `emitted` 改记 `opaque`；重新生成仅首行注释与 `omit_reason` 文案变化；opaque 包 4 个。
+3. **不透明按值门禁**：`research/verify/crossosopaque`（go/parser+go/ast）读合同 opaque 集合，限定名引用须直接位于 `*T` 下；拒绝变量/参数/结果/字段/切片/map/`new(T)`/`T{}`/`T(x)`/`x.(T)`/dot-import；`check-crossos-opaque.sh` 审计 106/106 干净并接入 `rebuild-crossos-images.py`；`run-crossos-opaque-test.sh` 15/15；CI 三端新增步骤。
+4. **术语**：脚本/注释/stub 首行/规格/指南中的 portable→crossos；指南修正 crossos metadata exe GOOS、sha pinning、WeCron 汇编、镜像数、troubleshooting 行。
+5. **剩余**：全 stdlib 合同覆盖、泛型合同、`myos build/verify` CLI、依赖自动加载、126 分支同步。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。

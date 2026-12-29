@@ -220,22 +220,22 @@ rem 2) 链接 metadata exe 的同一次链接中直接写出 .myx（-myosout）
   - 模块 text/data/relocs 来自原始模块对象（`-myosmoduleobjs`）；
   - pclntab/rodata/gofunc 来自同一次链接的输出（metadata exe）；
   - import 的 Go 类型签名/ABI 来自链接器 loader 的 `SymGoType`，写入 `.myx` 记录 9；
-  - `-myosentry` 指定入口符号，`-myostarget` 为 `portable`（crossos）或 `windows/amd64`、`linux/amd64` 等 OS-targeted 目标。
+  - `-myosentry` 指定入口符号，`-myostarget` 为 `crossos`（旧称 portable）或 `windows/amd64`、`linux/amd64` 等 OS-targeted 目标。
 - 同理构建：
   - `mod79b`：`prog79b`，入口 `myos/mod79.Run`；
   - `mod85a` / `mod85b`：`prog85a` / `prog85b`，入口 `myos/mod85.Run`（`Type()` / `Itab()` 用于跨代类型/itab 检查）。
-- **metadata exe 必须与模块对象使用相同 GOOS**（crossos镜像用 `GOOS=linux`）；混用 Windows metadata exe 可能报 `function size too small`。
+- **metadata exe 必须与模块对象使用相同 GOOS**（crossos 镜像现用 `GOOS=myos` + 模块链接模式；此段为旧 `GOOS=linux` 别名构建的历史说明，详见下方 2026-12-29 更新）；混用 Windows metadata exe 可能报 `function size too small`。
 > **注意（2026-12-29 更新）**：crossos 镜像现由 `python3 research/verify/rebuild-crossos-images.py [mod ...]` 构建：`GOOS=myos` 对象 + `research/verify/crossos-stdlib/` 标准库合同桩（`prepare-crossos-toolchain.sh` 装配 `.gotmp/myosroot`）+ 链接器模块链接模式（`-myosmodulelink`，不经 OS 标准库链接）+ `-myosimportsigs=research/verify/crossos-import-sigs.txt`；镜像字段 `target=crossos`、`host=crossos`、`abi=canonical`、`goos=myos`。构建前先过 OS 无关源码门禁 `check-crossos-source.py`；含 OS 专用源码的模块保持 OS-targeted（如 `mod14-win`/`mod82-win-target`，`GOOS=<os>` + `-myostarget=<os>/amd64`）。旧的 `GOOS=linux` 别名构建已废弃；本指南历史段落中的 portable/可移植均指 crossos（旧称）。
 
-> **模块依赖（M6，2026-12-29）**：模块镜像可声明依赖（构建时 `-myosdeps=module|host|sha,...`，记录 16）。依赖必须先 `load`；`deps <id>` 查看声明/解析；`crossos→crossos` 与 `crossos→host=windows` 均支持（示例：`build-crossos-deps-demo.sh`；`load research/proto/build/plat1-win-meta.myx` 后 `load research/proto/build/appwin-meta.myx`，Windows 上 `start 2` 输出 `appwin: windows-platform(windows)`）。缺失依赖/宿主不匹配会明确报错；依赖方仍加载时 `unload`/`retire` 被依赖模块会被拒绝。依赖暂不支持自动加载；`sha` 钉扎未实现（显式拒绝）。详见方案 §0.2 与报告 1.186。
+> **模块依赖（M6，2026-12-29）**：模块镜像可声明依赖（构建时 `-myosdeps=module|host|sha,...`，记录 16）。依赖必须先 `load`；`deps <id>` 查看声明/解析；`crossos→crossos` 与 `crossos→host=windows` 均支持（示例：`build-crossos-deps-demo.sh`；`load research/proto/build/plat1-win-meta.myx` 后 `load research/proto/build/appwin-meta.myx`，Windows 上 `start 2` 输出 `appwin: windows-platform(windows)`）。缺失依赖/宿主不匹配会明确报错；依赖方仍加载时 `unload`/`retire` 被依赖模块会被拒绝。依赖需显式先 `load`（Auto-load 未实现，缺失时提示 `load it first`）；`sha256` 钉扎已实现（`-myosdeps=module|host|sha,...`，不匹配报 `image sha256 mismatch`）。详见方案 §0.2、报告 1.186 与 1.188。
 > **WeCronGo 依赖实测（M7，2026-12-29）**：`build-wecron-crossos-demo.sh` 构建平台模块 `modwecron-win-meta.myx`（真实 WeCronGo，host=windows，70MB，需外部 wecrongo 源码，不入库）与 crossos 入口 `wecronx-meta.myx`（5.7KB，依赖 `myos/wecron|windows`）；Windows 宿主 `load` 平台模块 → `load wecronx` → `deps 2` → `start 2`，真实服务即可访问（`/`、`/static/...`、`/reminds/api/` 401、`/wxhook`），`wecron-crossos-test.py` 13/13。非 Windows 宿主加载 `wecronx` 会报 `dependency myos/wecron requires host=windows, this host=<os>/amd64`。
 > **依赖机制增强（M8，2026-12-29）**：`-myosdeps=module|host|sha` 支持 sha256 钉扎（不匹配报 `image sha256 mismatch`）；依赖热更新：同一模块多代加载时，新加载的依赖方解析到最新兼容代（如 dep1 v2），旧依赖方仍绑旧代；旧代在更新代未卸时不可卸。跨模块函数/数据/类型/接口装箱/类型断言已验证（`app1`）。
 
-> **汇编支持（M10，2026-12-29）**：crossos 模块可含 `.s` 汇编（amd64）：`research/verify/build-crossos-asm-demo.sh` 构建 `asm-meta.myx`（Go↔asm：`Add`/`AddBias`/`CallGo`→`helper`，asm 读 Go 变量 `bias`；`Run()=42096`）；`run-crossos-asm-test.sh` 三端 CI 验证。镜像构建器取归档全部 Go 对象成员（Go + 汇编对象），ABI 感知重定位；Go↔asm 的 ABI 包装需要从 TLS 取 g，GOOS=myos 代码生成 14/15 字节占位槽，loader 按宿主改写（Linux `%fs:-8`、Darwin `%gs:0x30`、Windows `runtime.tls_g`+GS 两次间接）。门禁允许 `.s`，但带 OS 构建标签/OS 文件名后缀/syscall 类汇编属于 OS-targeted。注意：crossos 汇编仅 amd64；WeCronGo 的第三方汇编（x/sys/cpu、x/image/vector）目前仍是改写版。
+> **汇编支持（M10，2026-12-29）**：crossos 模块可含 `.s` 汇编（amd64）：`research/verify/build-crossos-asm-demo.sh` 构建 `asm-meta.myx`（Go↔asm：`Add`/`AddBias`/`CallGo`→`helper`，asm 读 Go 变量 `bias`；`Run()=42096`）；`run-crossos-asm-test.sh` 三端 CI 验证。镜像构建器取归档全部 Go 对象成员（Go + 汇编对象），ABI 感知重定位；Go↔asm 的 ABI 包装需要从 TLS 取 g，GOOS=myos 代码生成 14/15 字节占位槽，loader 按宿主改写（Linux `%fs:-8`、Darwin `%gs:0x30`、Windows `runtime.tls_g`+GS 两次间接）。门禁允许 `.s`，但带 OS 构建标签/OS 文件名后缀/syscall 类汇编属于 OS-targeted。注意：crossos 汇编仅 amd64。WeCronGo 的第三方汇编已恢复（`prep-wecron-module.py` 默认保留 `x/sys/cpu` 与 `x/image/vector/acc_amd64.s`，平台镜像含 `cpuid`/`xgetbv`/`*SIMD` 真实汇编体，`wecron-crossos-test.py` 13/13）。
 
 
 
-- 仓库自带镜像位于 `research/proto/build/`；62 个crossos镜像的 SHA256 记录在 [research/verify/crossos-image-hashes.txt](<research/verify/crossos-image-hashes.txt>)，可用 `bash research/verify/check-image-hashes.sh` 校验。
+- 仓库自带镜像位于 `research/proto/build/`；66 个 crossos 镜像的 SHA256 记录在 [research/verify/crossos-image-hashes.txt](<research/verify/crossos-image-hashes.txt>)，可用 `bash research/verify/check-image-hashes.sh` 校验。
 - 单独加载一个镜像确认宿主正常：
 
   ```bat
@@ -699,9 +699,9 @@ wait 1
 |---|---|
 | manifest 未更新 / loader 报 build ID 或 ABI digest 不匹配 | `-myosmanifest` 是链接副作用；Go build cache 命中时链接器未运行。用新的/绝对路径的 manifest 路径重链，或先删除旧 manifest；确保 `<exe>.myosmanifest` 与 exe 同名 |
 | `-myosout` 没有生成 `.myx` | 同上，build cache 命中导致链接器未运行；使用新的 `-myosout`/`-o` 路径，或 `go clean -cache` 后重试 |
-| `function size too small: myos/modXX...` | metadata exe 与模块对象 GOOS 不一致；crossos镜像请用 `GOOS=linux` 构建 metadata exe（与 `modXX-linux.o` 一致） |
+| `function size too small: myos/modXX...` | metadata exe 与模块对象 GOOS 不一致；crossos 镜像请用 `GOOS=myos` + 模块链接模式构建（`rebuild-crossos-images.py`），历史 `GOOS=linux` 别名构建已废弃 |
 | `ABI signature mismatch for ...` / `missing ABI signature` | 宿主 manifest 与镜像的 import 类型签名不一致；用同一套 fork 工具链重建宿主与镜像。负向测试可用 `MYOS_BAD_SIG=runtime.makeslice` 观察拒绝 |
-| `target mismatch: ...` | 镜像 target 与宿主 OS 不匹配；`portable` 可在 Linux/Windows/macOS amd64 加载，OS-targeted 镜像只能在对应 OS 加载（macOS 上 `windows/amd64`、`linux/amd64` 均被拒绝） |
+| `target mismatch: ...` | 镜像 target 与宿主 OS 不匹配；`crossos`（旧称 portable）可在 Linux/Windows/macOS amd64 加载，OS-targeted 镜像只能在对应 OS 加载（macOS 上 `windows/amd64`、`linux/amd64` 均被拒绝） |
 | `run gen N` 报 `generation N is unmapped` | 该代已成功物理卸载，不能再次调用 |
 | `unload` 报 `module goroutine is running` | 模块还在跑（例如读 stdin 的 mod98）：先 `eof N`（或点它的面板按 `Ctrl+D`）让它结束，再 `unload N` |
 | `unload` 报 `refs=N: release ...` | 还有 `acquire`/`route acquire` 引用未 `release` |

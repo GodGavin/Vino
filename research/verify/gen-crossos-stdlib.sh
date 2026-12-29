@@ -4,7 +4,7 @@
 #
 # The generated stub tree is committed under research/verify/crossos-stdlib/ so
 # ordinary builds/CI do not need the three-OS stdlib export data; run
-# research/verify/prepare-crossos-toolchain.sh to assemble the portable GOROOT
+# research/verify/prepare-crossos-toolchain.sh to assemble the crossos GOROOT
 # used for GOOS=myos module compilation.
 #
 # Inputs: real stdlib export data for linux/windows/darwin built with the fork

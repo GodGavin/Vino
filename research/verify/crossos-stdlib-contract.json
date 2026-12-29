@@ -143,9 +143,9 @@
       "consts": null,
       "funcs": null,
       "omit_reason": {
-        "Compare": "generic function is not in the initial portable contract",
-        "Less": "generic function is not in the initial portable contract",
-        "Or": "generic function is not in the initial portable contract"
+        "Compare": "generic function is not in the initial crossos contract",
+        "Less": "generic function is not in the initial crossos contract",
+        "Or": "generic function is not in the initial crossos contract"
       }
     },
     "compress/flate": {
@@ -622,7 +622,7 @@
         "MarkAsUsedInKDF"
       ],
       "omit_reason": {
-        "New": "generic function is not in the initial portable contract"
+        "New": "generic function is not in the initial crossos contract"
       }
     },
     "crypto/internal/fips140/sha256": {
@@ -786,10 +786,10 @@
         "windows",
         "darwin"
       ],
-      "emitted": [
+      "emitted": null,
+      "opaque": [
         "Setting"
       ],
-      "opaque": null,
       "omitted": null,
       "vars": null,
       "consts": null,
@@ -1288,7 +1288,7 @@
         "ExperimentalSupportFormatTag"
       ],
       "omit_reason": {
-        "GetOption": "generic function is not in the initial portable contract"
+        "GetOption": "generic function is not in the initial crossos contract"
       }
     },
     "encoding/json/internal/jsonwire": {
@@ -1340,8 +1340,8 @@
         "UnquoteMayCopy"
       ],
       "omit_reason": {
-        "NewInvalidCharacterError": "generic function is not in the initial portable contract",
-        "NewInvalidEscapeSequenceError": "generic function is not in the initial portable contract"
+        "NewInvalidCharacterError": "generic function is not in the initial crossos contract",
+        "NewInvalidEscapeSequenceError": "generic function is not in the initial crossos contract"
       }
     },
     "encoding/json/jsontext": {
@@ -1415,9 +1415,9 @@
         "WithIndentPrefix"
       ],
       "omit_reason": {
-        "AppendFormat": "generic function is not in the initial portable contract",
-        "AppendQuote": "generic function is not in the initial portable contract",
-        "AppendUnquote": "generic function is not in the initial portable contract"
+        "AppendFormat": "generic function is not in the initial crossos contract",
+        "AppendQuote": "generic function is not in the initial crossos contract",
+        "AppendUnquote": "generic function is not in the initial crossos contract"
       }
     },
     "encoding/json/v2": {
@@ -1471,13 +1471,13 @@
         "WithUnmarshalers"
       ],
       "omit_reason": {
-        "GetOption": "generic function is not in the initial portable contract",
-        "MarshalFunc": "generic function is not in the initial portable contract",
-        "MarshalToFunc": "generic function is not in the initial portable contract",
-        "UnmarshalFromFunc": "generic function is not in the initial portable contract",
-        "UnmarshalFunc": "generic function is not in the initial portable contract",
-        "methods of typedArshaler": "methods on generic types are not in the initial portable contract",
-        "methods of typedArshalers": "methods on generic types are not in the initial portable contract"
+        "GetOption": "generic function is not in the initial crossos contract",
+        "MarshalFunc": "generic function is not in the initial crossos contract",
+        "MarshalToFunc": "generic function is not in the initial crossos contract",
+        "UnmarshalFromFunc": "generic function is not in the initial crossos contract",
+        "UnmarshalFunc": "generic function is not in the initial crossos contract",
+        "methods of typedArshaler": "methods on generic types are not in the initial crossos contract",
+        "methods of typedArshalers": "methods on generic types are not in the initial crossos contract"
       }
     },
     "errors": {
@@ -1503,7 +1503,7 @@
         "Unwrap"
       ],
       "omit_reason": {
-        "AsType": "generic function is not in the initial portable contract"
+        "AsType": "generic function is not in the initial crossos contract"
       }
     },
     "fmt": {
@@ -1803,10 +1803,10 @@
         "UseInterfaceSwitchCache"
       ],
       "omit_reason": {
-        "Escape": "generic function is not in the initial portable contract",
-        "EscapeNonString": "generic function is not in the initial portable contract",
-        "EscapeToResultNonString": "generic function is not in the initial portable contract",
-        "TypeFor": "generic function is not in the initial portable contract"
+        "Escape": "generic function is not in the initial crossos contract",
+        "EscapeNonString": "generic function is not in the initial crossos contract",
+        "EscapeToResultNonString": "generic function is not in the initial crossos contract",
+        "TypeFor": "generic function is not in the initial crossos contract"
       }
     },
     "internal/asan": {
@@ -1884,8 +1884,8 @@
         "MakeNoZero"
       ],
       "omit_reason": {
-        "IndexRabinKarp": "generic function is not in the initial portable contract",
-        "LastIndexRabinKarp": "generic function is not in the initial portable contract"
+        "IndexRabinKarp": "generic function is not in the initial crossos contract",
+        "LastIndexRabinKarp": "generic function is not in the initial crossos contract"
       }
     },
     "internal/byteorder": {
@@ -2532,7 +2532,7 @@
         "Xchguintptr"
       ],
       "omit_reason": {
-        "methods of Pointer": "methods on generic types are not in the initial portable contract"
+        "methods of Pointer": "methods on generic types are not in the initial crossos contract"
       }
     },
     "internal/runtime/exithook": {
@@ -2826,9 +2826,9 @@
       "consts": null,
       "funcs": null,
       "omit_reason": {
-        "methods of HashTrieMap": "methods on generic types are not in the initial portable contract",
-        "methods of indirect": "methods on generic types are not in the initial portable contract",
-        "methods of node": "methods on generic types are not in the initial portable contract"
+        "methods of HashTrieMap": "methods on generic types are not in the initial crossos contract",
+        "methods of indirect": "methods on generic types are not in the initial crossos contract",
+        "methods of node": "methods on generic types are not in the initial crossos contract"
       }
     },
     "internal/synctest": {
@@ -2860,9 +2860,9 @@
         "Wait"
       ],
       "omit_reason": {
-        "Associate": "generic function is not in the initial portable contract",
-        "Disassociate": "generic function is not in the initial portable contract",
-        "IsAssociated": "generic function is not in the initial portable contract"
+        "Associate": "generic function is not in the initial crossos contract",
+        "Disassociate": "generic function is not in the initial crossos contract",
+        "IsAssociated": "generic function is not in the initial crossos contract"
       }
     },
     "internal/syscall/execenv": {
@@ -3184,10 +3184,10 @@
       "consts": null,
       "funcs": null,
       "omit_reason": {
-        "Pull": "generic function is not in the initial portable contract",
-        "Pull2": "generic function is not in the initial portable contract",
-        "methods of Seq": "methods on generic types are not in the initial portable contract",
-        "methods of Seq2": "methods on generic types are not in the initial portable contract"
+        "Pull": "generic function is not in the initial crossos contract",
+        "Pull2": "generic function is not in the initial crossos contract",
+        "methods of Seq": "methods on generic types are not in the initial crossos contract",
+        "methods of Seq2": "methods on generic types are not in the initial crossos contract"
       }
     },
     "log": {
@@ -3552,7 +3552,7 @@
         "UintN"
       ],
       "omit_reason": {
-        "N": "generic function is not in the initial portable contract",
+        "N": "generic function is not in the initial crossos contract",
         "method Rand.N": "generic method is not in the initial crossos contract"
       }
     },
@@ -3569,7 +3569,6 @@
         "Conn",
         "DNSConfigError",
         "DNSError",
-        "Dialer",
         "Error",
         "Flags",
         "HardwareAddr",
@@ -3581,7 +3580,6 @@
         "Interface",
         "InvalidAddrError",
         "KeepAliveConfig",
-        "ListenConfig",
         "Listener",
         "MX",
         "NS",
@@ -3600,7 +3598,10 @@
         "UnixListener",
         "UnknownNetworkError"
       ],
-      "opaque": null,
+      "opaque": [
+        "Dialer",
+        "ListenConfig"
+      ],
       "omitted": null,
       "vars": [
         "DefaultResolver",
@@ -3751,14 +3752,15 @@
         "LinkError",
         "MyOSDirInfo",
         "PathError",
-        "ProcAttr",
         "Process",
-        "ProcessState",
         "Root",
         "Signal",
         "SyscallError"
       ],
-      "opaque": null,
+      "opaque": [
+        "ProcAttr",
+        "ProcessState"
+      ],
       "omitted": [
         "DevNull",
         "O_APPEND",
@@ -4016,8 +4018,8 @@
         "Zero"
       ],
       "omit_reason": {
-        "TypeAssert": "generic function is not in the initial portable contract",
-        "TypeFor": "generic function is not in the initial portable contract"
+        "TypeAssert": "generic function is not in the initial crossos contract",
+        "TypeFor": "generic function is not in the initial crossos contract"
       }
     },
     "regexp": {
@@ -4225,7 +4227,7 @@
         "Version"
       ],
       "omit_reason": {
-        "AddCleanup": "generic function is not in the initial portable contract",
+        "AddCleanup": "generic function is not in the initial crossos contract",
         "GOOS": "value/type differs across OS or missing"
       }
     },
@@ -4283,46 +4285,46 @@
       "consts": null,
       "funcs": null,
       "omit_reason": {
-        "All": "generic function is not in the initial portable contract",
-        "AppendSeq": "generic function is not in the initial portable contract",
-        "Backward": "generic function is not in the initial portable contract",
-        "BinarySearch": "generic function is not in the initial portable contract",
-        "BinarySearchFunc": "generic function is not in the initial portable contract",
-        "Chunk": "generic function is not in the initial portable contract",
-        "Clip": "generic function is not in the initial portable contract",
-        "Clone": "generic function is not in the initial portable contract",
-        "Collect": "generic function is not in the initial portable contract",
-        "Compact": "generic function is not in the initial portable contract",
-        "CompactFunc": "generic function is not in the initial portable contract",
-        "Compare": "generic function is not in the initial portable contract",
-        "CompareFunc": "generic function is not in the initial portable contract",
-        "Concat": "generic function is not in the initial portable contract",
-        "Contains": "generic function is not in the initial portable contract",
-        "ContainsFunc": "generic function is not in the initial portable contract",
-        "Delete": "generic function is not in the initial portable contract",
-        "DeleteFunc": "generic function is not in the initial portable contract",
-        "Equal": "generic function is not in the initial portable contract",
-        "EqualFunc": "generic function is not in the initial portable contract",
-        "Grow": "generic function is not in the initial portable contract",
-        "Index": "generic function is not in the initial portable contract",
-        "IndexFunc": "generic function is not in the initial portable contract",
-        "Insert": "generic function is not in the initial portable contract",
-        "IsSorted": "generic function is not in the initial portable contract",
-        "IsSortedFunc": "generic function is not in the initial portable contract",
-        "Max": "generic function is not in the initial portable contract",
-        "MaxFunc": "generic function is not in the initial portable contract",
-        "Min": "generic function is not in the initial portable contract",
-        "MinFunc": "generic function is not in the initial portable contract",
-        "Repeat": "generic function is not in the initial portable contract",
-        "Replace": "generic function is not in the initial portable contract",
-        "Reverse": "generic function is not in the initial portable contract",
-        "Sort": "generic function is not in the initial portable contract",
-        "SortFunc": "generic function is not in the initial portable contract",
-        "SortStableFunc": "generic function is not in the initial portable contract",
-        "Sorted": "generic function is not in the initial portable contract",
-        "SortedFunc": "generic function is not in the initial portable contract",
-        "SortedStableFunc": "generic function is not in the initial portable contract",
-        "Values": "generic function is not in the initial portable contract"
+        "All": "generic function is not in the initial crossos contract",
+        "AppendSeq": "generic function is not in the initial crossos contract",
+        "Backward": "generic function is not in the initial crossos contract",
+        "BinarySearch": "generic function is not in the initial crossos contract",
+        "BinarySearchFunc": "generic function is not in the initial crossos contract",
+        "Chunk": "generic function is not in the initial crossos contract",
+        "Clip": "generic function is not in the initial crossos contract",
+        "Clone": "generic function is not in the initial crossos contract",
+        "Collect": "generic function is not in the initial crossos contract",
+        "Compact": "generic function is not in the initial crossos contract",
+        "CompactFunc": "generic function is not in the initial crossos contract",
+        "Compare": "generic function is not in the initial crossos contract",
+        "CompareFunc": "generic function is not in the initial crossos contract",
+        "Concat": "generic function is not in the initial crossos contract",
+        "Contains": "generic function is not in the initial crossos contract",
+        "ContainsFunc": "generic function is not in the initial crossos contract",
+        "Delete": "generic function is not in the initial crossos contract",
+        "DeleteFunc": "generic function is not in the initial crossos contract",
+        "Equal": "generic function is not in the initial crossos contract",
+        "EqualFunc": "generic function is not in the initial crossos contract",
+        "Grow": "generic function is not in the initial crossos contract",
+        "Index": "generic function is not in the initial crossos contract",
+        "IndexFunc": "generic function is not in the initial crossos contract",
+        "Insert": "generic function is not in the initial crossos contract",
+        "IsSorted": "generic function is not in the initial crossos contract",
+        "IsSortedFunc": "generic function is not in the initial crossos contract",
+        "Max": "generic function is not in the initial crossos contract",
+        "MaxFunc": "generic function is not in the initial crossos contract",
+        "Min": "generic function is not in the initial crossos contract",
+        "MinFunc": "generic function is not in the initial crossos contract",
+        "Repeat": "generic function is not in the initial crossos contract",
+        "Replace": "generic function is not in the initial crossos contract",
+        "Reverse": "generic function is not in the initial crossos contract",
+        "Sort": "generic function is not in the initial crossos contract",
+        "SortFunc": "generic function is not in the initial crossos contract",
+        "SortStableFunc": "generic function is not in the initial crossos contract",
+        "Sorted": "generic function is not in the initial crossos contract",
+        "SortedFunc": "generic function is not in the initial crossos contract",
+        "SortedStableFunc": "generic function is not in the initial crossos contract",
+        "Values": "generic function is not in the initial crossos contract"
       }
     },
     "sort": {
@@ -4521,8 +4523,8 @@
         "OnceFunc"
       ],
       "omit_reason": {
-        "OnceValue": "generic function is not in the initial portable contract",
-        "OnceValues": "generic function is not in the initial portable contract"
+        "OnceValue": "generic function is not in the initial crossos contract",
+        "OnceValues": "generic function is not in the initial crossos contract"
       }
     },
     "sync/atomic": {
@@ -4588,7 +4590,7 @@
         "SwapUintptr"
       ],
       "omit_reason": {
-        "methods of Pointer": "methods on generic types are not in the initial portable contract"
+        "methods of Pointer": "methods on generic types are not in the initial crossos contract"
       }
     },
     "time": {
@@ -5079,8 +5081,8 @@
       "consts": null,
       "funcs": null,
       "omit_reason": {
-        "Make": "generic function is not in the initial portable contract",
-        "methods of Handle": "methods on generic types are not in the initial portable contract"
+        "Make": "generic function is not in the initial crossos contract",
+        "methods of Handle": "methods on generic types are not in the initial crossos contract"
       }
     },
     "weak": {
@@ -5100,8 +5102,8 @@
       "consts": null,
       "funcs": null,
       "omit_reason": {
-        "Make": "generic function is not in the initial portable contract",
-        "methods of Pointer": "methods on generic types are not in the initial portable contract"
+        "Make": "generic function is not in the initial crossos contract",
+        "methods of Pointer": "methods on generic types are not in the initial crossos contract"
       }
     }
   }

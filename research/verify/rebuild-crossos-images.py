@@ -5,9 +5,11 @@ Two kinds of images are produced in research/proto/build/:
 
 * 66 **crossos** images (the former "portable" set):
     - source gate: check-crossos-source.py rejects OS-specific source;
+    - opaque gate: check-crossos-opaque.sh rejects by-value use of opaque
+      contract types (net.Dialer, os.ProcAttr, ... must stay behind *T);
     - module objects compiled with GOOS=myos against the API-only crossos
       standard-library contract stubs (research/verify/crossos-stdlib, assembled
-      into the portable GOROOT by prepare-crossos-toolchain.sh);
+      into the crossos GOROOT by prepare-crossos-toolchain.sh);
     - linked in linker module-link mode (-myosmodulelink): no OS standard
       library is linked; stdlib/runtime references stay imports with signatures
       from research/verify/crossos-import-sigs.txt;
@@ -39,6 +41,7 @@ if not os.path.exists(GO) and os.path.exists(GO + '.exe'):
 STUBROOT = os.environ.get('CROSSOS_GOROOT', os.path.join(ROOT, '.gotmp', 'myosroot'))
 SIGS = os.path.join(ROOT, 'research', 'verify', 'crossos-import-sigs.txt')
 GATE = os.path.join(HERE, 'check-crossos-source.py')
+OPAQUE_GATE = os.path.join(HERE, 'check-crossos-opaque.sh')
 BUILD = os.path.join(ROOT, 'research', 'proto', 'build')
 WORK = os.path.join(ROOT, '.gotmp', 'crossos-build')
 OBJDIR = os.path.join(WORK, 'objs')
@@ -113,6 +116,13 @@ def check_gate(prog, src):
     if g.returncode != 0:
         raise RuntimeError('crossos source gate failed for %s (OS-specific source; use an OS-targeted target):\n%s%s'
                            % (prog, g.stdout, g.stderr))
+
+
+def check_opaque_gate():
+    g = subprocess.run(['bash', OPAQUE_GATE], capture_output=True, text=True)
+    if g.returncode != 0:
+        raise RuntimeError('crossos opaque-type gate failed for the corpus (an opaque stdlib type is used by value; use *T instead):\n%s%s'
+                           % (g.stdout, g.stderr))
 
 
 def build_crossos(mod):
@@ -205,6 +215,7 @@ def main():
     os.makedirs(OBJDIR, exist_ok=True)
     mods = sys.argv[1:] or (CROSSOS + [t[0] for t in TARGETED])
     ensure_stubroot()
+    check_opaque_gate()
     done = 0
     for m in mods:
         t = next((t for t in TARGETED if t[0] == m), None)
