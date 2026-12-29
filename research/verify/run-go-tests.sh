@@ -102,7 +102,45 @@ echo "GOROOT=$GOROOT GOOS=$GOOS GOARCH=$GOARCH GO111MODULE=$GO111MODULE CGO_ENAB
 "$GOBIN" version
 
 rc=0
-"$GOBIN" tool dist test "$@" 2>&1 | tee "$log" || rc=${PIPESTATUS[0]}
+# Run dist test in the background and stream its log while watching for a stall
+# (a test that produces no output for GO_SELF_TEST_IDLE_SECS, default 15 min, is
+# treated as hung: kill it, print the tail of the log and fail with rc=124).
+: >"$log"
+"$GOBIN" tool dist test "$@" >"$log" 2>&1 &
+distpid=$!
+printed=0
+idle=0
+stalled=0
+idle_limit="${GO_SELF_TEST_IDLE_SECS:-900}"
+while kill -0 "$distpid" 2>/dev/null; do
+  sleep 15
+  size=$(wc -c <"$log" 2>/dev/null || true)
+  size="${size##* }"
+  size="${size:-0}"
+  if [ "$size" -gt "$printed" ]; then
+    tail -c +$((printed + 1)) "$log"
+    printed=$size
+    idle=0
+  else
+    idle=$((idle + 15))
+  fi
+  if [ "$idle" -ge "$idle_limit" ]; then
+    echo "=== run-go-tests.sh: no new test output for ${idle}s - a test appears to be stalled; tail of the log:"
+    tail -40 "$log"
+    kill "$distpid" 2>/dev/null || true
+    sleep 3
+    kill -9 "$distpid" 2>/dev/null || true
+    stalled=1
+    break
+  fi
+done
+wait "$distpid" && wrc=0 || wrc=$?
+if [ "$stalled" = 1 ]; then
+  rc=124
+  echo "go-self-tests-stalled (killed after ${idle}s without output)"
+else
+  rc="$wrc"
+fi
 
 if [ "$rc" -ne 0 ]; then
   # Narrow retry for the CPU-jitter entropy health test flake (see header).
