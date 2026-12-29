@@ -3113,6 +3113,14 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 - **CI 修复**：`7dde9534` linux-native 在 `module-ctl-demo`（5 遍）第 3 遍偶发 unload 校验看到瞬态引用（一个 8 字节堆对象持有映射起始地址：已结束的模块 goroutine/loader 堆对象尚未回收）；`console.go` 的 unload 重试窗口由 4 次×10ms 提升到 12 次（每次 `GC; Gosched; 20ms; GC`）。本机 6/6 遍通过。
 - 待做：WeCronGo 平台模块（`myos/wecron` 根库包 + `cmd/wecron` 主程序，`-myoshost=windows`）+ wecronx 普通 Go 程序（`require myos/wecron` + stub/自动依赖）；asm 演示改普通 Go 程序；CI 工作流更新；go1.26.0。
 
+
+### 1.196 汇编演示改普通 Go 程序（`progasm` → `myos/asm`，`GOOS=myos go build`）
+
+- `research/proto/progasm` → Go module `myos/asm`：根 `package main`（`asm.go`：无体 `Add`/`AddBias`/`CallGo`、`bias`、`helper`、`Run`；`add_amd64.s`：ABI0 汇编；`main.go` 打印 `Run()`），入口 `main.main`；`GOOS=myos go build -o asm-meta.myx .` 构建（10674B）。
+- `build-crossos-asm-demo.sh` 重写为普通 `go build`；`run-crossos-asm-test.sh` 期望改为 `gen 1 loaded: main.main`、`deps gen 1 (main.main): none (host imports only)`、`gen 1 (main.main) finished`、`[gen 1] 42096`。本机 Windows：PASS（Go→asm、asm→Go、asm 读 Go 数据、crossos TLS 槽按宿主修补）。
+- `console.go`：入口 `main.main` 的 `finished` 行不再显示无意义寄存器值（`gen N (main.main) finished`；非 main.main 入口保持 `finished: result=<r>`）。
+- 待做：WeCronGo 平台模块 + wecronx；CI 工作流更新；go1.26.0。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码

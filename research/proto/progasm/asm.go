@@ -1,4 +1,4 @@
-package asm
+package main
 
 // Add is implemented in add_amd64.s (ABI0 assembly).
 func Add(a, b int) int

@@ -2357,6 +2357,13 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 3. `7dde9534` linux CI 在 ctl 演示 unload 偶发瞬态引用失败 → `console.go` 重试 4→12 次（GC/Gosched/20ms/GC）。
 4. 待做：wecron/asm 演示、CI 更新、go1.26.0。
 
+
+### 2.144 汇编演示改普通 Go 程序
+
+1. progasm → `myos/asm`（根 package main + add_amd64.s + main.go）；`go build` 出 asm-meta.myx。
+2. `build-crossos-asm-demo.sh` → go build；`run-crossos-asm-test.sh` 期望 main.main / `[gen 1] 42096`；本机 Windows PASS。
+3. console `finished` 行对 main.main 不显示寄存器值。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。

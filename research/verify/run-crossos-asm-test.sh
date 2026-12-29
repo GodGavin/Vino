@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # M10: assembly support test (Go <-> asm in a crossos module), host-agnostic.
 #
-# research/proto/progasm: Go calls asm (Add, AddBias, CallGo), asm calls Go
-# (helper), asm reads a Go data symbol (bias); the compiler's ABI0<->ABIInternal
-# wrappers carry the crossos TLS placeholder that the loader patches for the
-# running host. Run() = Add(20,22)*1000 + AddBias(1)*10 + CallGo(5) = 42096.
+# research/proto/progasm is a normal Go program (module myos/asm, entry
+# main.main): Go calls asm (Add, AddBias, CallGo), asm calls Go (helper), asm
+# reads a Go data symbol (bias); the compiler's ABI0<->ABIInternal wrappers
+# carry the crossos TLS placeholder that the loader patches for the running
+# host. main() prints Run() = Add(20,22)*1000 + AddBias(1)*10 + CallGo(5) = 42096.
 #
 # The image is committed (research/proto/build/asm-meta.myx); set
 # CROSSOS_REBUILD_ASM=1 to rebuild it from source with the fork toolchain first
@@ -36,9 +37,10 @@ EOF
 ( cd "$ROOT" && "$HOST" ctl "$WORK/ci-asm.ctl" ) > "$WORK/ci-asm.out" 2>&1 || true
 ok=1
 for w in \
-  'gen 1 loaded: myos/asm.Run' \
-  'deps gen 1 (myos/asm.Run): none (host imports only)' \
-  'gen 1 (myos/asm.Run) finished: result=42096'; do
+  'gen 1 loaded: main.main' \
+  'deps gen 1 (main.main): none (host imports only)' \
+  'gen 1 (main.main) finished' \
+  '[gen 1] 42096'; do
   if ! grep -qF -- "$w" "$WORK/ci-asm.out"; then echo "FAIL asm: missing: $w"; ok=0; fi
 done
 if [ "$ok" = 1 ]; then

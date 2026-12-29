@@ -27,6 +27,15 @@ func entryResultSuffix(entry string, r int) string {
 	return fmt.Sprintf(" = %d", r)
 }
 
+// entryFinishSuffix renders ": result=<r>" for entries that return a value;
+// for a plain Go program's main.main entry there is no return value.
+func entryFinishSuffix(entry string, r int) string {
+	if entry == "main.main" {
+		return ""
+	}
+	return fmt.Sprintf(": result=%d", r)
+}
+
 // CtlHost is the loader-side adapter used by the module-management console.
 // The console owns generation and route policy and all terminal I/O; the host
 // owns mapping images, calling module code and physically unmapping modules.
@@ -247,7 +256,7 @@ func (m *Manager) startModule(cg *ctlGen) (*moduleRun, error) {
 		if err != nil {
 			m.out("gen %d (%s) finished with error: %v\n", id, name, err)
 		} else {
-			m.out("gen %d (%s) finished: result=%d\n", id, name, r)
+			m.out("gen %d (%s) finished%s\n", id, name, entryFinishSuffix(name, r))
 		}
 		close(run.done)
 	}()

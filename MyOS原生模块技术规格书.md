@@ -782,6 +782,9 @@ UnloadModule(handle) -> status
 204. **依赖演示普通 Go 程序化与 unload 重试（2026-12-30）**：`myos/dep1`（根 package dep1 + cmd/dep1，dep1v2 同模块路径 v2）、`myos/app1`（根 main，require+replace `myos/dep1` 真实模块源码 → 自动依赖）、`myos/plat1`（根 package plat1 + cmd/plat1，`GOOS=myos go build -myoshost=windows`）、`myos/appwin`（require+replace `myos/plat1` 到可移植 stub 模块）全部 `go build` 构建；`build-crossos-deps-demo.sh`/`run-crossos-deps-test.sh` 同步（`main.main`、自动依赖声明 `host=crossos`，加载时按依赖镜像 host 校验；删 sha 钉扎与消费者声明 host 用例）。本机 Windows 5/5：crossos→crossos 绑定/缺依赖/独立 deps/hot-update v2/crossos→host=windows。`console.go` unload 瞬态引用重试 4→12 次（GC; Gosched; 20ms; GC），修复 `7dde9534` linux CI ctl 演示偶发失败。
 
 
+205. **汇编演示普通 Go 程序化（2026-12-30）**：`progasm` → Go module `myos/asm`（根 `package main`，`add_amd64.s` ABI0 汇编，`main.main` 打印 `Run()`=42096）；`GOOS=myos go build -o asm-meta.myx .`；`build-crossos-asm-demo.sh` 改 go build；`run-crossos-asm-test.sh` 期望 `gen 1 loaded: main.main`/`deps … none`/`gen 1 (main.main) finished`/`[gen 1] 42096`，本机 Windows PASS（Go→asm/asm→Go/asm 读数据/TLS 槽按宿主）。`console.go` 的 `finished` 行对 `main.main` 不显示寄存器值。
+
+
 ### 7.2 尚未验证/下一步门禁
 
 - **crossos 规范目标未实现（2026-12-28 纠正）**：`GOOS=myos` 独立目标、`-myos-abi=canonical|native`、crossos 标准库/ABI 合同、模块链接模式（不经 metadata exe 的 OS 标准库链接生成 pclntab/rodata）均未实现；现有 60+ “crossos” 镜像为 `GOOS=linux` 别名构建（v11.0 禁止），需用 `GOOS=myos` 重建并三端重验；crossos 源码 OS 无关性门禁已加入（`research/verify/check-crossos-source.py`，95/99 OS 无关；OS 专用源码 prog23/29/82 与 progwecron 必须用 OS-targeted）。
