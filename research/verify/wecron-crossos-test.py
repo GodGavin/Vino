@@ -10,14 +10,14 @@ crossos module's import to the loaded platform module's exported symbol.
 
 Checks (Windows host):
   - platform module loads (gen 1: myos/wecron.Run), crossos module loads
-    (gen 2: myos/wecronx.Run) and deps 2 shows the resolved host=windows dep;
+    (gen 2: main.main) and deps 2 shows the resolved host=windows dep;
   - start 2 prints the crossos hand-off banner and the real WeCronGo service
     answers HTTP: / (200, title), /static/css/common_home.css (200, text/css),
     /reminds/api/ and /eosram/api/ (401 JSON), /wxhook (200 Welcome to WeCron);
   - the SQLite database file is created;
   - unload 1 (platform module) is refused while the crossos module needs it;
   - loading the crossos module without the platform module fails with
-    "missing dependency: myos/wecron (host=windows); load it first".
+    "missing dependency: myos/wecron (host=crossos); load it first".
 
 Requires the platform image (build-wecron-crossos-demo.sh) and the host binary
 (research/verify/bin/myosmeta.exe; MYOS_HOST overrides).
@@ -133,8 +133,8 @@ def main():
     logf.close()
     out = open(log_path, encoding='utf-8', errors='replace').read()
     check('gen 1 loaded: myos/wecron.Run' in out, 'platform module loaded: gen 1 myos/wecron.Run')
-    check('gen 2 loaded: myos/wecronx.Run' in out, 'crossos module loaded: gen 2 myos/wecronx.Run')
-    check('myos/wecron  host=windows  ->  resolved: loaded module (host=windows)' in out,
+    check('gen 2 loaded: main.main' in out, 'crossos module loaded: gen 2 main.main')
+    check('myos/wecron  host=crossos  ->  resolved: loaded module (host=windows)' in out,
           'deps 2 reports the resolved host=windows dependency')
     check('[gen 2] wecronx: crossos entry -> platform module myos/wecron (host=windows)' in out,
           'crossos entry runs and hands off to the platform module')
@@ -151,7 +151,7 @@ def main():
         'load research/proto/build/wecronx-meta.myx',
         'quit',
     ], env)
-    check('dependency: missing dependency: myos/wecron (host=windows); load it first' in out2,
+    check('dependency: missing dependency: myos/wecron (host=crossos); load it first' in out2,
           'crossos module without the platform module fails with a clear missing-dependency error')
 
     print('WECRON CROSSOS TEST: %s (logs: %s)' % ('PASS' if not fails else 'FAIL (%d)' % len(fails), log_path))

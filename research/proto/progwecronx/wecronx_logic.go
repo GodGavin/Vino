@@ -8,7 +8,7 @@
 // of myos/wecron; it declares the dependency myos/wecron host=windows and,
 // at runtime, its import of myos/wecron.Run binds to the loaded platform
 // module's exported symbol.
-package wecronx
+package main
 
 import (
 	"fmt"
