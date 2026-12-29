@@ -770,6 +770,9 @@ UnloadModule(handle) -> status
 
 
 
+201. **完整标准库合同（354 包）+ 泛型真实实现（162 个泛型体）**（2026-12-29，用户更正后）：`go list std` 三端交集 380 包 → 排除 `syscall`/`unsafe`/`plugin`/`runtime/cgo`/`vendor/...` → **354 包**（原 121 包语料闭包）；7 个无 export data 包（`time/tzdata` 等）空桩（可 import、无 API，合同 `note`）。泛型：旧合同明确排除（旧 87 条 `omit_reason`）；新增 `stdgen/generics.go`：从参考（linux）标准库源码搬运泛型导出函数与泛型方法（泛型类型方法 + 自带类型参数方法如 `(*Rand).N`）真实实现 + 泛型内部助手；非泛型未导出助手→无体声明（宿主解析，`-myoskeepall` manifest 全量导出）；未导出类型按源码真实定义；`//go:linkname` 保留；三端源码一致才收；iota 常量块整块搬运；`runtime.AddCleanup` 等价合同体（参数装箱 + 宿主 `runtime.addCleanup`）。结果 **162 个泛型体**（slices 40、maps 10、cmp 3、errors.AsType、sync.OnceValue/Values、sync/atomic.Pointer、hash/maphash、iter、unique、weak、math/rand/v2 N 与 (*Rand).N、database/sql.Null、crypto/hkdf、crypto/pbkdf2、encoding/json/v2、internal/abi 等）；仅剩 8 条内部加密泛型排除（fips140/ecdsa ×7、fips140cache ×1，OS 相关/运行时内部）。生成器 `gen-crossos-stdlib.py`（三端 std/export → stdgen → 桩包编译收敛 skip → 安装；`gen-crossos-stdlib.sh` 包装；重跑一致）。验证：354/354 桩包 `GOOS=myos` 编译；泛型用法包编译通过；103/106 语料（3 个 OS-targeted/大小写冲突）；66 镜像与 asm/deps 演示重建字节不变（hash 清单不变）；opaque 门禁 15/15；prepare 装配 354 包桩 GOROOT（1.9MB）。合同：opaque 17、omitted 110（逐条原因）。
+
+
 ### 7.2 尚未验证/下一步门禁
 
 - **crossos 规范目标未实现（2026-12-28 纠正）**：`GOOS=myos` 独立目标、`-myos-abi=canonical|native`、crossos 标准库/ABI 合同、模块链接模式（不经 metadata exe 的 OS 标准库链接生成 pclntab/rodata）均未实现；现有 60+ “crossos” 镜像为 `GOOS=linux` 别名构建（v11.0 禁止），需用 `GOOS=myos` 重建并三端重验；crossos 源码 OS 无关性门禁已加入（`research/verify/check-crossos-source.py`，95/99 OS 无关；OS 专用源码 prog23/29/82 与 progwecron 必须用 OS-targeted）。

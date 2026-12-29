@@ -4,6 +4,7 @@ package jsontext
 
 import (
 	p_encoding_json_internal "encoding/json/internal"
+	p_encoding_json_internal_jsonflags "encoding/json/internal/jsonflags"
 	p_encoding_json_internal_jsonopts "encoding/json/internal/jsonopts"
 	p_encoding_json_internal_jsonwire "encoding/json/internal/jsonwire"
 	p_io "io"
@@ -467,4 +468,46 @@ func (_ stateEntry) isActiveNamespace() bool
 func (_ *stateEntry) invalidateNamespace()
 
 func (_ stateEntry) isValidNamespace() bool
+
+func AppendFormat[Bytes ~[]byte | ~string](dst []byte, src Bytes, opts ...Options) ([]byte, error) {
+	e := getBufferedEncoder(opts...)
+	defer putBufferedEncoder(e)
+	e.s.Flags.Set(p_encoding_json_internal_jsonflags.OmitTopLevelNewline | 1)
+	if err := e.s.WriteValue(Value(src)); err != nil {
+		return append(dst, src...), err
+	}
+	return append(dst, e.s.Buf...), nil
+}
+
+func AppendQuote[Bytes ~[]byte | ~string](dst []byte, src Bytes) ([]byte, error) {
+	dst, err := p_encoding_json_internal_jsonwire.AppendQuote(dst, []byte(src), &p_encoding_json_internal_jsonflags.Flags{})
+	if err != nil {
+		err = &SyntacticError{Err: err}
+	}
+	return dst, err
+}
+
+func AppendUnquote[Bytes ~[]byte | ~string](dst []byte, src Bytes) ([]byte, error) {
+	dst, err := p_encoding_json_internal_jsonwire.AppendUnquote(dst, []byte(src))
+	if err != nil {
+		err = &SyntacticError{Err: err}
+	}
+	return dst, err
+}
+
+func (k Kind) normalize() Kind
+
+func (t Token) appendNumber(dst []byte, flags *p_encoding_json_internal_jsonflags.Flags) ([]byte, error)
+
+func (t Token) appendString(dst []byte, flags *p_encoding_json_internal_jsonflags.Flags) ([]byte, error)
+
+func (t Token) float(bits int) (float64, error)
+
+func (t Token) string() (string, []byte)
+
+func (v *Value) format(opts1, opts2 []Options) error
+
+func getBufferedEncoder(opts ...Options) *Encoder
+
+func putBufferedEncoder(e *Encoder)
 

@@ -1104,3 +1104,26 @@ func (_ *scavChunkFlags) setEmpty()
 
 func (_ *scavChunkFlags) setNonEmpty()
 
+func callCleanup[T any](fn *funcval, arg p_unsafe.Pointer) {
+	cleanup := *(*func(T))(p_unsafe.Pointer(&fn))
+	cleanup(*(*T)(arg))
+}
+
+func addCleanup(p p_unsafe.Pointer, c cleanupFn) uint64
+
+func AddCleanup[T, S any](ptr *T, cleanup func(S), arg S) Cleanup {
+	if ptr == nil {
+		panic("runtime.AddCleanup: ptr is nil")
+	}
+	ptr = p_internal_abi.Escape(ptr)
+	cleanup = p_internal_abi.Escape(cleanup)
+	argv := new(S)
+	*argv = arg
+	id := addCleanup(p_unsafe.Pointer(ptr), cleanupFn{
+		call: callCleanup[S],
+		fn:   *(**funcval)(p_unsafe.Pointer(&cleanup)),
+		arg:  p_unsafe.Pointer(argv),
+	})
+	return Cleanup{id: id, ptr: uintptr(p_unsafe.Pointer(ptr))}
+}
+

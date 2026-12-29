@@ -120,3 +120,29 @@ func Uint64N(uint64) uint64
 
 func UintN(uint) uint
 
+type intType interface {
+	~int | ~int8 | ~int16 | ~int32 | ~int64 |
+		~uint | ~uint8 | ~uint16 | ~uint32 | ~uint64 | ~uintptr
+}
+
+type runtimeSource struct{}
+
+func N[Int intType](n Int) Int {
+	return globalRand.N(n)
+}
+
+func (r *Rand) N[Int intType](n Int) Int {
+	if n <= 0 {
+		panic("invalid argument to N")
+	}
+	return Int(r.uint64n(uint64(n)))
+}
+
+func (r *Rand) uint32n(n uint32) uint32
+
+func (r *Rand) uint64n(n uint64) uint64
+
+func (runtimeSource) Uint64() uint64
+
+var globalRand = &Rand{src: runtimeSource{}}
+

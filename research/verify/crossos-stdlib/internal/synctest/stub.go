@@ -2,6 +2,12 @@
 
 package synctest
 
+import (
+	p_internal_abi "internal/abi"
+	p_unsafe "unsafe"
+	_ "unsafe"
+)
+
 type Association int
 
 type Bubble struct{b any}
@@ -23,4 +29,27 @@ const CurrentBubble Association = 1
 const OtherBubble Association = 2
 
 const Unbubbled Association = 0
+
+func Associate[T any](p *T) Association {
+
+	escapedP := p_internal_abi.Escape(p)
+	return Association(associate(p_unsafe.Pointer(escapedP)))
+}
+
+func Disassociate[T any](p *T) {
+	disassociate(p_unsafe.Pointer(p))
+}
+
+func IsAssociated[T any](p *T) bool {
+	return isAssociated(p_unsafe.Pointer(p))
+}
+
+//go:linkname associate
+func associate(p p_unsafe.Pointer) int
+
+//go:linkname disassociate
+func disassociate(b p_unsafe.Pointer)
+
+//go:linkname isAssociated
+func isAssociated(p p_unsafe.Pointer) bool
 

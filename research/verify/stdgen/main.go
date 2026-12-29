@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"go/constant"
 	"go/importer"
 	"go/token"
 	"go/types"
@@ -21,6 +22,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -44,6 +46,13 @@ type pkgEntry struct {
 	Vars       []string `json:"vars"`
 	Consts     []string `json:"consts"`
 	Funcs      []string `json:"funcs"`
+	// Note records special cases (e.g. packages with no export data that get an
+	// empty stub, such as time/tzdata or test-only helper packages).
+	Note string `json:"note,omitempty"`
+	// GenericBodies lists exported generic functions and methods on exported
+	// generic types that the stub carries with their real implementation
+	// (generics cannot be declared bodyless and resolved to host exports).
+	GenericBodies []string `json:"generic_bodies,omitempty"`
 	OmitReason map[string]string `json:"omit_reason,omitempty"`
 }
 
@@ -223,6 +232,15 @@ type pkgGen struct {
 	omitted map[string]bool // "path.Name" of omitted types (global)
 	opaqueSet map[string]bool // "path.Name" of opaque types (global)
 	all     map[string]bool // crossos stub package set
+
+	// generic source emission state
+	genericFuncs       []string            // exported generic funcs deferred to the source pass
+	genericTypeMethods map[string][]string // exported generic type -> exported methods
+	genericTypes       map[string]bool     // exported generic type names
+	methodsDeclared    map[string]bool     // "Recv.Method" already declared in the stub
+	funcsDeclared      map[string]bool     // func names already declared
+	valuesDeclared     map[string]bool     // var/const names already declared
+	blankUnsafe        bool                // add a blank `_ "unsafe"` import (//go:linkname)
 }
 
 func (g *pkgGen) fail(name, reason string) {
@@ -459,7 +477,20 @@ func (g *pkgGen) receiver(named *types.Named) string {
 // emitMethods emits the methods for a declared named type.
 func (g *pkgGen) emitMethods(named *types.Named, exportedOnly bool) {
 	if tp := named.TypeParams(); tp != nil && tp.Len() > 0 {
-		g.fail("methods of "+named.Obj().Name(), "methods on generic types are not in the initial crossos contract")
+		// Methods on generic types are instantiated like generic functions and
+		// cannot be bodyless: defer to the source pass (emitGenericsFromSource).
+		typeName := named.Obj().Name()
+		g.genericTypes[typeName] = true
+		for i := 0; i < named.NumMethods(); i++ {
+			m := named.Method(i)
+			if exportedOnly && !m.Exported() {
+				continue
+			}
+			if m.Name() == "init" {
+				continue
+			}
+			g.genericTypeMethods[typeName] = append(g.genericTypeMethods[typeName], m.Name())
+		}
 		return
 	}
 	recv := g.receiver(named)
@@ -477,8 +508,10 @@ func (g *pkgGen) emitMethods(named *types.Named, exportedOnly bool) {
 		sig := m.Type().(*types.Signature)
 		if sig.TypeParams().Len() > 0 {
 			// Generic methods (methods with their own type parameters) cannot be
-			// declared bodyless; skip them (not in the initial contract).
-			g.fail("method "+named.Obj().Name()+"."+m.Name(), "generic method is not in the initial crossos contract")
+			// declared bodyless: defer to the source pass, which copies the real
+			// implementation (instantiated at the call site).
+			typeName := named.Obj().Name()
+			g.genericTypeMethods[typeName] = append(g.genericTypeMethods[typeName], m.Name())
 			continue
 		}
 		recvKind := "*"
@@ -527,6 +560,7 @@ func (g *pkgGen) emitMethods(named *types.Named, exportedOnly bool) {
 			continue
 		}
 		g.decls = append(g.decls, fmt.Sprintf("func (_ %s%s) %s%s", recvKind, recv, m.Name(), g.sigTail(sig)))
+		g.methodsDeclared[recv+"."+m.Name()] = true
 	}
 }
 
@@ -537,7 +571,24 @@ func main() {
 	exportsSpec := flag.String("exports", "", "linux=file,windows=file,darwin=file export maps")
 	pkgsFlag := flag.String("pkgs", "", "comma-separated package paths (in dependency order not required)")
 	contractPath := flag.String("contract", "", "write the contract JSON here")
+	gorootFlag := flag.String("goroot", "", "Go source root for generic source emission (default $GOROOT)")
+	skipGenericFlag := flag.String("skipgeneric", "", "comma-separated packages whose generic source bodies are not emitted")
+	emptyPkgsFlag := flag.String("emptypkgs", "", "comma-separated path=name pairs for packages with no export data (empty stub)")
 	flag.Parse()
+	for _, item := range strings.Split(*emptyPkgsFlag, ",") {
+		if kv := strings.SplitN(strings.TrimSpace(item), "=", 2); len(kv) == 2 && kv[0] != "" && kv[1] != "" {
+			emptyPkgs[kv[0]] = kv[1]
+		}
+	}
+	goroot := *gorootFlag
+	if goroot == "" {
+		goroot = os.Getenv("GOROOT")
+	}
+	for _, p := range strings.Split(*skipGenericFlag, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			skipGeneric[p] = true
+		}
+	}
 	if *out == "" || *exportsSpec == "" || *pkgsFlag == "" {
 		fmt.Fprintln(os.Stderr, "usage: myosstdgen -out DIR -exports linux=..,windows=..,darwin=.. -pkgs a,b,c [-contract file]")
 		os.Exit(2)
@@ -697,6 +748,20 @@ func main() {
 			}
 		}
 		if ref == nil {
+			// No export data (test-only or data-only package): emit an empty
+			// stub so imports resolve; the contract records the reason.
+			if name, ok := emptyPkgs[path]; ok {
+				dir := filepath.Join(*out, filepath.FromSlash(path))
+				if err := os.MkdirAll(dir, 0o755); err != nil {
+					panic(err)
+				}
+				body := "// Code generated by research/verify/stdgen (crossos stdlib contract stub for GOOS=myos). DO NOT EDIT.\n\npackage " + name + "\n"
+				if err := os.WriteFile(filepath.Join(dir, "stub.go"), []byte(body), 0o644); err != nil {
+					panic(err)
+				}
+				contractOut.Packages[path] = &pkgEntry{Note: "no export data (test-only or data-only package); empty stub"}
+				fmt.Printf("stub %-40s empty (no export data)\n", path)
+			}
 			continue
 		}
 		ent := &pkgEntry{}
@@ -707,7 +772,9 @@ func main() {
 		}
 		pg := &pkgGen{path: path, name: ref.Name(), views: pkgViews(vs), ref: ref,
 			imports: map[string]string{}, aliases: map[string]string{}, declared: map[string]bool{},
-			needed: map[string]*types.TypeName{}, entry: ent, omitted: omitted, opaqueSet: opaque, all: all}
+			needed: map[string]*types.TypeName{}, entry: ent, omitted: omitted, opaqueSet: opaque, all: all,
+			genericTypeMethods: map[string][]string{}, genericTypes: map[string]bool{},
+			methodsDeclared: map[string]bool{}, funcsDeclared: map[string]bool{}, valuesDeclared: map[string]bool{}}
 		// helpers for determinism
 		names := append([]string(nil), ref.Scope().Names()...)
 		sort.Strings(names)
@@ -783,8 +850,9 @@ func main() {
 				continue
 			}
 			if sig.TypeParams().Len() > 0 {
-				ent.Omitted = append(ent.Omitted, n)
-				pg.fail(n, "generic function is not in the initial crossos contract")
+				// Deferred to emitGenericsFromSource: the compiler rejects
+				// bodyless generic functions, so the stub needs the real body.
+				pg.genericFuncs = append(pg.genericFuncs, n)
 				continue
 			}
 			if err := pg.expressible(sig); err != nil {
@@ -793,6 +861,7 @@ func main() {
 				continue
 			}
 			pg.decls = append(pg.decls, fmt.Sprintf("func %s%s", n, pg.sigTail(sig)))
+			pg.funcsDeclared[n] = true
 			ent.Funcs = append(ent.Funcs, n)
 		}
 		// Vars.
@@ -827,6 +896,7 @@ func main() {
 				continue
 			}
 			pg.decls = append(pg.decls, fmt.Sprintf("var %s %s", n, pg.sprint(obj.Type())))
+			pg.valuesDeclared[n] = true
 			ent.Vars = append(ent.Vars, n)
 		}
 		// Consts.
@@ -862,12 +932,19 @@ func main() {
 			}
 			tn := key(obj.Type())
 			untyped := strings.HasPrefix(tn, "untyped ")
+			// String constants must be emitted as properly escaped Go string
+			// literals: constant.Value.String() can contain raw newlines/tabs
+			// (e.g. internal/cfg.KnownEnv), which would break the generated stub.
 			val := obj.Val().String()
+			if obj.Val().Kind() == constant.String {
+				val = strconv.Quote(constant.StringVal(obj.Val()))
+			}
 			if untyped {
 				pg.decls = append(pg.decls, fmt.Sprintf("const %s = %s", n, val))
 			} else {
 				pg.decls = append(pg.decls, fmt.Sprintf("const %s %s = %s", n, pg.sprint(obj.Type()), val))
 			}
+			pg.valuesDeclared[n] = true
 			ent.Consts = append(ent.Consts, n)
 		}
 		// Needed unexported same-package types: emit until fixed point.
@@ -893,11 +970,14 @@ func main() {
 				}
 			}
 		}
+		// Real implementations for exported generic functions and methods on
+		// exported generic types (generics cannot be resolved to host exports).
+		pg.emitGenericsFromSource(goroot, ent)
 		// Assemble file.
 		var buf strings.Builder
 		buf.WriteString("// Code generated by research/verify/stdgen (crossos stdlib contract stub for GOOS=myos). DO NOT EDIT.\n\n")
 		fmt.Fprintf(&buf, "package %s\n\n", pg.name)
-		if len(pg.imports) > 0 {
+		if len(pg.imports) > 0 || pg.blankUnsafe {
 			var paths []string
 			for p := range pg.imports {
 				paths = append(paths, p)
@@ -906,6 +986,9 @@ func main() {
 			buf.WriteString("import (\n")
 			for _, p := range paths {
 				fmt.Fprintf(&buf, "\t%s %q\n", pg.imports[p], p)
+			}
+			if pg.blankUnsafe {
+				buf.WriteString("\t_ \"unsafe\"\n")
 			}
 			buf.WriteString(")\n\n")
 		}

@@ -4,6 +4,7 @@ package jsonwire
 
 import (
 	p_encoding_json_internal_jsonflags "encoding/json/internal/jsonflags"
+	p_unicode_utf8 "unicode/utf8"
 )
 
 type ConsumeNumberState uint
@@ -73,4 +74,16 @@ func TruncatePointer(string, int) string
 func UnquoteMayCopy([]byte, bool) []byte
 
 var ErrInvalidUTF8 error
+
+func NewInvalidCharacterError[Bytes ~[]byte | ~string](prefix Bytes, where string) error {
+	_, n := p_unicode_utf8.DecodeRune([]byte(prefix))
+	return &InvalidTextError{"character", string(prefix[:n]), where}
+}
+
+func NewInvalidEscapeSequenceError[Bytes ~[]byte | ~string](what Bytes) error {
+	if len(what) > 6 {
+		return &InvalidTextError{"surrogate pair", string(what), "in string"}
+	}
+	return &InvalidTextError{"escape sequence", string(what), "in string"}
+}
 

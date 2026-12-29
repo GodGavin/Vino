@@ -485,3 +485,41 @@ const UnsafePointer Kind = 26
 
 const ZeroValSize = 1024
 
+func Escape[T any](x T) T {
+	if alwaysFalse {
+		escapeSink = x
+	}
+	return x
+}
+
+func EscapeNonString[T any](v T)	{ panic("intrinsic") }
+
+func EscapeToResultNonString[T any](v T) T {
+	EscapeNonString(v)
+	return *(*T)(NoEscape(p_unsafe.Pointer(&v)))
+}
+
+func TypeFor[T any]() *Type {
+	return (*PtrType)(p_unsafe.Pointer(TypeOf((*T)(nil)))).Elem
+}
+
+func (at *ArrayType) descriptorSizes() (base, add int)
+
+func (ct *ChanType) descriptorSizes() (base, add int)
+
+func (ft *FuncType) descriptorSizes() (base, add int)
+
+func (it *InterfaceType) descriptorSizes() (base, add int)
+
+func (mt *MapType) descriptorSizes() (base, add int)
+
+func (pt *PtrType) descriptorSizes() (base, add int)
+
+func (st *SliceType) descriptorSizes() (base, add int)
+
+func (st *StructType) descriptorSizes() (base, add int)
+
+var alwaysFalse bool
+
+var escapeSink any
+

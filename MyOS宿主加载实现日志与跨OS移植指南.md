@@ -2324,6 +2324,14 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 
 4. **Windows CI flake 修复**：`84c66f75`（文档提交）windows-native 在 `cmd/myoscore TestFullScreenConsoleCommandsAndEcho` 8.01s 超时。根因：runner 先清 `running`/设 `last`，解锁后才输出 finish 行并 `close(run.done)`；测试只等 `running==nil && last!=nil`，在慢 runner 上抢在 `close(done)` 前执行 `wait 1`，走“still running”分支。修复：测试改等 `cg.last.done` 关闭，`waitFor` 超时 8s→20s；`go test cmd/myoscore` 本地通过。
 
+### 2.140 完整标准库合同（354 包）+ 泛型真实实现（162 个泛型体）
+
+1. 包集：`go list std` 三端交集 380 → 排除 syscall/unsafe/plugin/runtime/cgo/vendor → 354 包；7 个无 export data 包（time/tzdata 等）空桩 + 合同 note。
+2. 泛型：新增 `stdgen/generics.go`——源码搬运泛型导出函数/泛型方法及泛型内部助手；非泛型未导出助手→无体声明（宿主解析）；未导出类型按源码定义；`//go:linkname` 保留；三端源码一致性；`runtime.AddCleanup` 等价合同体；iota 常量块整块搬运。结果 162 个泛型体，仅 8 条内部加密泛型排除（fips140/ecdsa ×7、fips140cache ×1）。
+3. 生成器：`gen-crossos-stdlib.py`（三端 std/export → stdgen → 桩包编译收敛 skip 归因 → 安装）；`gen-crossos-stdlib.sh` 包装。
+4. 验证：354/354 桩包编译；泛型用法包编译通过；103/106 语料（3 个 OS-targeted/大小写）；66 镜像 + asm/deps 演示重建字节不变；opaque 门禁 15/15；prepare 装配 354 包桩 GOROOT。
+5. 继续（下一轮）：构建形态（`GOOS=myos go build` 自动出 `.myx`、`-myoshost=<os>`、入口 `main.main`、依赖从 import 自动推导、模块名=go module path）；语料改普通 Go 程序；`go1.26.0` 同步。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。

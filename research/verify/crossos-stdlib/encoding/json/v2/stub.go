@@ -3,8 +3,11 @@
 package json
 
 import (
+	p_encoding_json_internal "encoding/json/internal"
+	p_encoding_json_internal_jsonflags "encoding/json/internal/jsonflags"
 	p_encoding_json_internal_jsonopts "encoding/json/internal/jsonopts"
 	p_encoding_json_jsontext "encoding/json/jsontext"
+	p_errors "errors"
 	p_io "io"
 	p_reflect "reflect"
 	p_sync "sync"
@@ -87,4 +90,224 @@ func (_ addressableValue) fieldByIndex([]int, bool) addressableValue
 func (_ addressableValue) indirect(bool) addressableValue
 
 func (_ addressableValue) castTo(p_reflect.Type) p_reflect.Value
+
+type coder interface {
+	StackPointer() p_encoding_json_jsontext.Pointer
+	Options() Options
+}
+
+type typedMarshaler = typedArshaler[p_encoding_json_jsontext.Encoder]
+
+type typedMarshalers = typedArshalers[p_encoding_json_jsontext.Encoder]
+
+type typedUnmarshaler = typedArshaler[p_encoding_json_jsontext.Decoder]
+
+type typedUnmarshalers = typedArshalers[p_encoding_json_jsontext.Decoder]
+
+func GetOption[T any](opts Options, setter func(T) Options) (T, bool) {
+	return p_encoding_json_internal_jsonopts.GetOption(opts, setter)
+}
+
+func MarshalFunc[T any](fn func(T) ([]byte, error)) *Marshalers {
+	t := p_reflect.TypeFor[T]()
+	assertCastableTo(t, true)
+	typFnc := typedMarshaler{
+		typ:	t,
+		fnc: func(enc *p_encoding_json_jsontext.Encoder, va addressableValue, mo *p_encoding_json_internal_jsonopts.Struct) error {
+			v, _ := p_reflect.TypeAssert[T](va.castTo(t))
+			val, err := fn(v)
+			if err != nil {
+				err = wrapErrUnsupported(err, "marshal function of type func(T) ([]byte, error)")
+				if mo.Flags.Get(p_encoding_json_internal_jsonflags.ReportErrorsWithLegacySemantics) {
+					return p_encoding_json_internal.NewMarshalerError(va.Addr().Interface(), err, "MarshalFunc")
+				}
+				err = newMarshalErrorBefore(enc, t, err)
+				return collapseSemanticErrors(err)
+			}
+			if err := enc.WriteValue(val); err != nil {
+				if mo.Flags.Get(p_encoding_json_internal_jsonflags.ReportErrorsWithLegacySemantics) {
+					return p_encoding_json_internal.NewMarshalerError(va.Addr().Interface(), err, "MarshalFunc")
+				}
+				if isSyntacticError(err) {
+					err = newMarshalErrorBefore(enc, t, err)
+				}
+				return err
+			}
+			return nil
+		},
+	}
+	return &Marshalers{fncVals: []typedMarshaler{typFnc}, fromAny: castableToFromAny(t)}
+}
+
+func MarshalToFunc[T any](fn func(*p_encoding_json_jsontext.Encoder, T) error) *Marshalers {
+	t := p_reflect.TypeFor[T]()
+	assertCastableTo(t, true)
+	typFnc := typedMarshaler{
+		typ:	t,
+		fnc: func(enc *p_encoding_json_jsontext.Encoder, va addressableValue, mo *p_encoding_json_internal_jsonopts.Struct) error {
+			xe := export.Encoder(enc)
+			prevDepth, prevLength := xe.Tokens.DepthLength()
+			xe.Flags.Set(p_encoding_json_internal_jsonflags.WithinArshalCall | 1)
+			v, _ := p_reflect.TypeAssert[T](va.castTo(t))
+			err := fn(enc, v)
+			xe.Flags.Set(p_encoding_json_internal_jsonflags.WithinArshalCall | 0)
+			currDepth, currLength := xe.Tokens.DepthLength()
+			if err == nil && (prevDepth != currDepth || prevLength+1 != currLength) {
+				err = errNonSingularValue
+			}
+			if err != nil {
+				if p_errors.Is(err, p_errors.ErrUnsupported) {
+					if prevDepth == currDepth && prevLength == currLength {
+						return err
+					}
+					err = errUnsupportedMutation
+				}
+				if mo.Flags.Get(p_encoding_json_internal_jsonflags.ReportErrorsWithLegacySemantics) {
+					return p_encoding_json_internal.NewMarshalerError(va.Addr().Interface(), err, "MarshalToFunc")
+				}
+				if !export.IsIOError(err) {
+					err = newSemanticErrorWithPosition(enc, t, prevDepth, prevLength, err)
+				}
+				return err
+			}
+			return nil
+		},
+		maySkip:	true,
+	}
+	return &Marshalers{fncVals: []typedMarshaler{typFnc}, fromAny: castableToFromAny(t)}
+}
+
+func UnmarshalFromFunc[T any](fn func(*p_encoding_json_jsontext.Decoder, T) error) *Unmarshalers {
+	t := p_reflect.TypeFor[T]()
+	assertCastableTo(t, false)
+	typFnc := typedUnmarshaler{
+		typ:	t,
+		fnc: func(dec *p_encoding_json_jsontext.Decoder, va addressableValue, uo *p_encoding_json_internal_jsonopts.Struct) error {
+			xd := export.Decoder(dec)
+			prevDepth, prevLength := xd.Tokens.DepthLength()
+			if prevDepth == 1 && xd.AtEOF() {
+				return p_io.EOF
+			}
+			xd.Flags.Set(p_encoding_json_internal_jsonflags.WithinArshalCall | 1)
+			v, _ := p_reflect.TypeAssert[T](va.castTo(t))
+			err := fn(dec, v)
+			xd.Flags.Set(p_encoding_json_internal_jsonflags.WithinArshalCall | 0)
+			currDepth, currLength := xd.Tokens.DepthLength()
+			if err == nil && (prevDepth != currDepth || prevLength+1 != currLength) {
+				err = errNonSingularValue
+			}
+			if err != nil {
+				if p_errors.Is(err, p_errors.ErrUnsupported) {
+					if prevDepth == currDepth && prevLength == currLength {
+						return err
+					}
+					err = errUnsupportedMutation
+				}
+				if uo.Flags.Get(p_encoding_json_internal_jsonflags.ReportErrorsWithLegacySemantics) {
+					if err2 := xd.SkipUntil(prevDepth, prevLength+1); err2 != nil {
+						return err2
+					}
+					return err
+				}
+				if !isSyntacticError(err) && !export.IsIOError(err) {
+					err = newSemanticErrorWithPosition(dec, t, prevDepth, prevLength, err)
+				}
+				return err
+			}
+			return nil
+		},
+		maySkip:	true,
+	}
+	return &Unmarshalers{fncVals: []typedUnmarshaler{typFnc}, fromAny: castableToFromAny(t)}
+}
+
+func UnmarshalFunc[T any](fn func([]byte, T) error) *Unmarshalers {
+	t := p_reflect.TypeFor[T]()
+	assertCastableTo(t, false)
+	typFnc := typedUnmarshaler{
+		typ:	t,
+		fnc: func(dec *p_encoding_json_jsontext.Decoder, va addressableValue, uo *p_encoding_json_internal_jsonopts.Struct) error {
+			val, err := dec.ReadValue()
+			if err != nil {
+				return err
+			}
+			v, _ := p_reflect.TypeAssert[T](va.castTo(t))
+			err = fn(val, v)
+			if err != nil {
+				err = wrapErrUnsupported(err, "unmarshal function of type func([]byte, T) error")
+				if uo.Flags.Get(p_encoding_json_internal_jsonflags.ReportErrorsWithLegacySemantics) {
+					return err
+				}
+				err = newUnmarshalErrorAfter(dec, t, err)
+				return collapseSemanticErrors(err)
+			}
+			return nil
+		},
+	}
+	return &Unmarshalers{fncVals: []typedUnmarshaler{typFnc}, fromAny: castableToFromAny(t)}
+}
+
+func (a *typedArshalers[Coder]) lookup(fnc func(*Coder, addressableValue, *p_encoding_json_internal_jsonopts.Struct) error, t p_reflect.Type) (func(*Coder, addressableValue, *p_encoding_json_internal_jsonopts.Struct) error, bool) {
+	if a == nil {
+		return fnc, false
+	}
+	if v, ok := a.fncCache.Load(t); ok {
+		if v == nil {
+			return fnc, false
+		}
+		return v.(func(*Coder, addressableValue, *p_encoding_json_internal_jsonopts.Struct) error), true
+	}
+	var fncs []func(*Coder, addressableValue, *p_encoding_json_internal_jsonopts.Struct) error
+	for _, fncVal := range a.fncVals {
+		if !castableTo(t, fncVal.typ) {
+			continue
+		}
+		fncs = append(fncs, fncVal.fnc)
+		if !fncVal.maySkip {
+			break
+		}
+	}
+
+	if len(fncs) == 0 {
+		a.fncCache.Store(t, nil)
+		return fnc, false
+	}
+
+	fncDefault := fnc
+	fnc = func(c *Coder, v addressableValue, o *p_encoding_json_internal_jsonopts.Struct) error {
+		for _, fnc := range fncs {
+			if err := fnc(c, v, o); !p_errors.Is(err, p_errors.ErrUnsupported) {
+				return err
+			}
+		}
+		return fncDefault(c, v, o)
+	}
+
+	v, _ := a.fncCache.LoadOrStore(t, fnc)
+	return v.(func(*Coder, addressableValue, *p_encoding_json_internal_jsonopts.Struct) error), true
+}
+
+func assertCastableTo(to p_reflect.Type, marshal bool)
+
+func castableTo(from, to p_reflect.Type) bool
+
+func castableToFromAny(to p_reflect.Type) bool
+
+func collapseSemanticErrors(err error) error
+
+func isSyntacticError(err error) bool
+
+func newMarshalErrorBefore(e *p_encoding_json_jsontext.Encoder, t p_reflect.Type, err error) error
+
+func newSemanticErrorWithPosition(c coder, t p_reflect.Type, prevDepth int, prevLength int64, err error) error
+
+func newUnmarshalErrorAfter(d *p_encoding_json_jsontext.Decoder, t p_reflect.Type, err error) error
+
+func wrapErrUnsupported(err error, what string) error
+
+var errNonSingularValue = p_errors.New("must read or write exactly one value")
+
+var errUnsupportedMutation = p_errors.New("unsupported calls must not read or write any tokens")
+
+var export = p_encoding_json_jsontext.Internal.Export(&p_encoding_json_internal.AllowInternalUse)
 

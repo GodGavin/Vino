@@ -379,3 +379,222 @@ func (_ flag) mustBeAssignableSlow()
 
 type uncommonType = p_internal_abi.UncommonType
 
+type aNameOff = p_internal_abi.NameOff
+
+type aTextOff = p_internal_abi.TextOff
+
+type aTypeOff = p_internal_abi.TypeOff
+
+type common struct {
+	p_internal_abi.Type
+}
+
+type rtype struct {
+	t p_internal_abi.Type
+}
+
+func TypeAssert[T any](v Value) (T, bool) {
+	if v.flag == 0 {
+		panic(&ValueError{"reflect.TypeAssert", Invalid})
+	}
+	if v.flag&flagRO != 0 {
+
+		panic("reflect.TypeAssert: cannot return value obtained from unexported field or method")
+	}
+
+	if v.flag&flagMethod != 0 {
+		v = makeMethodValue("TypeAssert", v)
+	}
+
+	typ := p_internal_abi.TypeFor[T]()
+
+	if v.kind() == Interface {
+		v, ok := packIfaceValueIntoEmptyIface(v).(T)
+		return v, ok
+	}
+
+	if typ.Kind() == p_internal_abi.Interface {
+
+		iface := *(*any)(p_unsafe.Pointer(&p_internal_abi.EmptyInterface{Type: v.typ(), Data: nil}))
+		if out, ok := iface.(T); ok {
+
+			(*p_internal_abi.CommonInterface)(p_unsafe.Pointer(&out)).Data = packEfaceData(v)
+			return out, true
+		}
+		var zero T
+		return zero, false
+	}
+
+	if typ != v.typ() {
+		var zero T
+		return zero, false
+	}
+	if v.flag&flagIndir == 0 {
+		return *(*T)(p_unsafe.Pointer(&v.ptr)), true
+	}
+	return *(*T)(v.ptr), true
+}
+
+func TypeFor[T any]() Type {
+
+	return toRType(p_internal_abi.TypeFor[T]())
+}
+
+func (v Value) abiType() *p_internal_abi.Type
+
+func (v Value) abiTypeSlow() *p_internal_abi.Type
+
+func (v Value) assignTo(context string, dst *p_internal_abi.Type, target p_unsafe.Pointer) Value
+
+func (v Value) bytesSlow() []byte
+
+func (v Value) call(op string, in []Value) []Value
+
+func (v Value) capNonSlice() int
+
+func (v Value) extendSlice(n int) Value
+
+func (v Value) grow(n int)
+
+func (v Value) lenNonSlice() int
+
+func (v Value) panicNotBool()
+
+func (v Value) pointer() p_unsafe.Pointer
+
+func (v Value) recv(nb bool) (val Value, ok bool)
+
+func (v Value) runes() []rune
+
+func (v Value) send(x Value, nb bool) (selected bool)
+
+func (v Value) setRunes(x []rune)
+
+func (v Value) stringNonString() string
+
+func (v Value) typ() *p_internal_abi.Type
+
+func (v Value) typeSlow() Type
+
+func elem(t *p_internal_abi.Type) *p_internal_abi.Type
+
+func makeMethodValue(op string, v Value) Value
+
+func packEfaceData(v Value) p_unsafe.Pointer
+
+func packIfaceValueIntoEmptyIface(v Value) any
+
+func toRType(t *p_internal_abi.Type) *rtype
+
+func (t *rtype) Align() int
+
+func (t *rtype) AssignableTo(u Type) bool
+
+func (t *rtype) Bits() int
+
+func (t *rtype) CanSeq() bool
+
+func (t *rtype) CanSeq2() bool
+
+func (t *rtype) ChanDir() ChanDir
+
+func (t *rtype) Comparable() bool
+
+func (t *rtype) ConvertibleTo(u Type) bool
+
+func (t *rtype) Elem() Type
+
+func (t *rtype) Field(i int) StructField
+
+func (t *rtype) FieldAlign() int
+
+func (t *rtype) FieldByIndex(index []int) StructField
+
+func (t *rtype) FieldByName(name string) (StructField, bool)
+
+func (t *rtype) FieldByNameFunc(match func(string) bool) (StructField, bool)
+
+func (t *rtype) Fields() p_iter.Seq[StructField]
+
+func (t *rtype) Implements(u Type) bool
+
+func (t *rtype) In(i int) Type
+
+func (t *rtype) Ins() p_iter.Seq[Type]
+
+func (t *rtype) IsVariadic() bool
+
+func (t *rtype) Key() Type
+
+func (t *rtype) Kind() Kind
+
+func (t *rtype) Len() int
+
+func (t *rtype) Method(i int) (m Method)
+
+func (t *rtype) MethodByName(name string) (m Method, ok bool)
+
+func (t *rtype) Methods() p_iter.Seq[Method]
+
+func (t *rtype) Name() string
+
+func (t *rtype) NumField() int
+
+func (t *rtype) NumIn() int
+
+func (t *rtype) NumMethod() int
+
+func (t *rtype) NumOut() int
+
+func (t *rtype) Out(i int) Type
+
+func (t *rtype) Outs() p_iter.Seq[Type]
+
+func (t *rtype) OverflowComplex(x complex128) bool
+
+func (t *rtype) OverflowFloat(x float64) bool
+
+func (t *rtype) OverflowInt(x int64) bool
+
+func (t *rtype) OverflowUint(x uint64) bool
+
+func (t *rtype) PkgPath() string
+
+func (t *rtype) Size() uintptr
+
+func (t *rtype) String() string
+
+func (t *rtype) common() *p_internal_abi.Type
+
+func (t *rtype) exportedMethods() []p_internal_abi.Method
+
+func (t *rtype) nameOff(off aNameOff) p_internal_abi.Name
+
+func (t *rtype) ptrTo() *p_internal_abi.Type
+
+func (t *rtype) textOff(off aTextOff) p_unsafe.Pointer
+
+func (t *rtype) typeOff(off aTypeOff) *p_internal_abi.Type
+
+func (t *rtype) uncommon() *p_internal_abi.UncommonType
+
+const (
+	flagEmbedRO flag = 1 << 6
+)
+
+const (
+	flagIndir flag = 1 << 7
+)
+
+const (
+	flagMethod flag = 1 << 9
+)
+
+const (
+	flagRO flag = flagStickyRO | flagEmbedRO
+)
+
+const (
+	flagStickyRO flag = 1 << 5
+)
+

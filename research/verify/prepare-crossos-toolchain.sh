@@ -21,7 +21,7 @@ DEST="${CROSSOS_GOROOT:-$ROOT/.gotmp/myosroot}"
 
 if [ -n "${CROSSOS_TOOLCHAIN:-}" ]; then
   TOOLCHAIN="$CROSSOS_TOOLCHAIN"
-elif [ -n "${GOROOT:-}" ] && [ -d "$GOROOT/pkg/tool" ]; then
+elif [ -n "${GOROOT:-}" ] && { [ -x "$GOROOT/bin/go" ] || [ -x "$GOROOT/bin/go.exe" ]; } && [ -d "$GOROOT/pkg/tool" ]; then
   TOOLCHAIN="$GOROOT"
 else
   TOOLCHAIN="$ROOT/research/toolchain/go"

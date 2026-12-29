@@ -196,3 +196,13 @@ func (_ *noCopy) Lock()
 
 func (_ *noCopy) Unlock()
 
+func (x *Pointer[T]) CompareAndSwap(old, new *T) (swapped bool) {
+	return CompareAndSwapPointer(&x.v, p_unsafe.Pointer(old), p_unsafe.Pointer(new))
+}
+
+func (x *Pointer[T]) Load() *T	{ return (*T)(LoadPointer(&x.v)) }
+
+func (x *Pointer[T]) Store(val *T)	{ StorePointer(&x.v, p_unsafe.Pointer(val)) }
+
+func (x *Pointer[T]) Swap(new *T) (old *T)	{ return (*T)(SwapPointer(&x.v, p_unsafe.Pointer(new))) }
+

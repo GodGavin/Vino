@@ -3058,6 +3058,21 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 - **根因**：`startModule` 的 runner 协程在 `m.mu` 下清 `cg.running`、设 `cg.last`，解锁后才 `m.out("... finished: result=N")` 并 `close(run.done)`。测试在输入 `wait 1` 前只等 `cg.running == nil && cg.last != nil`——慢 Windows runner 上该条件在 finish 输出/`close(done)` 之前就已成立，随后 `wait 1` 在全屏控制台检查 `<-run.done` 未关闭，走“still running”分支，期望文本 `wait gen 1: fake/printer() = 7` 永不出现（日志帧里可见 "is still running" 之后又出现 finish 行）。非产品逻辑缺陷，是测试同步点选错。
 - **修复**：测试前置等待改为等 `cg.last.done` 关闭（runner 全部工作与 finish 行输出完成后才关闭），`waitFor` 超时 8s→20s（慢 runner 余量）；本地 `go test cmd/myoscore` 通过。修复提交见下方 CI 记录。
 
+### 1.192 完整标准库合同（354 包）+ 泛型真实实现（162 个泛型体）：从“121 包语料闭包 + 泛型排除”升级为“完整标准库 + 泛型”
+
+- **背景（用户 2026-12-29 更正）**：标准库合同必须**完整**——全部标准库包的全部导出项 + 泛型函数/方法，与原生 Go 一样、无例外；不接受 121 包语料闭包与泛型排除；`go1.26.0` 也要同样实现；构建形态改为正常 `go build`（`GOOS=myos`，host 用 build 参数 `-myoshost=<os>`；`GOOS=windows/linux/darwin` 保持原生）。本轮完成**标准库合同**部分。
+- **此前状态（回答“之前实现了吗”）**：旧合同是 121 包（语料直接/间接依赖闭包），`stdgen` 对泛型函数/方法**明确排除**（旧合同 87 条 `omit_reason: generic … not in the initial crossos contract`；编译器对无体泛型函数报 `generic function is missing function body`，泛型在调用点实例化）；当时“标准库都通过”指 121 个桩包本身 `go build` 通过 + 66 语料模块编译通过——泛型从未在合同里。
+- **包集扩展**：`go list std` 三端（linux/windows/darwin）交集 380 包 → 排除 `syscall`/`unsafe`/`plugin`/`runtime/cgo`/`vendor/...` → **354 包**；7 个无 export data 的包（`time/tzdata`、测试辅助包等）生成空桩（可 import、无 API，合同 `note` 记录）。
+- **泛型实现（新）**：`research/verify/stdgen/generics.go`：
+  - 从参考（linux）标准库源码搬运**泛型导出函数**与**泛型方法**（泛型类型的方法 + 自带类型参数的方法，如 `math/rand/v2.(*Rand).N`）的真实实现，以及它们引用的泛型内部助手（泛型方法全收）；
+  - 非泛型未导出助手 → 无体声明（加载时解析到宿主标准库符号，宿主 `-myoskeepall` manifest 全量导出）；`//go:linkname` 助手保留指令（`_ "unsafe"`）；
+  - 未导出类型按源码真实定义输出（保证字段布局与宿主一致）；`as`/`iota` 常量块整块搬运；`var`/`const`/`type` 依赖按闭包补齐；
+  - 三端源码一致性检查（linux/windows/darwin 同一文本才收，否则记原因）；`runtime.AddCleanup` 真实源码依赖 OS 相关运行时内部常量（`goos.IsWindows` 等），改用等价合同体（参数装箱 + 宿主 `runtime.addCleanup`，`Cleanup{id,ptr}` 布局一致）；
+  - 结果：**162 个泛型体**——slices 40、maps 10、cmp 3、errors.AsType、sync.OnceValue/Values、sync/atomic.Pointer 方法、hash/maphash（Comparable/WriteComparable/ComparableHasher）、iter.Pull/Pull2、unique.Make/Handle.Value、weak.Make/Pointer.Value、math/rand/v2 `N`/`(*Rand).N`、database/sql.Null 方法、crypto/hkdf、crypto/pbkdf2、encoding/json/v2+jsontext、internal/abi Escape/TypeFor 等；仅剩 **8 条泛型排除**（都在内部加密实现：`crypto/internal/fips140/ecdsa` 7 条、`crypto/internal/fips140cache` 1 条，原因：依赖 OS 相关/运行时内部源码）。合同：opaque 17、omitted 110（逐条原因）。
+- **生成器**：`research/verify/gen-crossos-stdlib.py`（`gen-crossos-stdlib.sh` 改为其包装）：三端 `go list std` + export 映射 → `stdgen -goroot -emptypkgs -skipgeneric` → 装配临时桩 GOROOT 逐包 `go build`（GOOS=myos）→ 失败包自动归因入 skip 再生成 → 安装 `research/verify/crossos-stdlib/`（354 包，1.9MB）+ `crossos-stdlib-contract.json`（336KB）；重跑一致。
+- **验证（本机）**：354/354 桩包 `GOOS=myos go build` 通过；泛型用法包（slices.Sort/Clone/Contains/BinarySearch/Compact/Insert/Delete/Reverse/Max/SortFunc/Collect/Values、maps.Clone/Keys/Values/Equal/Copy/DeleteFunc/All、cmp.Compare/Less/Or、errors.AsType、unique.Make/Value、weak.Make/Value、runtime.AddCleanup、sync.OnceValue/OnceValues、atomic.Pointer Load/Store/Swap/CompareAndSwap、hash/maphash、iter.Pull、math/rand/v2 N 与 (*Rand).N、sql.Null[T].Scan/Value）编译通过；103/106 语料模块 `GOOS=myos` 编译通过（3 个为 OS-targeted 或 Windows 大小写冲突：prog82、progplat1、progwecron）；66 个 crossos 镜像与 asm/deps 演示镜像重建**字节不变**（hash 清单不变；模块对象不嵌入桩体，签名/符号不变）；opaque 门禁 15/15（新合同）；`prepare-crossos-toolchain.sh` 装配 354 包桩 GOROOT（1.9MB），`build-crossos-asm-demo.sh` 通过。
+- **边界**：`syscall` 等 OS 专属 API 仍不在 crossos 合同（`-myoshost=<os>` 的 OS 专属模块用真实 OS 标准库）；内部加密实现的 8 条泛型按原因排除。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
