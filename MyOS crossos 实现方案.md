@@ -1,6 +1,6 @@
 # MyOS crossos（独立 `GOOS=myos` 目标）实现方案
 
-**状态：进行中（2026-12-29；M1–M4、M6、M7 核心、M8 依赖增强、M10 汇编支持已完成并本地验证；M5 三端 CI 复核、M8 其余测试矩阵、M9 待完成；M10 后续：恢复 WeCronGo 第三方汇编）**
+**状态：进行中（2026-12-29；M1–M4、M6、M7 核心、M8 依赖增强、M10 汇编支持已完成并本地验证；M5 三端 CI 复核、M8 其余测试矩阵、M9 待完成；M10 后续：非 amd64 汇编明确拒绝/更多第三方汇编包实测）**
 
 相关：[MyOS原生模块技术规格书.md](<MyOS原生模块技术规格书.md>) §0/§1.2/§7.2、[MyOS原始要求.md](<MyOS原始要求.md>) §3.1/§4.1、[MyOS终版方案v11.0.md](<MyOS终版方案v11.0.md>) §2、报告 1.181/1.182、日志 2.130/2.131。
 
@@ -104,7 +104,7 @@
 | **M7** 🔄（核心实测完成；更细拆分待 M8） | WeCronGo 案例：crossos 主模块 + `host=windows` 平台模块；Windows 实测全功能；非 Windows 拒绝 | ✅ 平台模块 `myos/wecron`（真实 WeCronGo，原生 windows，70MB 不入库，需外部源码）+ crossos 入口 `myos/wecronx`（5.7KB 入库，`-myosdeps=myos/wecron|windows`，合同桩编译）；`wecron-crossos-test.py` 13/13（加载/deps/横幅/`/` 200 6306B/CSS 200 2929B/401/`/wxhook` 200/SQLite 4096B/unload 平台被拒/缺依赖报错）；`run-crossos-deps-test.sh` 非 Windows 分支加 `requires host=windows` 断言（CI 验证）。**边界**：crossos 侧仅启动/交接+合同桩，真实业务在平台模块；更细业务拆分、跨模块类型/接口身份、依赖热更新重绑、自动加载、sha 钉扎列 M8/M9 |
 | **M8** 🔄（依赖增强完成；其余测试矩阵待做） | 充分测试与全面更名收口：完整测试矩阵（见 §4）；CI 加 crossos/依赖/汇编/负向测试；术语更名 | ✅ 依赖增强测试（9/9 py + 9/9 bash CI）；跨模块类型/接口/断言；sha 钉扎；热更新；本地 Windows harness 67/67 适用；**待**：Linux/darwin 依赖全场景与 asm 运行时（CI 验证中）、不透明按值门禁、自动加载、126 同步、最终交付核对 |
 | **M9** | 完整标准库覆盖；不透明类型按值使用门禁（类型检查/AST）；泛型函数/方法按需合同；`myos build`/`verify` CLI；1.26 分支同步评估 | 规格 §3.4/§7.2 逐项对照；不透明按值负向用例拒绝；覆盖清单/剩余门禁公开 |
-| **M10** 🔄（核心完成；WeCronGo 第三方汇编待恢复） | 汇编支持：镜像含汇编对象、ABI 感知解析、crossos TLS 槽按宿主改写、门禁 `.s` 规则、Go↔asm 测试、CI 三端 | ✅ `CanUse1InsnTLS(Hmyos)`/`asm6`/`progedit` TLS 槽；`myosImgExtractObjects` 多成员；`byNameABI`/`myosImgRefABI`；`patchTLS`（Linux/Darwin/Windows/native）；`progasm` + `build-crossos-asm-demo.sh` + `run-crossos-asm-test.sh` + `TestPatchTLS`；本机 `result=42096`；CI 三端 `Test assembly support`。**待**：WeCronGo x/sys/cpu、x/image/vector 真实汇编恢复；非 amd64 汇编明确拒绝 |
+| **M10** 🔄（核心完成；WeCronGo 第三方汇编待恢复） | 汇编支持：镜像含汇编对象、ABI 感知解析、crossos TLS 槽按宿主改写、门禁 `.s` 规则、Go↔asm 测试、CI 三端 | ✅ `CanUse1InsnTLS(Hmyos)`/`asm6`/`progedit` TLS 槽；`myosImgExtractObjects` 多成员；`byNameABI`/`myosImgRefABI`；`patchTLS`（Linux/Darwin/Windows/native）；`progasm` + `build-crossos-asm-demo.sh` + `run-crossos-asm-test.sh` + `TestPatchTLS`；本机 `result=42096`；CI 三端 `Test assembly support`。**已**：WeCronGo 恢复真实第三方汇编（`x/sys/cpu` cpuid/xgetbv + `x/image/vector` SIMD 进入平台镜像；`wecron-crossos-test.py` 13/13）。**待**：非 amd64 汇编明确拒绝 |
 
 ## 4. 测试与验收纪律（用户要求：充分测试，不允许交付未测半成品）
 

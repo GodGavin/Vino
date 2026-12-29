@@ -3028,6 +3028,8 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 
 - **CI 复核发现并修复（2026-12-29）**：`a0303fea` 的 linux-native 在 `.myx` 原生测试失败：`mod85a/mod85b` 加载报 `relocation overflow: type 14 target 0x1dba6c0 ...`。根因同 Windows：Linux `mmapNear` 旧候选序 `±0x40000000/±0x20000000/±0x10000000` 在非 PIE 宿主（低地址）下负偏移全被跳过，只有 3 个正偏移可用，第 4 个之后的模块退回 `syscall.Mmap` 任意高地址（0x7fc5…），模块→宿主数据（`runtime.zeroVal`）的 R_PCREL 越界；此前无越界检查时该值被静默回绕（该指针仅作零大小类型占位未被解引用，所以旧 CI 侥幸通过）。修复：`myosmetalinux/mmapNear` 与 `myosmetadarwin/mmapNear` 同 Windows 一样优先 anchor 同侧紧凑窗口（+0x10000000 + k*64MB，15 槽）再回退旧候选；三端模块均落在 anchor 附近 ≤1.3GB 窗口内，跨模块与模块→宿主 R_PCREL 均在 ±2GB 内。linux/darwin loader 交叉编译通过，待 CI 复核。
 
+- **M10 后续：WeCronGo 恢复真实第三方汇编（2026-12-29）**：`prep-wecron-module.py` 默认改为保留第三方汇编（`--noasm`/`WECRON_NOASM=1` 可复现旧改写版）；重新 vendoring 后 `vendor/golang.org/x/sys/cpu`（cpuid/xgetbv 等汇编）与 `vendor/golang.org/x/image/vector/acc_amd64.s`（23KB SIMD 内核）保持原样。重建 `modwecron-win-meta.myx`（47 对象、70.2MB）：镜像内确认含真实汇编符号——`golang.org/x/sys/cpu.cpuid` ABI0 27B + ABI1 包装 60B、`xgetbv` ABI0 17B + 44B、`x/image/vector.*SIMD` ABI0 345/200/173/408/263/245B + ABI1 包装 76B（非空桩）。`wecron-crossos-test.py` 用带真实汇编的平台模块重跑 **13/13 PASS**（`/` 200 6306B、CSS 200 2929B、401 API、`/wxhook` 200、SQLite 4096B、deps/unload/缺依赖断言）。即真实应用（crossos 入口 + host=windows 平台模块）现可携带第三方手写汇编运行。平台镜像 70MB 不入库，该测试为本地脚本（需外部 wecrongo 源码）。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码

@@ -11,12 +11,18 @@ import sys
 #   * module path wecrongo -> myos everywhere; root package main -> wecron with
 #     Run() int (serve by default; ops subcommands via WECRON_ARGS)
 #   * new module entry package myos/wecron (Run) + meta/main for the -myosout link
-#   * go mod vendor, then patch the two third-party packages that ship assembly:
-#       - golang.org/x/image/vector: drop acc_amd64.s (SIMD kernels) and keep
-#         pure-Go no-op stubs with haveAccumulateSIMD=false
-#       - golang.org/x/sys/cpu: removed (assembly cpuid/xgetbv; only vector used it)
-#     MyOS module images carry only Go code from each package archive, so
-#     assembly objects cannot be linked into an image.
+#   * go mod vendor
+#   * third-party assembly: since M10 (assembly support) the vendored packages
+#     that ship assembly are kept as-is by default:
+#       - golang.org/x/image/vector/acc_amd64.s (SIMD kernels) + acc_amd64.go
+#       - golang.org/x/sys/cpu (cpuid/xgetbv assembly, used by vector)
+#     The image builder takes every Go object member of a package archive (Go
+#     object + assembly objects) and the loader patches the ABI-wrapper TLS
+#     slot per host, so these compile and link into the module image.
+#     Pass --noasm (or WECRON_NOASM=1) to reproduce the old patched-out vendor
+#     (pure-Go stubs, no assembly) for comparison/debugging.
+
+KEEP_ASM = not ('--noasm' in sys.argv or os.environ.get('WECRON_NOASM') == '1')
 
 SRC = sys.argv[1] if len(sys.argv) > 1 else r'C:\Users\gaowei1-tw\cherrystudioprojects\wecrongo'
 DST = sys.argv[2] if len(sys.argv) > 2 else r'C:\Users\gaowei1-tw\gofork-myos\research\proto\progwecron'
@@ -142,7 +148,9 @@ if r.returncode != 0:
 print('vendored')
 
 vp = os.path.join(DST, 'vendor', 'golang.org', 'x', 'image', 'vector', 'acc_amd64.go')
-if os.path.exists(vp):
+if KEEP_ASM:
+    print('keeping third-party assembly (x/sys/cpu, x/image/vector/acc_amd64.s)')
+if not KEEP_ASM and os.path.exists(vp):
     s = open(vp, encoding='utf-8').read()
     if 'cpu.X86.HasSSE41' in s:
         open(vp, 'w', encoding='utf-8', newline='\n').write('''// Copyright 2016 The Go Authors. All rights reserved.
@@ -170,10 +178,10 @@ func floatingAccumulateMaskSIMD(buf []uint32, src []float32)  {}
 ''')
         print('patched vendor/golang.org/x/image/vector/acc_amd64.go')
 vs = os.path.join(DST, 'vendor', 'golang.org', 'x', 'image', 'vector', 'acc_amd64.s')
-if os.path.exists(vs):
+if not KEEP_ASM and os.path.exists(vs):
     os.remove(vs)
     print('removed vendor/golang.org/x/image/vector/acc_amd64.s')
 cd = os.path.join(DST, 'vendor', 'golang.org', 'x', 'sys', 'cpu')
-if os.path.isdir(cd):
+if not KEEP_ASM and os.path.isdir(cd):
     shutil.rmtree(cd)
     print('removed vendor/golang.org/x/sys/cpu')
