@@ -111,6 +111,11 @@ jobs:
             if (-not $ok) { Write-Host "FAIL g7-$m"; exit 1 }
           }
 
+      - name: Setup Python (for the corpus rebuild step)
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
       - name: Rebuild crossos images with GOOS=myos go build (gates + reproducibility)
         # git-bash's `python`/`python3` on Windows runners resolve to the Microsoft
         # Store stub; run the rebuild with the runner's real Python from PowerShell
