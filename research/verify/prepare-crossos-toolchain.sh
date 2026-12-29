@@ -40,7 +40,8 @@ mkdir -p "$TOOLCHAIN/myos"
 cp -R "$STUBSRC" "$TOOLCHAIN/myos/src"
 mkdir -p "$TOOLCHAIN/myos/src/unsafe"
 cp "$TOOLCHAIN/src/unsafe/"*.go "$TOOLCHAIN/myos/src/unsafe/"
-cp "$TOOLCHAIN/src/go.mod" "$TOOLCHAIN/myos/src/go.mod"
+# No go.mod under $TOOLCHAIN/myos/src: a go.mod there makes Go self-tests
+# (cmd/internal/moddeps) treat the contract tree as a module named std.
 cp "$SIGS" "$TOOLCHAIN/myos/import-sigs.txt"
 
 # 2) Legacy self-contained stub GOROOT (older helper scripts).
