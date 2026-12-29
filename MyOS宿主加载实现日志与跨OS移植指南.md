@@ -2322,6 +2322,8 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 2. **交付核对**：目标 (1)–(8) 逐项证据见报告 1.190；126 维护线 `9063eda5` 更新 README/方案/报告 1.184 标注未同步（linux/windows CI 绿）。
 3. **后续增强**：全 stdlib 合同覆盖、泛型合同、`myos build`/`verify` CLI、依赖自动加载、126 分支同步、非 amd64 汇编门禁。
 
+4. **Windows CI flake 修复**：`84c66f75`（文档提交）windows-native 在 `cmd/myoscore TestFullScreenConsoleCommandsAndEcho` 8.01s 超时。根因：runner 先清 `running`/设 `last`，解锁后才输出 finish 行并 `close(run.done)`；测试只等 `running==nil && last!=nil`，在慢 runner 上抢在 `close(done)` 前执行 `wait 1`，走“still running”分支。修复：测试改等 `cg.last.done` 关闭，`waitFor` 超时 8s→20s；`go test cmd/myoscore` 本地通过。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。

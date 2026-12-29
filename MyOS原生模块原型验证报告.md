@@ -3052,6 +3052,12 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
   8. 测试与交付：单测（`cmd/myoscore` 含 imageparse/ValidateHost/deps/TLS patch/console 等 + `go test internal/platform go/build cmd/dist`）、集成（依赖 9 用例、汇编、opaque 15 用例、70 镜像 harness/ctl、热更新/卸载/故障隔离）、三端 E2E、真实应用 WeCronGo 13/13。
 - **剩余项（明确为后续增强，不阻塞交付）**：① 标准库合同覆盖为语料闭包 121 包（非全部 stdlib 导出；按需扩展）；② 泛型函数/方法合同未纳入（泛型类型/函数在语料内已可用，合同排除项有原因记录）；③ `myos build`/`verify` CLI 未实现（当前以 `rebuild-crossos-images.py` + 工具链 flag 代替）；④ 依赖自动加载（搜索路径）未实现（显式 `load`，缺失报错 `load it first`）；⑤ `go1.26.0` 维护线未同步 M3–M10（该分支如实标注未实现）；⑥ crossos 汇编限 amd64；非 amd64 汇编由 Go 构建约束忽略、未单独设门禁。
 
+### 1.191 Windows CI `TestFullScreenConsoleCommandsAndEcho` 偶发超时修复（测试同步点竞态）
+
+- **现象**：`84c66f75`（纯文档提交）windows-native 的 `go tool dist test` 在 `cmd/myoscore TestFullScreenConsoleCommandsAndEcho` 8.01s 超时失败（其余步骤通过）；同一测试在 `b9d40a91`、`e767c7d8` 的 Windows CI 通过，判定为时序偶发。
+- **根因**：`startModule` 的 runner 协程在 `m.mu` 下清 `cg.running`、设 `cg.last`，解锁后才 `m.out("... finished: result=N")` 并 `close(run.done)`。测试在输入 `wait 1` 前只等 `cg.running == nil && cg.last != nil`——慢 Windows runner 上该条件在 finish 输出/`close(done)` 之前就已成立，随后 `wait 1` 在全屏控制台检查 `<-run.done` 未关闭，走“still running”分支，期望文本 `wait gen 1: fake/printer() = 7` 永不出现（日志帧里可见 "is still running" 之后又出现 finish 行）。非产品逻辑缺陷，是测试同步点选错。
+- **修复**：测试前置等待改为等 `cg.last.done` 关闭（runner 全部工作与 finish 行输出完成后才关闭），`waitFor` 超时 8s→20s（慢 runner 余量）；本地 `go test cmd/myoscore` 通过。修复提交见下方 CI 记录。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码

@@ -766,6 +766,8 @@ UnloadModule(handle) -> status
 
 
 200. **交付核对（2026-12-29，M1–M10 完成）**：三端 CI 全绿 `b9d40a91`（Linux [52456965819](https://github.com/GodGavin/Vino/actions/runs/52456965819)、Windows [52456965812](https://github.com/GodGavin/Vino/actions/runs/52456965812)、macOS [52456965839](https://github.com/GodGavin/Vino/actions/runs/52456965839)）：`.myx` 原生测试、依赖机制（9/9、9/9、8/8）、汇编（Go↔asm，Linux `%fs:-8`/Darwin `%gs:0x30`/Windows `runtime.tls_g`+GS，含从源码重建）、不透明按值门禁（15/15，语料 106/106 干净）、Go 自测三端通过。目标 (1)–(8) 证据见报告 1.190；`go1.26.0` 维护线未同步 M3–M10，已在 README/方案/报告 1.184 如实标注（提交 `9063eda5`）。**剩余项（后续增强，不阻塞交付）**：标准库合同覆盖为语料闭包 121 包（非全部 stdlib 导出）、泛型函数/方法合同、`myos build`/`verify` CLI、依赖自动加载、126 分支同步、非 amd64 汇编门禁。
+（补充 2026-12-29：`84c66f75` 纯文档提交的 windows-native 曾偶发 `cmd/myoscore TestFullScreenConsoleCommandsAndEcho` 超时——测试前置等待 `cg.running==nil && cg.last!=nil` 抢在 runner `m.out(finish)`/`close(run.done)` 之前执行 `wait 1`，走“still running”分支；已改为等 `cg.last.done` 关闭并将 `waitFor` 超时 8s→20s，本地 `go test cmd/myoscore` 通过。）
+
 
 
 ### 7.2 尚未验证/下一步门禁
