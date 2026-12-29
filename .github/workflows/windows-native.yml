@@ -111,6 +111,16 @@ jobs:
             if (-not $ok) { Write-Host "FAIL g7-$m"; exit 1 }
           }
 
+      - name: Rebuild crossos images with GOOS=myos go build (gates + reproducibility)
+        shell: bash
+        run: |
+          set -eux
+          ROOT="$GITHUB_WORKSPACE"
+          export GOROOT="$RUNNER_TEMP/go"
+          PY=python3; command -v "$PY" >/dev/null 2>&1 || PY=python
+          "$PY" "$ROOT/research/verify/rebuild-crossos-images.py"
+          bash "$ROOT/research/verify/check-image-hashes.sh"
+
       - name: Run .myx tests natively
         shell: pwsh
         run: pwsh -File research/verify/run-windows-native.ps1

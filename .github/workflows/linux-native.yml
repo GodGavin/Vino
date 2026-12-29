@@ -63,6 +63,15 @@ jobs:
           "$GOROOT/bin/go" run cmd/myosgencheck
 
 
+      - name: Rebuild crossos images with GOOS=myos go build (gates + reproducibility)
+        run: |
+          set -eux
+          ROOT="$GITHUB_WORKSPACE"
+          export GOROOT=/tmp/go
+          PY=python3; command -v "$PY" >/dev/null 2>&1 || PY=python
+          "$PY" "$ROOT/research/verify/rebuild-crossos-images.py"
+          bash "$ROOT/research/verify/check-image-hashes.sh"
+
       - name: Verify crossos image hashes
         run: bash research/verify/check-image-hashes.sh
 

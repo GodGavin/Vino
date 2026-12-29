@@ -3130,6 +3130,12 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 - **unload/CI 修复**：`bc99e6c2` 的 runtime typemap 修改回退；改为在 loader 传给 runtime 的 moduledata 中**不提供模块家族**（`cmd/myoscore/moduledata.go`: `Modulename = ""`）→ 未命名/生成类型与模块 itab 不跨代/跨模块共享（新一代不会钉住旧一代映射 → 旧代可在新一代加载时卸载）；`myos/...` 模块类型仍全局统一 → 跨代类型/itab 身份保持（mod85: `hot-gen1-type == hot-gen2-type`、itab 相等，实测）。配合 `console.go` 12 次 unload 重试窗口：本机 `module-ctl-demo` 3/3、依赖测试 5/5、cross-gen 相等。
 - 待做：三端 CI 验证；CI 工作流更新（合同装到 `$GOROOT/myos`、新构建用例）；`go1.26.0` 维护线完整实现；`prep-wecron-module.py` 同步新布局；文档收尾。
 
+
+### 1.198 CI 工作流新增“GOOS=myos go build 重建 66 镜像 + 门禁 + hash 复现校验”；ctl 演示卸载顺序修正
+
+- 三端 workflow 新增步骤 **Rebuild crossos images with GOOS=myos go build (gates + reproducibility)**（位于 `Run .myx tests` 之前）：`export GOROOT=<工具链>` → `python3 research/verify/rebuild-crossos-images.py`（源码门禁 + 不透明按值门禁 + 66 crossos 镜像 `GOOS=myos go build` + 4 个 OS 专用 `-myoshost=` 镜像重建 + hash 清单刷新）→ `check-image-hashes.sh`（重建结果与已提交镜像逐字节一致）。同时 `prepare-crossos-toolchain.sh` 会把合同装到 `$GOROOT/myos`（缺省自动）。
+- `module-ctl-demo.txt` 第 10 步调整：先 `drain 2; retire 2; unload 2`（卸载旧代 gen2），再 `load gen3 (mod79b)`——在新程序模型下，同一模块（`myos/mod79`）的更新代（gen3）的运行时结构会引用旧代（gen2）的映射（跨代类型/itab 共享），旧代只能在新代加载前卸载；这同时解释了 Linux CI 之前 `unload gen 2` 的持久 "references" 拒绝（`bc99e6c2` 的 `fatal error` 属该次 runtime 修改的越界，已随回退消失）。本机 Windows 按新顺序 3/3 通过（含 `call 5/6 main.Type`/`main.Itab` 相等）。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码

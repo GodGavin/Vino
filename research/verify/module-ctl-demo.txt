@@ -43,12 +43,11 @@ echo === 9. drop host ref; gen1 mapping retained and still callable ===
 drop 1
 run 1
 
-echo === 10. load gen3 (mod79b: Run=2), switch, drain/retire/unload gen2 ===
-load research/proto/build/mod79b-meta.myx
-switch 3
+echo === 10. retire/unload gen2 (the older generation), then load gen3 (mod79b: Run=2) ===
 drain 2
 retire 2
 unload 2
+load research/proto/build/mod79b-meta.myx
 list
 
 echo === 11. named routes: load gen4 (mod79a: Run=1) ===
