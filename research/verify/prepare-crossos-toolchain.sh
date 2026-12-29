@@ -33,6 +33,10 @@ fi
 [ -d "$STUBSRC" ] || { echo "missing stub tree: $STUBSRC (run gen-crossos-stdlib.sh)" >&2; exit 1; }
 [ -f "$SIGS" ] || { echo "missing import signature table: $SIGS" >&2; exit 1; }
 [ -d "$TOOLCHAIN/pkg/tool" ] || { echo "missing fork toolchain tools: $TOOLCHAIN/pkg/tool (set CROSSOS_TOOLCHAIN)" >&2; exit 1; }
+# Normalize to the shell's path form: GOROOT/CROSSOS_TOOLCHAIN may arrive as a
+# Windows path (e.g. D:\_temp\go from a PowerShell or Python parent), which
+# bash cp/mkdir cannot use with backslashes.
+TOOLCHAIN="$(cd "$TOOLCHAIN" && pwd)"
 
 # 1) Install into the toolchain GOROOT: make `GOOS=myos go build` work directly.
 rm -rf "$TOOLCHAIN/myos/src"
