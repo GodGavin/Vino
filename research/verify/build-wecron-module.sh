@@ -40,7 +40,10 @@ case "$TARGET" in
   windows/amd64) HOSTFLAG="-myoshost=windows"; OUT="$BUILD/modwecron-win-meta.myx" ;;
   *) echo "unsupported WECRON_TARGET: $TARGET (WeCronGo's crossos entry is myos/wecronx; the platform module is host=windows)" >&2; exit 2 ;;
 esac
-if [ ! -f "$PROG/cmd/wecron/main.go" ]; then
+# The repository carries the WeCronGo sources (module myos/wecron) but not the
+# vendored third-party tree or the 29MB frontend assets; prepare them from the
+# external wecrongo project when missing.
+if [ ! -d "$PROG/vendor" ] || [ ! -d "$PROG/WeCron/WeCron" ] || [ ! -f "$PROG/cmd/wecron/main.go" ]; then
   echo "preparing $PROG from $WECRON_SRC ..."
   "$PY" "$ROOT/research/verify/prep-wecron-module.py" "$WECRON_SRC" "$ROOTW/research/proto/progwecron"
 fi
