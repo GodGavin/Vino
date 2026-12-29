@@ -3026,6 +3026,8 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
   - 演示/测试：`progasm`（Go→asm `Add`/`AddBias`，asm→Go `CallGo`→`helper`，asm 读 Go 变量 `bias`；`Run()=Add(20,22)*1000+AddBias(1)*10+CallGo(5)=42096`）+ `build-crossos-asm-demo.sh`（`asm-meta.myx` 8KB 入库）+ `run-crossos-asm-test.sh`（CI 三端；`CROSSOS_REBUILD_ASM=1` 时用 CI 工具链从源码重建）+ 3 个 workflow 的 `Test assembly support (Go <-> asm)` 步骤 + `TestPatchTLS` 单测（Linux/Darwin/Windows/native 字节序列；用包级缓冲避免编译器对 uintptr 写不感知导致常量折叠）。本机 Windows 实测 `result=42096`；`go test cmd/myoscore` 连跑 3 次通过；70 个语料镜像用更新后的构建器重建（全部带记录 15=module name，hash 清单刷新），本地 Windows harness 适用 67/67 通过。
   - 边界：crossos 汇编限 amd64；Go↔asm ABI 包装的 g 加载依赖 loader 按宿主改写（Linux/Darwin 的运行时行为由 CI 三端验证）；WeCronGo 的第三方汇编（x/sys/cpu、x/image/vector）仍为改写版，恢复为真实第三方汇编是 M10 后续；`go1.26.0` 未同步。
 
+- **CI 复核发现并修复（2026-12-29）**：`a0303fea` 的 linux-native 在 `.myx` 原生测试失败：`mod85a/mod85b` 加载报 `relocation overflow: type 14 target 0x1dba6c0 ...`。根因同 Windows：Linux `mmapNear` 旧候选序 `±0x40000000/±0x20000000/±0x10000000` 在非 PIE 宿主（低地址）下负偏移全被跳过，只有 3 个正偏移可用，第 4 个之后的模块退回 `syscall.Mmap` 任意高地址（0x7fc5…），模块→宿主数据（`runtime.zeroVal`）的 R_PCREL 越界；此前无越界检查时该值被静默回绕（该指针仅作零大小类型占位未被解引用，所以旧 CI 侥幸通过）。修复：`myosmetalinux/mmapNear` 与 `myosmetadarwin/mmapNear` 同 Windows 一样优先 anchor 同侧紧凑窗口（+0x10000000 + k*64MB，15 槽）再回退旧候选；三端模块均落在 anchor 附近 ≤1.3GB 窗口内，跨模块与模块→宿主 R_PCREL 均在 ±2GB 内。linux/darwin loader 交叉编译通过，待 CI 复核。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码

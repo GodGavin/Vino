@@ -2304,6 +2304,8 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 7. **验证**：asm `result=42096`；`go test cmd/myoscore` 3/3；70 镜像重建（hash 刷新）；本地 Windows harness 67/67 适用。
 8. 边界：amd64；Linux/Darwin asm 运行时由 CI 验证；WeCronGo 第三方汇编待恢复；126 未同步。
 
+9. **Linux/darwin 映射窗口修复**：CI `a0303fea` linux-native 报 `mod85a/mod85b relocation overflow type 14 target 0x1dba6c0`：`mmapNear` 旧候选在低地址宿主下只剩 3 个正偏移，第 4+ 个模块退回任意高 mmap → 模块→宿主数据 R_PCREL 越界（此前被静默回绕且占位指针未解引用而侥幸通过）。`myosmetalinux`/`myosmetadarwin` 的 `mmapNear` 改为优先 anchor 同侧紧凑窗口（+0x10000000 + k*64MB，15 槽）+ 旧候选回退；交叉编译通过，待 CI。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。

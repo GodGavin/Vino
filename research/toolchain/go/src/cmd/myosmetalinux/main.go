@@ -327,12 +327,27 @@ func scratchBudget(img myImage) (typeSlotBytes, trampBytes int) {
 
 func mmapNear(size int, anchor uintptr) ([]byte, error) {
 	const mapFixedNoReplace = 0x100000
-	for _, delta := range []int64{0x40000000, -0x40000000, 0x20000000, -0x20000000, 0x10000000, -0x10000000} {
+	// Modules reference each other's data and host symbols with 32-bit
+	// RIP-relative (R_PCREL) relocations, so every module must stay within
+	// +/-2GB of the host anchor and of every other module. Prefer a compact
+	// window above the anchor (anchor+0x10000000 + k*64MB, 15 slots): the first
+	// ~15 modules then sit in a 1GB window. (The old +/-1GB order skipped all
+	// negative deltas when the host binary was low, so the 4th module fell back
+	// to an arbitrary high mmap and host-data R_PCREL overflowed.)
+	var cands []int64
+	for k := 0; k < 15; k++ {
+		cands = append(cands, 0x10000000+int64(k)*0x04000000)
+	}
+	cands = append(cands, 0x40000000, -0x40000000, 0x20000000, -0x20000000, 0x10000000, -0x10000000)
+	for _, delta := range cands {
 		c := int64(anchor) + delta
 		if c < 0x10000 || c > 0x7fff00000000 {
 			continue
 		}
 		base := (uintptr(c) + 0xffff) &^ 0xffff
+		if d := int64(base) - int64(anchor); d < -0x7f000000 || d > 0x7f000000 {
+			continue
+		}
 		r, _, errno := syscall.Syscall6(syscall.SYS_MMAP, base, uintptr(size),
 			syscall.PROT_READ|syscall.PROT_WRITE|syscall.PROT_EXEC,
 			syscall.MAP_PRIVATE|syscall.MAP_ANONYMOUS|mapFixedNoReplace, ^uintptr(0), 0)

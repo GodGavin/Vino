@@ -301,8 +301,17 @@ func mmapNear(size int, anchor uintptr) ([]byte, error) {
 	// (e.g. dyld or runtime mappings). The kernel treats base as a hint and
 	// returns the hint when free; only accept a result within ±1.75GB so
 	// PC-relative relocations to host symbols stay in range.
+	//
+	// Modules also reference each other's data with R_PCREL, so prefer a
+	// compact window above the anchor (anchor+0x10000000 + k*64MB, 15 slots)
+	// before the old ± deltas; that keeps the first ~15 modules in a 1GB window.
 	const maxDelta = 0x70000000
-	for _, delta := range []int64{0x40000000, -0x40000000, 0x20000000, -0x20000000, 0x10000000, -0x10000000, 0x30000000, -0x30000000, 0x50000000, -0x50000000} {
+	var cands []int64
+	for k := 0; k < 15; k++ {
+		cands = append(cands, 0x10000000+int64(k)*0x04000000)
+	}
+	cands = append(cands, 0x40000000, -0x40000000, 0x20000000, -0x20000000, 0x10000000, -0x10000000, 0x30000000, -0x30000000, 0x50000000, -0x50000000)
+	for _, delta := range cands {
 		c := int64(anchor) + delta
 		if c < 0x10000 || c > 0x7fff00000000 {
 			continue
