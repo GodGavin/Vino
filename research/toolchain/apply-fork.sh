@@ -128,6 +128,16 @@ for f in \
   cmd/link/internal/loader/loader.go \
   cmd/internal/obj/x86/obj6.go \
   cmd/internal/obj/x86/asm6.go \
+  cmd/go/main.go \
+  cmd/go/internal/cfg/cfg.go \
+  cmd/go/internal/load/pkg.go \
+  cmd/go/internal/modload/build.go \
+  cmd/go/internal/modload/import.go \
+  cmd/go/internal/modload/search.go \
+  cmd/go/internal/search/search.go \
+  cmd/go/internal/work/build.go \
+  cmd/go/internal/work/gc.go \
+  cmd/go/internal/work/shell.go \
   internal/syslist/syslist.go \
   internal/goos/zgoos_myos.go \
   internal/platform/zosarch.go \

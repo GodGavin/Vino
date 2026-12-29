@@ -3073,6 +3073,23 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 - **验证（本机）**：354/354 桩包 `GOOS=myos go build` 通过；泛型用法包（slices.Sort/Clone/Contains/BinarySearch/Compact/Insert/Delete/Reverse/Max/SortFunc/Collect/Values、maps.Clone/Keys/Values/Equal/Copy/DeleteFunc/All、cmp.Compare/Less/Or、errors.AsType、unique.Make/Value、weak.Make/Value、runtime.AddCleanup、sync.OnceValue/OnceValues、atomic.Pointer Load/Store/Swap/CompareAndSwap、hash/maphash、iter.Pull、math/rand/v2 N 与 (*Rand).N、sql.Null[T].Scan/Value）编译通过；103/106 语料模块 `GOOS=myos` 编译通过（3 个为 OS-targeted 或 Windows 大小写冲突：prog82、progplat1、progwecron）；66 个 crossos 镜像与 asm/deps 演示镜像重建**字节不变**（hash 清单不变；模块对象不嵌入桩体，签名/符号不变）；opaque 门禁 15/15（新合同）；`prepare-crossos-toolchain.sh` 装配 354 包桩 GOROOT（1.9MB），`build-crossos-asm-demo.sh` 通过。
 - **边界**：`syscall` 等 OS 专属 API 仍不在 crossos 合同（`-myoshost=<os>` 的 OS 专属模块用真实 OS 标准库）；内部加密实现的 8 条泛型按原因排除。
 
+### 1.193 构建形态改为“正常 go build”：`GOOS=myos go build -o name.myx`（无 -ldflags/-myos*）、`-myoshost=<os>`、模块=普通 Go 程序、依赖从 import 自动推导
+
+- **目标（用户 2026-12-29 更正）**：模块就是普通 Go 程序（`package main` + `func main()`）；`GOOS=myos GOARCH=amd64 go build -o name.myx ./...` 直接产出镜像；host 用 build 参数 `-myoshost=<os>` 指定（默认 crossos；`windows|linux|darwin` 为该 OS 专用模块，按该 OS 标准库/构建标签/syscall 编译、host=<os>、abi=native）；`GOOS=windows/linux/darwin` 保持原生 Go（exe）；除 `-o` 与可选 `-myoshost` 外无任何 `-ldflags`/`-myos*`/`-gcflags` 参数。
+- **cmd/go 改动（fork，`research/toolchain/go/src/cmd/go`；加入 `apply-fork.sh`）**：
+  - `cfg.ApplyMyOSHost()`（`main.go` invoke 在解析构建 flag 后调用）＋构建 flag `-myoshost`（`work/build.go`）：校验 GOOS=myos/GOARCH=amd64；host=crossos → `MyOSCrossos=true`；host=<os> → 把构建目标切到该 OS（`Goos`/`BuildContext.GOOS=<os>`，用该 OS 标准库与构建标签）；`ExeSuffix=".myx"`；非 myos 用 `-myoshost` 报错；`cfg.MyOSStdRoot()` = `$GOROOT/myos/src`（或旧式独立桩 GOROOT 的 `$GOROOT/src`）。
+  - 标准库解析：crossos 构建的 stdlib 包从 `$GOROOT/myos/src` 解析（`modload.findStandardImportPath`、`modload.importFromModules`、`modload/search`、`search.MatchPackages` 的 `std` 枚举、`load.setToolFlags` 的 Goroot/Standard 标记）。
+  - 链接参数（`work/gc.go` `myosLinkArgs`，仅当用户未显式传 `-myos*` ldflags 时自动生效；旧式脚本保持兼容）：`-myosout=<输出>`、`-myosmoduleobjs=<主模块 + vendor/ 包归档>`、`-myosentry=main.main`、`-myostarget=crossos|<os>/amd64`、`-myoshost`、`-myosabi=canonical|native`、`-myosmodname=<go module path>`、`-myosdeps=<非 vendored 外部模块路径…>`、crossos 时 `-myosmodulelink` + `-myosimportsigs=$GOROOT/myos/import-sigs.txt`；链接器照常写临时容器（`-o <out>.myos-link-tmp`，随后删除），镜像写到 `-o` 路径；允许覆盖已存在的镜像文件（`checkDstOverwrite`）。
+  - 关闭内联：`load.setToolFlags` 对 GOOS=myos 模块构建追加 `-l`（泛型真实实现或依赖包函数若被内联会把编译期副本烙进镜像，而不是在加载时绑定宿主/依赖模块导出）。
+- **元数据**：模块名=Go module path；依赖=当前 Go module 之外、非 `vendor/` 的 import 所属模块（自动推导并写入记录 16）；模块代码=主模块包 + `vendor/` 包；入口 `main.main`；`-o` 默认名 `*.myx`。镜像记录 12 host / 13 abi / 14 goos / 15 module name / 16 deps 已验证。镜像字节可复现（同一输入重复构建、不同 `-o` 名 sha256 相同）。
+- **实测（Windows 本机，无任何 ldflags）**：
+  - crossos：`.gotmp/ux/hello`（package main 用 `slices.Sort`）`GOOS=myos go build -o hello.myx .` → 宿主加载运行：`hello from crossos [1 2 3]`（泛型 + 宿主 stdlib 符号绑定）。
+  - OS 专用模块：`GOOS=myos go build -myoshost=windows -o hello-win.myx .`（含 `os_windows.go`、`runtime.GOOS`）→ 运行 `hellowin: GOOS= windows osValue= windows-only-file`（Windows 标准库/构建标签生效）。
+  - crossos→crossos：`myos/dep1`（库包 + cmd 程序）与 `myos/app1`（`require`+`replace`）；app1 镜像自动依赖 `myos/dep1`（记录 16），导入 `myos/dep1.Version/Add/NewCounter/(*Counter).Inc/(*Counter).String/Answer`；缺依赖报 `missing dependency: myos/dep1 (host=crossos); load it first`；加载 dep1 后 `deps` 显示 `myos/dep1 host=crossos -> resolved: loaded module (host=crossos)`，运行 `app1: dep1-v1 add= 42 data= 42 counter= 6 Counter`；`unload` dep1 被拒（`still required by loaded module(s) myos/app1`），卸 app1 后可卸 dep1。
+  - crossos→host=windows：`myos/platwin`（含 `who_windows.go` 与 portable 回退，`-myoshost=windows` 构建）与 `myos/appw`（`replace myos/platwin => ./stub/platwin` 编译期 API）→ appw 镜像依赖 `myos/platwin`，`deps 4` 显示 `resolved: loaded module (host=windows)`，运行 `appw: platform says windows-native-impl`。
+  - 重复构建覆盖已有 `.myx` 成功；旧式 asm 演示（显式 `-myos*` ldflags、桩 GOROOT）仍能构建（兼容路径）；66 个已提交镜像未变（hash 清单不变）。
+- **下一步**：语料改成普通 Go 程序形态并重建 66 镜像/更新 hash/脚本/测试；CI 步骤更新（安装合同到 GOROOT、新构建用例、完整合同重生成校验）；`go1.26.0` 同步。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码

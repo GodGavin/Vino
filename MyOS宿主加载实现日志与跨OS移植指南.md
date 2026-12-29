@@ -2332,6 +2332,14 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 4. 验证：354/354 桩包编译；泛型用法包编译通过；103/106 语料（3 个 OS-targeted/大小写）；66 镜像 + asm/deps 演示重建字节不变；opaque 门禁 15/15；prepare 装配 354 包桩 GOROOT。
 5. 继续（下一轮）：构建形态（`GOOS=myos go build` 自动出 `.myx`、`-myoshost=<os>`、入口 `main.main`、依赖从 import 自动推导、模块名=go module path）；语料改普通 Go 程序；`go1.26.0` 同步。
 
+### 2.141 构建形态改为“正常 go build”（`GOOS=myos go build -o name.myx`、`-myoshost=<os>`、模块=普通 Go 程序）
+
+1. cmd/go（fork）：`-myoshost` 构建 flag + `cfg.ApplyMyOSHost`（crossos → 合同 stdlib/模块链接；`windows|linux|darwin` → 目标 OS 原生标准库/构建标签，host=<os>、abi=native）；`ExeSuffix=.myx`；`cfg.MyOSStdRoot()`（`$GOROOT/myos/src` 或旧式独立桩 GOROOT）；stdlib 解析/`go list std` 对 crossos 走合同桩树；`myosLinkArgs` 自动生成全部 `-myos*` 链接参数（输出/模块对象/入口 main.main/target/host/abi/模块名/依赖/模块链接/导入签名表）；链接输出重定向（镜像写 `-o`，容器临时文件删除）；`checkDstOverwrite` 允许覆盖已有镜像；旧式显式 `-myos*` ldflags 保持兼容。
+2. `load.setToolFlags` 对 GOOS=myos 构建追加 `-l`（避免泛型真实实现/依赖函数被内联成编译期副本，保证加载期绑定）。
+3. 元数据：模块名=Go module path；依赖=非 vendored 外部模块（自动写入记录 16）；模块代码=主模块+vendor/；入口 main.main；镜像可复现。
+4. 实测：crossos hello（slices 泛型）运行 `hello from crossos [1 2 3]`；`-myoshost=windows` 模块 `GOOS= windows ... windows-only-file`；crossos→crossos 依赖绑定/缺失报错/卸载保护；crossos→host=windows（platwin 由 `-myoshost=windows` 构建，appw 依赖之）`appw: platform says windows-native-impl`；重复构建覆盖成功；旧式 asm 构建兼容；66 镜像 hash 不变。
+5. 下一步：语料改普通 Go 程序并重建镜像/hash/脚本/测试；CI 更新；go1.26.0 同步。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
