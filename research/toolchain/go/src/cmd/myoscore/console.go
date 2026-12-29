@@ -877,7 +877,7 @@ func (st *Manager) exec(line string) error {
 		// A module goroutine that has just finished can still be cached in the
 		// runtime's gFree list for a moment; give a transient "still has
 		// references" refusal a few GC+scheduling cycles before rejecting.
-		attempts := 4
+		attempts := 12
 		if heldRef {
 			attempts = 1 // a deliberate host reference is a definitive refusal
 		}
@@ -890,8 +890,14 @@ func (st *Manager) exec(line string) error {
 			if attempt+1 < attempts && os.Getenv("MYOS_UNLOAD_DEBUG") != "" {
 				m.out("unload gen %d: refused on attempt %d (%v); retrying after GC\n", id, attempt+1, unloadErr)
 			}
+			// The transient references (a finished module goroutine cached in
+			// the runtime's gFree list, a loader-side heap object awaiting
+			// collection) clear after a couple of GC cycles; give them a
+			// generous window before rejecting.
 			runtime.GC()
-			time.Sleep(10 * time.Millisecond)
+			runtime.Gosched()
+			time.Sleep(20 * time.Millisecond)
+			runtime.GC()
 		}
 		if unloadErr != nil {
 			cg.entryAddr = addr

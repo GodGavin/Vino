@@ -3101,6 +3101,18 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 - 说明：`module-ctl-demo` 的 unload 校验偶发（1/6 次）在 GC 前看到 loader 自身堆对象引用（unload 重试窗口），重跑/重复 5 遍均通过；属既有 unload 校验的瞬态窗口。
 - **待做**：依赖演示（dep1/app1/plat1/appwin/wecronx）改新构建方式（去掉 sha 钉扎演示）；asm/WeCronGo 演示改普通 Go 程序 + `-myoshost=windows`；CI 工作流更新（合同安装到 `$GOROOT/myos`、新构建用例、重建步骤）；`go1.26.0` 维护线；全量三端 CI 绿。
 
+### 1.195 依赖演示改普通 Go 程序 / `GOOS=myos go build`（取消 sha 钉扎演示）；unload 瞬态重试窗口加大
+
+- **依赖演示模块**（`research/proto/progdep1`、`progdep1v2`、`progapp1`、`progplat1`、`progappwin`）改为普通 Go 程序：
+  - `myos/dep1`（dep1/dep1v2）：根 `package dep1` 库包（导出 Version/Add/Calls/Answer/Counter/...）+ `cmd/dep1` main 程序；
+  - `myos/app1`：根 `package main`（app1.go + main.go），`require myos/dep1` + `replace => ../progdep1`（真实依赖模块源码），删除本地 dep1 编译期副本；
+  - `myos/plat1`（平台模块）：根 `package plat1` 库包 + `cmd/plat1` main 程序，`GOOS=myos go build -myoshost=windows` 构建（Windows 标准库/构建标签）；
+  - `myos/appwin`：根 `package main`，`require myos/plat1` + `replace => ./stub/plat1`（可移植 API 桩模块）。
+  - 全部用 `GOOS=myos go build`（无 ldflags）构建：dep1 23KB / dep1v2 23KB / app1 19KB / plat1-win 669KB / appwin 8KB。
+- `build-crossos-deps-demo.sh` 重写为 `go build` 流程；`run-crossos-deps-test.sh` 期望改 `main.main`/`host=crossos`（自动依赖声明 host=crossos，加载时按依赖模块自身 host 校验）；删除 sha 钉扎用例（`app1pin`/`app1badpin`，钉扎取消）与已无意义的"消费者声明 host=linux"用例（`app1-linuxdep`）。本机 Windows：**5/5 通过**（crossos→crossos 绑定/缺依赖/独立 deps/hot-update 依赖 v2/crossos→host=windows）。
+- **CI 修复**：`7dde9534` linux-native 在 `module-ctl-demo`（5 遍）第 3 遍偶发 unload 校验看到瞬态引用（一个 8 字节堆对象持有映射起始地址：已结束的模块 goroutine/loader 堆对象尚未回收）；`console.go` 的 unload 重试窗口由 4 次×10ms 提升到 12 次（每次 `GC; Gosched; 20ms; GC`）。本机 6/6 遍通过。
+- 待做：WeCronGo 平台模块（`myos/wecron` 根库包 + `cmd/wecron` 主程序，`-myoshost=windows`）+ wecronx 普通 Go 程序（`require myos/wecron` + stub/自动依赖）；asm 演示改普通 Go 程序；CI 工作流更新；go1.26.0。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码

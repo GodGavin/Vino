@@ -1,4 +1,4 @@
-package appwin
+package main
 
 import (
 	"fmt"

@@ -2350,6 +2350,13 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 6. 本机 Windows：66 镜像 MYOS_TEST 全过；dynamic/unload/typed/负例/hot/cross-gen/ctl 5 遍/output/faults/default-console/target 全过。
 7. 待做：deps/asm/wecron 演示改造；CI workflow；go1.26.0；三端 CI。
 
+### 2.143 依赖演示改普通 Go 程序 + unload 重试窗口加大
+
+1. progdep1/progdep1v2 → `myos/dep1`（根 package dep1 + cmd/dep1）；progapp1 → `myos/app1`（根 main，require+replace 到 ../progdep1）；progplat1 → `myos/plat1`（根 package plat1 + cmd/plat1，`-myoshost=windows`）；progappwin → `myos/appwin`（require+replace 到 stub/plat1）。
+2. `build-crossos-deps-demo.sh` → 纯 `go build`；`run-crossos-deps-test.sh` 期望 `main.main`、`host=crossos`；删 sha 钉扎与消费者声明 host 用例。本机 Windows 5/5。
+3. `7dde9534` linux CI 在 ctl 演示 unload 偶发瞬态引用失败 → `console.go` 重试 4→12 次（GC/Gosched/20ms/GC）。
+4. 待做：wecron/asm 演示、CI 更新、go1.26.0。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
