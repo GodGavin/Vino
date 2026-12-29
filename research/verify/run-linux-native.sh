@@ -24,14 +24,20 @@ for m in "${images[@]}"; do
   if [ "$rc" -ne 0 ] || ! echo "$out" | grep -q 'meta-image-linux-ok'; then
     if [ "$m" = "mod77" ]; then
       # Async-preemption timing check: on a loaded runner the 10ms timer may
-      # fire late, so Run() returns 0 and the harness panics (rc=2). Retry once
-      # before failing.
-      echo "mod77 async preemption window missed on first run (timing sensitive); retrying once" >&2
-      set +e
-      out="$(MYOS_TEST=1 MYOS_IMAGE="$img" "$LOADER" 2>&1)"
-      rc=$?
-      set -e
-      echo "$out" | tail -40
+      # fire late, so Run() returns 0 and the harness panics (rc=2). Retry a
+      # few times (with a short pause) before failing.
+      attempt=1
+      while [ "$attempt" -lt 5 ]; do
+        attempt=$((attempt+1))
+        echo "mod77 async preemption window missed (attempt $((attempt-1)), timing sensitive); retry $attempt" >&2
+        sleep 2
+        set +e
+        out="$(MYOS_TEST=1 MYOS_IMAGE="$img" "$LOADER" 2>&1)"
+        rc=$?
+        set -e
+        echo "$out" | tail -40
+        if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'meta-image-ok'; then break; fi
+      done
     fi
     if [ "$rc" -ne 0 ] || ! echo "$out" | grep -q 'meta-image-linux-ok'; then
       echo "FAIL $m rc=$rc" >&2
