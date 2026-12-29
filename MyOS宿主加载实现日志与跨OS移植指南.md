@@ -2316,6 +2316,12 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 4. **术语**：脚本/注释/stub 首行/规格/指南中的 portable→crossos；指南修正 crossos metadata exe GOOS、sha pinning、WeCron 汇编、镜像数、troubleshooting 行。
 5. **剩余**：全 stdlib 合同覆盖、泛型合同、`myos build/verify` CLI、依赖自动加载、126 分支同步。
 
+### 2.139 交付核对（2026-12-29）：M1–M10 完成，三端 CI 全绿 `b9d40a91`；剩余项列后续增强
+
+1. **CI**：`b9d40a91` linux [52456965819](https://github.com/GodGavin/Vino/actions/runs/52456965819)、windows [52456965812](https://github.com/GodGavin/Vino/actions/runs/52456965812)、darwin [52456965839](https://github.com/GodGavin/Vino/actions/runs/52456965839) 全 success；日志 `DEPS TEST` 9/9、9/9、8/8，`PASS asm` 三端，`OPAQUE GATE TEST: 15/15` 三端，`.myx` 原生与 Go 自测三端。`e767c7d8` 同为三端全绿。
+2. **交付核对**：目标 (1)–(8) 逐项证据见报告 1.190；126 维护线 `9063eda5` 更新 README/方案/报告 1.184 标注未同步（linux/windows CI 绿）。
+3. **后续增强**：全 stdlib 合同覆盖、泛型合同、`myos build`/`verify` CLI、依赖自动加载、126 分支同步、非 amd64 汇编门禁。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。

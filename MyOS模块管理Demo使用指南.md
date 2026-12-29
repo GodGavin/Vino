@@ -233,6 +233,8 @@ rem 2) 链接 metadata exe 的同一次链接中直接写出 .myx（-myosout）
 
 > **汇编支持（M10，2026-12-29）**：crossos 模块可含 `.s` 汇编（amd64）：`research/verify/build-crossos-asm-demo.sh` 构建 `asm-meta.myx`（Go↔asm：`Add`/`AddBias`/`CallGo`→`helper`，asm 读 Go 变量 `bias`；`Run()=42096`）；`run-crossos-asm-test.sh` 三端 CI 验证。镜像构建器取归档全部 Go 对象成员（Go + 汇编对象），ABI 感知重定位；Go↔asm 的 ABI 包装需要从 TLS 取 g，GOOS=myos 代码生成 14/15 字节占位槽，loader 按宿主改写（Linux `%fs:-8`、Darwin `%gs:0x30`、Windows `runtime.tls_g`+GS 两次间接）。门禁允许 `.s`，但带 OS 构建标签/OS 文件名后缀/syscall 类汇编属于 OS-targeted。注意：crossos 汇编仅 amd64。WeCronGo 的第三方汇编已恢复（`prep-wecron-module.py` 默认保留 `x/sys/cpu` 与 `x/image/vector/acc_amd64.s`，平台镜像含 `cpuid`/`xgetbv`/`*SIMD` 真实汇编体，`wecron-crossos-test.py` 13/13）。
 
+> **交付状态（2026-12-29）**：M1–M10 完成，三端 CI 全绿 `b9d40a91`（Linux/Windows/macOS：`.myx` 原生测试、依赖 9/9+9/9+8/8、汇编三端、不透明按值门禁 15/15、Go 自测）；后续增强（不阻塞交付）：标准库合同覆盖扩展、泛型合同、`myos build/verify` CLI、依赖自动加载（当前显式 `load`）、`go1.26.0` 维护线同步（未同步、如实标注未实现）。详见报告 1.190。
+
 
 
 - 仓库自带镜像位于 `research/proto/build/`；66 个 crossos 镜像的 SHA256 记录在 [research/verify/crossos-image-hashes.txt](<research/verify/crossos-image-hashes.txt>)，可用 `bash research/verify/check-image-hashes.sh` 校验。
