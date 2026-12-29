@@ -554,6 +554,7 @@ type loadedModule struct {
 	path         string
 	moduleName   string
 	host         string
+	imageSHA     string
 	exportABI    map[string]uint32
 	depRefs      []any
 	depLines     []string
@@ -993,7 +994,7 @@ func resolveModuleDeps(img myImage, loaded []*loadedModule) (map[string]myoscore
 		for name, addr := range lm.syms {
 			ex[name] = myoscore.HostExport{Addr: addr, ABI: lm.exportABI[name]}
 		}
-		cands = append(cands, myoscore.DepCandidate{Module: lm.moduleName, Host: lm.host, Exports: ex, ABI: lm.exportABI, Ref: lm})
+		cands = append(cands, myoscore.DepCandidate{Module: lm.moduleName, Host: lm.host, SHA: lm.imageSHA, Exports: ex, ABI: lm.exportABI, Ref: lm})
 	}
 	return myoscore.ResolveDeps(img.deps, runtime.GOOS, runtime.GOARCH, cands)
 }
@@ -1019,8 +1020,11 @@ func loadModule(path string, exports map[string]hostExport) *loadedModule {
 	if depErr != nil {
 		panic("dependency: " + depErr.Error())
 	}
+	imageSHA := ""
 	if b, err := os.ReadFile(path); err == nil {
-		fmt.Printf("image-sha256=%x\n", sha256.Sum256(b))
+		sum := sha256.Sum256(b)
+		imageSHA = fmt.Sprintf("%x", sum)
+		fmt.Printf("image-sha256=%x\n", sum)
 	}
 	md := &moduledata{}
 	var pclnData []byte
@@ -1222,6 +1226,7 @@ func loadModule(path string, exports map[string]hostExport) *loadedModule {
 		DepExports: depExports,
 		HostSigs:   hostSigs, SigAware: img.sigAware,
 		TypesBase: typesBase, TypesLimit: typesLimit,
+		HostOS: runtime.GOOS, Crossos: img.goos == "myos",
 		NextTypeSlot: nextTypeSlot, NextTramp: nextTramp, TrampLimit: trampLimit,
 	}
 	state.Syms = make([]myoscore.RelocSymbol, len(img.syms))
@@ -1332,6 +1337,7 @@ func loadModule(path string, exports map[string]hostExport) *loadedModule {
 		path:         path,
 		moduleName:   moduleName,
 		host:         imgHost,
+		imageSHA:     imageSHA,
 		exportABI:    exportABI,
 		depRefs:      depRefs,
 		depLines:     depLines,

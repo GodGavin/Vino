@@ -32,9 +32,10 @@ def module_go_files(prog_dir):
         if top in ('main', 'meta', 'vendor'):
             continue
         for f in sorted(files):
-            if not f.endswith('.go') or f.endswith('_test.go'):
+            if f.endswith('_test.go'):
                 continue
-            out.append(os.path.join(root, f))
+            if f.endswith('.go') or f.endswith('.s'):
+                out.append(os.path.join(root, f))
     return out
 
 
@@ -42,6 +43,27 @@ def scan_file(path):
     s = open(path, encoding='utf-8', errors='replace').read()
     reasons = []
     fname = os.path.basename(path)
+    if fname.endswith('.s'):
+        # Assembly is allowed in crossos modules (amd64 only): it is compiled
+        # with GOOS=myos and its ABI wrappers get the loader-patched TLS slot.
+        # OS-specific assembly belongs to OS-targeted modules: reject OS build
+        # tags / OS filename suffixes and flag syscall-like symbols.
+        if re.search(r'_(?:' + OS_NAMES + r')\.s$', fname):
+            reasons.append('OS 汇编文件名后缀: ' + fname)
+        for mm in re.finditer(r'(?m)^//go:build\s+(.*)$', s):
+            line = mm.group(1).strip()
+            if re.search(OS_NAMES, line):
+                reasons.append('OS 构建标签(汇编): ' + line[:70])
+        for mm in re.finditer(r'(?m)^//\s*\+build\s+(.*)$', s):
+            line = mm.group(1).strip()
+            if re.search(OS_NAMES, line):
+                reasons.append('OS 构建标签(汇编): ' + line[:70])
+        if re.search(r'·[Ss]yscall|SYS_|syscall\.', s):
+            reasons.append('汇编中的 syscall 调用（应属于 OS-targeted 模块）')
+        warnings = []
+        if re.search(r'TLS', s):
+            warnings.append('汇编使用 TLS（crossos 由 loader 按宿主改写 g 加载序列）')
+        return reasons, warnings
     m = GOOS_SUFFIX.search(fname)
     if m and fname != 'main.go':
         reasons.append('GOOS 文件名后缀: ' + fname)

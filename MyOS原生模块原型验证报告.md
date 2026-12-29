@@ -3010,6 +3010,22 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 - **非 Windows 宿主拒绝（CI）**：`run-crossos-deps-test.sh` 在 Linux/darwin 增加 `load wecronx-meta.myx` → 期望 `dependency myos/wecron requires host=windows, this host=<os>/amd64`（本机无 Linux/darwin 宿主可跑，由 CI 三端步骤验证）；Windows 侧继续跑 5 个依赖用例。
 - **仍待**：M8 完整测试矩阵/CI 收口（Linux/darwin 依赖全场景与 wecronx 拒绝结果、跨模块类型/接口身份验证、依赖热更新多代重绑、自动加载、sha 钉扎）；M9；M6 CI（`e2b644ea`：linux/windows 进行中、darwin 排队，本轮检查时未结束）与 M4 darwin 由新提交 CI 复核；`go1.26.0` 未同步。
 
+
+### 1.188 M8/M10：跨模块类型/接口验证 + R_PCREL 模块布局修复 + sha256 钉扎 + 依赖热更新；汇编支持（Go↔asm、TLS 槽按宿主改写、镜像多成员归档、ABI 感知解析）
+
+- **M8 跨模块数据/类型/接口（app1 扩展）**：`app1` 现在跨模块调用函数、读依赖模块的导出变量（`dep1.Answer` → 42）、在依赖模块里分配类型（`dep1.NewCounter`）、调用方法（`Inc`/`String`）、把依赖类型装箱进接口（`fmt.Sprint(c)` → `Counter(6)`）、对依赖类型做类型断言（`any(c).(*dep1.Counter)` → 6）。首跑崩溃（读 `dep1.Answer` 时访问违例）根因：**Windows loader `mapMemory` 把第 1 个模块放在 anchor+0x40000000、第 2 个放在 anchor-0x40000000，两者相距 2GB**，跨模块 RIP 相对（R_PCREL）数据/类型引用超出 int32 范围被静默回绕（差 0x904 字节）。修复：模块统一放在 anchor 同一侧的紧凑窗口（anchor+0x10000000 + k*64MB，15 槽，窗口内任意两模块及与宿主符号的 R_PCREL 均在 ±2GB 内）；`reloc.go` 对 R_PCREL/R_CALL 增加越界显式报错（不再静默回绕）。修复后 `app1: data 42 / counter 6 Counter(6) / boxed Counter(6) / assert 6` 全部通过——跨模块类型/接口/断言工作。
+- **M8 sha256 钉扎**：`-myosdeps=module|host|sha` 的 sha 生效：loader 记录已加载镜像的 sha256（`loadedModule.imageSHA`），`ResolveDeps` 在候选中按 pin 过滤；不匹配报 `dependency myos/dep1: image sha256 mismatch (want …, loaded […])`。`app1pin`（正确 pin）解析成功；`app1badpin` 与“pin 对 v1 但只加载 v2”均明确拒绝。
+- **M8 依赖热更新**：`dep1` v1 + `app1`(gen2) 绑定 v1；再 `load dep1v2`(gen3) + 新 `app1`(gen4)：`deps 4` 解析到最新兼容代（v2），`[gen 4] app1: dep1-v2 add= 42`；旧 app1(gen2) 仍绑 v1；同族更新代未卸时旧代不可卸（`unload refused: module still has references … newer generation of the same module …`）；卸载顺序 gen4→gen2→gen3→gen1 验证通过。
+- **M8 测试**：`crossos-deps-test.py` 9/9、`run-crossos-deps-test.sh` 9/9（Windows 本机；Linux/darwin 由 CI 跑其分支）。
+- **M10 汇编支持（此前不支持，已补）**：
+  - 现状核查：镜像构建器只取归档第一个 Go 对象成员（`_go_.o`），汇编对象成员（如 `add_amd64.o`）被忽略；`GOOS=myos` 下汇编器/编译器报 `unknown TLS base register for myos`（Go↔asm ABI 包装需要从 TLS 取 g）；WeCronGo 的第三方汇编（x/sys/cpu、x/image/vector）此前被改写成纯 Go/删除。→ 规格 §4.1 的“纯 Go 无 cgo”边界下，模块级汇编现在正式支持。
+  - 工具链：`CanUse1InsnTLS(Hmyos)=true`；`asm6.go` 的 `REG_TLS` 对 Hmyos 用 FS 前缀编码 `MOVQ (TLS), r`（占位）；`progedit` 对 Hmyos 在该指令后追加 `MOVL $0, r` 填充（AX..DI 5 字节 / R8..R15 6 字节），形成固定 14/15 字节 TLS 槽。
+  - 镜像构建器：`myosImgExtractObjects` 取归档内**全部** Go 对象成员（Go 对象 + 每个 `.s` 的汇编对象；跳过 `__.PKGDEF`；修正空 export data 的 `\n!\n` 终止符处理）；ABI 感知解析：`byNameABI[(name,ABI)]` 优先（`myosImgRefABI` 从 PkgIdxSelf/PkgIdxNone/Builtin 取被引用符号 ABI），解决同名 ABI0/ABI1 符号（asm 体、ABI0 包装、ABIInternal 包装）的歧义；`R_TLS_LE` 记为 import `runtime.tlsg` 由 loader 改写。
+  - Loader（`myoscore.patchTLS`，三端共用）：`RelocState` 增 `HostOS`/`Crossos`；在 reloc 站点（disp32 字段）反推指令起点（site-5），按填充字节判槽长（14/15），按宿主改写：Linux `movq %fs:-8, r`；Darwin `movq %gs:0x30, r`；Windows `movq runtime.tls_g(%rip), r; movq %gs:(r), r; movq (r), r`（用宿主导出 `runtime.tls_g`）；native 镜像只改 9 字节指令不动后续指令。
+  - 门禁：crossos 允许 `.s`；OS 构建标签/OS 文件名后缀/`syscall` 类汇编被拒绝；使用 TLS 给警告。
+  - 演示/测试：`progasm`（Go→asm `Add`/`AddBias`，asm→Go `CallGo`→`helper`，asm 读 Go 变量 `bias`；`Run()=Add(20,22)*1000+AddBias(1)*10+CallGo(5)=42096`）+ `build-crossos-asm-demo.sh`（`asm-meta.myx` 8KB 入库）+ `run-crossos-asm-test.sh`（CI 三端；`CROSSOS_REBUILD_ASM=1` 时用 CI 工具链从源码重建）+ 3 个 workflow 的 `Test assembly support (Go <-> asm)` 步骤 + `TestPatchTLS` 单测（Linux/Darwin/Windows/native 字节序列；用包级缓冲避免编译器对 uintptr 写不感知导致常量折叠）。本机 Windows 实测 `result=42096`；`go test cmd/myoscore` 连跑 3 次通过；70 个语料镜像用更新后的构建器重建（全部带记录 15=module name，hash 清单刷新），本地 Windows harness 适用 67/67 通过。
+  - 边界：crossos 汇编限 amd64；Go↔asm ABI 包装的 g 加载依赖 loader 按宿主改写（Linux/Darwin 的运行时行为由 CI 三端验证）；WeCronGo 的第三方汇编（x/sys/cpu、x/image/vector）仍为改写版，恢复为真实第三方汇编是 M10 后续；`go1.26.0` 未同步。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码

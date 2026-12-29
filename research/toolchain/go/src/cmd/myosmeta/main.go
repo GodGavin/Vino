@@ -259,7 +259,28 @@ func mapMemory(size uintptr, anchor uintptr) (uintptr, syscall.Handle, error) {
 	if err != nil {
 		return 0, 0, err
 	}
+	// Modules reference each other's data with 32-bit RIP-relative (R_PCREL)
+	// relocations, so every module must stay within +/-2GB of every other
+	// module AND of the host symbols it imports directly (host data/types).
+	// Place modules in a compact window on one side of the anchor: anchor +
+	// 0x10000000 + k*0x4000000 (64MB stride). The first ~15 modules then live
+	// in a 1GB window within 1.3GB of the anchor, so cross-module and
+	// module->host R_PCREL offsets always fit in int32. (Earlier code tried
+	// +/-0x40000000 first: with two modules the second landed 2GB away from
+	// the first and cross-module data reads silently overflowed.)
+	const (
+		winBase  = 0x10000000
+		winStep  = 0x04000000
+		winSlots = 15
+	)
+	var cands []int64
+	for k := 0; k < winSlots; k++ {
+		cands = append(cands, winBase+int64(k)*winStep)
+	}
 	for _, delta := range []int64{0x40000000, -0x40000000, 0x20000000, -0x20000000, 0x10000000, -0x10000000} {
+		cands = append(cands, delta)
+	}
+	for _, delta := range cands {
 		c := int64(anchor) + delta
 		if c < 0x10000 || c > 0x7fff00000000 {
 			continue
@@ -579,6 +600,7 @@ type loadedModule struct {
 	path         string
 	moduleName   string
 	host         string
+	imageSHA     string
 	exportABI    map[string]uint32
 	depRefs      []any
 	depLines     []string
@@ -1070,7 +1092,14 @@ func resolveModuleDeps(img myImage, loaded []*loadedModule) (map[string]myoscore
 		for name, addr := range lm.syms {
 			ex[name] = myoscore.HostExport{Addr: addr, ABI: lm.exportABI[name]}
 		}
-		cands = append(cands, myoscore.DepCandidate{Module: lm.moduleName, Host: lm.host, Exports: ex, ABI: lm.exportABI, Ref: lm})
+		if os.Getenv("MYOS_LOAD_TRACE") != "" {
+			for name, addr := range ex {
+				if strings.HasPrefix(name, "myos/") {
+					fmt.Fprintf(os.Stderr, "trace: dep candidate %s export %s=%x\n", lm.moduleName, name, addr)
+				}
+			}
+		}
+		cands = append(cands, myoscore.DepCandidate{Module: lm.moduleName, Host: lm.host, SHA: lm.imageSHA, Exports: ex, ABI: lm.exportABI, Ref: lm})
 	}
 	return myoscore.ResolveDeps(img.deps, runtime.GOOS, runtime.GOARCH, cands)
 }
@@ -1096,8 +1125,11 @@ func loadModule(path string, exports map[string]hostExport) *loadedModule {
 	if depErr != nil {
 		panic("dependency: " + depErr.Error())
 	}
+	imageSHA := ""
 	if b, err := os.ReadFile(path); err == nil {
-		fmt.Printf("image-sha256=%x\n", sha256.Sum256(b))
+		sum := sha256.Sum256(b)
+		imageSHA = fmt.Sprintf("%x", sum)
+		fmt.Printf("image-sha256=%x\n", sum)
 	}
 	md := &moduledata{}
 	var pclnData []byte
@@ -1122,6 +1154,9 @@ func loadModule(path string, exports map[string]hostExport) *loadedModule {
 		panic(err)
 	}
 	dataBase := base + textSize
+	if os.Getenv("MYOS_LOAD_TRACE") != "" {
+		fmt.Fprintf(os.Stderr, "trace: module=%s base=%x textSize=%x dataBase=%x mapSize=%x target=%s\n", moduleName, base, textSize, dataBase, mapSize, img.target)
+	}
 	rodataBase := uintptr(0)
 	copy(unsafe.Slice((*byte)(unsafe.Pointer(base)), len(text)), text)
 	copy(unsafe.Slice((*byte)(unsafe.Pointer(dataBase)), len(data)), data)
@@ -1298,6 +1333,7 @@ func loadModule(path string, exports map[string]hostExport) *loadedModule {
 		DepExports: depExports,
 		HostSigs:   hostSigs, SigAware: img.sigAware,
 		TypesBase: typesBase, TypesLimit: typesLimit,
+		HostOS: runtime.GOOS, Crossos: img.goos == "myos",
 		NextTypeSlot: nextTypeSlot, NextTramp: nextTramp, TrampLimit: trampLimit,
 	}
 	state.Syms = make([]myoscore.RelocSymbol, len(img.syms))
@@ -1433,6 +1469,7 @@ func loadModule(path string, exports map[string]hostExport) *loadedModule {
 		path:         path,
 		moduleName:   moduleName,
 		host:         imgHost,
+		imageSHA:     imageSHA,
 		exportABI:    exportABI,
 		depRefs:      depRefs,
 		depLines:     depLines,

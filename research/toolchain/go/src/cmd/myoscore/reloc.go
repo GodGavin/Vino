@@ -54,6 +54,8 @@ type RelocState struct {
 	SigAware       bool
 	TypesBase      uintptr
 	TypesLimit     uintptr
+	HostOS         string // runtime.GOOS of the loading host
+	Crossos        bool   // image built with GOOS=myos (16-byte TLS placeholder)
 
 	NextTypeSlot  uintptr
 	NextTramp     uintptr
@@ -93,6 +95,81 @@ func (s *RelocState) allocTramp() uintptr {
 	t := s.NextTramp
 	s.NextTramp += 16
 	return t
+}
+
+// patchTLS rewrites a crossos TLS placeholder into the running host's
+// g-from-TLS sequence. GOOS=myos code cannot know the host's TLS convention
+// (Linux: FS:-8; Darwin: GS:0x30; Windows: runtime.tls_g + GS indirection +
+// dereference), so the compiler/assembler emit a fixed slot
+//
+//	MOVQ (TLS), r   ; 64 <rex> 8b <modrm> 25 <disp32>   (9 bytes, R_TLS_LE at disp32)
+//	MOVL $0, r      ; filler (5 bytes for AX..DI, 6 bytes for R8..R15)
+//
+// and the relocation site points at the disp32 field (instruction start = site-5).
+// The slot is 14 or 15 bytes depending on the destination register's filler
+// encoding; the loader overwrites the whole slot (Windows needs 14 bytes:
+// MOVQ runtime.tls_g(IP), r; MOVQ GS:0(r), r; MOVQ 0(r), r). Native OS-targeted
+// images carry only the 9-byte instruction, so only that much is patched.
+func (s *RelocState) patchTLS(site uintptr) {
+	start := site - 5
+	b := unsafe.Slice((*byte)(unsafe.Pointer(start)), 15)
+	if b[0] != 0x64 || b[2] != 0x8b || b[4] != 0x25 {
+		panic("unexpected TLS placeholder instruction")
+	}
+	reg := int((b[1]>>2)&1)<<3 | int((b[3]>>3)&7)
+	slot := 14
+	if b[9] == 0x41 { // REX.B: filler is 41 BE imm32 (6 bytes)
+		slot = 15
+	}
+	if !s.Crossos {
+		slot = 9
+	}
+	out := make([]byte, slot)
+	for i := range out {
+		out[i] = 0x90
+	}
+	rexW := byte(0x48) | byte((reg>>3)<<2)
+	switch s.HostOS {
+	case "windows":
+		tg, ok := s.Exports["runtime.tls_g"]
+		if !ok {
+			panic("crossos TLS: host export runtime.tls_g not found")
+		}
+		// MOVQ runtime.tls_g(IP), reg   (7 bytes)
+		out[0] = rexW
+		out[1] = 0x8b
+		out[2] = 0x05 | byte((reg&7)<<3)
+		*(*int32)(unsafe.Pointer(&out[3])) = int32(int64(tg.Addr) - int64(start+7))
+		if os.Getenv("MYOS_LOAD_TRACE") != "" {
+			fmt.Fprintf(os.Stderr, "trace: tls patch start=%#x reg=%d slot=%d tls_g=%#x tls_g_val=%#x\n", start, reg, slot, tg.Addr, *(*uint64)(unsafe.Pointer(tg.Addr)))
+		}
+		// MOVQ GS:0(reg), reg           (4 bytes)
+		out[7] = 0x65
+		out[8] = rexW | byte(reg>>3)
+		out[9] = 0x8b
+		out[10] = byte((reg&7)<<3) | byte(reg&7)
+		// MOVQ 0(reg), reg              (3 bytes)
+		out[11] = rexW | byte(reg>>3)
+		out[12] = 0x8b
+		out[13] = byte((reg&7)<<3) | byte(reg&7)
+	case "darwin":
+		// MOVQ GS:0x30, reg
+		out[0] = 0x65
+		out[1] = rexW
+		out[2] = 0x8b
+		out[3] = 0x04 | byte((reg&7)<<3)
+		out[4] = 0x25
+		*(*int32)(unsafe.Pointer(&out[5])) = 0x30
+	default:
+		// Linux and other ELF hosts: MOVQ FS:-8, reg
+		out[0] = 0x64
+		out[1] = rexW
+		out[2] = 0x8b
+		out[3] = 0x04 | byte((reg&7)<<3)
+		out[4] = 0x25
+		*(*int32)(unsafe.Pointer(&out[5])) = -8
+	}
+	copy(b[:slot], out)
 }
 
 // Relocate applies all module relocations. It is shared by the Linux and
@@ -193,6 +270,10 @@ func Relocate(s *RelocState) {
 			if typ == 23 {
 				continue
 			}
+			if typ == 15 { // R_TLS_LE: crossos placeholder / native TLS instruction
+				s.patchTLS(site)
+				continue
+			}
 			exp, ok := s.Exports[name]
 			fromDep := false
 			if !ok {
@@ -238,9 +319,16 @@ func Relocate(s *RelocState) {
 				target = tramp
 			}
 		}
+		if trace && r.SymIndex != 0xffffffff && int(r.SymIndex) < len(s.Syms) && strings.HasPrefix(s.Syms[r.SymIndex].Name, "myos/asm") {
+			fmt.Fprintf(os.Stderr, "trace: reloc site=%#x typ=%d target=%#x name=%s\n", site, typ, target, s.Syms[r.SymIndex].Name)
+		}
 		switch typ {
 		case 7, 14:
-			*(*int32)(unsafe.Pointer(site)) = int32(int64(target) + r.Addend - int64(site+4))
+			delta := int64(target) + r.Addend - int64(site+4)
+			if delta < -(1<<31) || delta > (1<<31)-1 {
+				panic(fmt.Sprintf("relocation overflow: type %d target %#x site %#x delta %d (modules must stay within +/-2GB for RIP-relative references)", typ, target, site, delta))
+			}
+			*(*int32)(unsafe.Pointer(site)) = int32(delta)
 		case 1:
 			*(*uint64)(unsafe.Pointer(site)) = uint64(target) + uint64(r.Addend)
 		case 5, 26:

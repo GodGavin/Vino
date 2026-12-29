@@ -244,20 +244,22 @@ func myosBuildImage(opts myosImgOptions) (res myosImgResult, err error) {
 		if err != nil {
 			panic(err)
 		}
-		obj, err := myosImgExtractObject(b)
+		objsData, err := myosImgExtractObjects(b)
 		if err != nil {
 			panic(err)
 		}
-		r := goobj.NewReaderFromBytes(obj, true)
-		if r == nil {
-			panic("cannot read Go object: " + path)
+		for _, obj := range objsData {
+			r := goobj.NewReaderFromBytes(obj, true)
+			if r == nil {
+				panic("cannot read Go object: " + path)
+			}
+			refs := make(map[goobj.SymRef]string)
+			for i := 0; i < r.NRefName(); i++ {
+				rn := r.RefName(i)
+				refs[rn.Sym()] = rn.Name(r)
+			}
+			objs = append(objs, &objCtx{r: r, refs: refs})
 		}
-		refs := make(map[goobj.SymRef]string)
-		for i := 0; i < r.NRefName(); i++ {
-			rn := r.RefName(i)
-			refs[rn.Sym()] = rn.Name(r)
-		}
-		objs = append(objs, &objCtx{r: r, refs: refs})
 	}
 	type symInfo struct {
 		name      string
@@ -427,9 +429,17 @@ func myosBuildImage(opts myosImgOptions) (res myosImgResult, err error) {
 		writeData(idx)
 	}
 	byName := make(map[string]int, len(syms))
+	byNameABI := make(map[string]int, len(syms))
 	for i := range syms {
 		if _, ok := byName[syms[i].name]; !ok {
 			byName[syms[i].name] = i
+		}
+		// Assembly support: the same name can exist with ABI 0 (asm body or
+		// ABI0 wrapper) and ABI 1 (Go body or ABIInternal wrapper). Relocation
+		// targets carry the referenced ABI, so resolve (name, ABI) first.
+		k := syms[i].name + "\x00" + fmt.Sprint(syms[i].abi)
+		if _, ok := byNameABI[k]; !ok {
+			byNameABI[k] = i
 		}
 	}
 	entryIndex := -1
@@ -461,6 +471,12 @@ func myosBuildImage(opts myosImgOptions) (res myosImgResult, err error) {
 		for _, rel := range syms[i].relocs {
 			sr := rel.Sym()
 			targetName := myosImgRefNameWithRefs(r, sr, oc.refs)
+			targetABI := myosImgRefABI(r, sr)
+			if rel.Type() == uint16(objabi.R_TLS_LE) {
+				// The TLS g-load placeholder carries no symbol; record it as an
+				// import marker (the loader patches the instruction sequence).
+				targetName = "runtime.tlsg"
+			}
 			symIdx := -1
 			impIdx := -1
 			if idx, ok := myosImgResolveSymIdx(r, sr); ok {
@@ -468,7 +484,12 @@ func myosBuildImage(opts myosImgOptions) (res myosImgResult, err error) {
 					symIdx = si
 				}
 			}
-			if symIdx < 0 {
+			if symIdx < 0 && rel.Type() != uint16(objabi.R_TLS_LE) {
+				if si, ok := byNameABI[targetName+"\x00"+fmt.Sprint(targetABI)]; ok {
+					symIdx = si
+				}
+			}
+			if symIdx < 0 && rel.Type() != uint16(objabi.R_TLS_LE) {
 				if si, ok := byName[targetName]; ok {
 					symIdx = si
 				}
@@ -767,10 +788,15 @@ func myosImgReadPEMetadata(path string) ([]byte, int, []byte) {
 	return pclnData, goFuncOffset, rodata
 }
 
-func myosImgExtractObject(b []byte) ([]byte, error) {
+// myosImgExtractObjects returns every Go object member of a package archive:
+// the compiler's Go object (_go_.o) plus one Go object per assembly file
+// (cmd/asm writes Go object format too). The package export data member
+// (__.PKGDEF) is skipped. A non-archive input is a single Go object.
+func myosImgExtractObjects(b []byte) ([][]byte, error) {
 	if !bytes.HasPrefix(b, []byte("!<arch>\n")) {
-		return b, nil
+		return [][]byte{b}, nil
 	}
+	var out [][]byte
 	off := 8
 	for off+60 <= len(b) {
 		h := b[off : off+60]
@@ -781,27 +807,26 @@ func myosImgExtractObject(b []byte) ([]byte, error) {
 			return nil, err
 		}
 		data := b[off+60 : off+60+size]
-		if name == "_go_.o" || bytes.HasPrefix(data, []byte("go object ")) && name != "__.PKGDEF" {
-			if i := bytes.IndexByte(data, '\n'); i >= 0 {
-				data = data[i+1:]
-			}
-			markers := 0
-			for i := 0; i+2 < len(data); i++ {
-				if data[i] == '\n' && data[i+1] == '$' && data[i+2] == '$' {
-					markers++
-				}
-				if data[i] == '\n' && data[i+1] == '!' && data[i+2] == '\n' && markers%2 == 0 {
-					return data[i+3:], nil
-				}
-			}
-			return nil, fmt.Errorf("export data terminator not found")
-		}
 		off += 60 + size
 		if off%2 != 0 {
 			off++
 		}
+		if name == "__.PKGDEF" || !bytes.HasPrefix(data, []byte("go object ")) {
+			continue
+		}
+		// The export data section ends at the first "\n!\n"; the Go object
+		// payload follows it. Assembly objects have an empty export data
+		// section, so the terminator directly follows the header line.
+		if i := bytes.Index(data, []byte("\n!\n")); i >= 0 {
+			out = append(out, append([]byte(nil), data[i+3:]...))
+			continue
+		}
+		return nil, fmt.Errorf("export data terminator not found in %s", name)
 	}
-	return nil, fmt.Errorf("no Go object member found")
+	if len(out) == 0 {
+		return nil, fmt.Errorf("no Go object member found")
+	}
+	return out, nil
 }
 
 func myosImgRefName(r *goobj.Reader, sr goobj.SymRef) string {
@@ -832,6 +857,23 @@ func myosImgResolveSymIdx(r *goobj.Reader, sr goobj.SymRef) (int, bool) {
 		return base + int(sr.SymIdx), true
 	}
 	return 0, false
+}
+
+// myosImgRefABI returns the ABI version of a symbol reference: for same-object
+// references the referenced symbol's ABI; for name references (PkgIdxNone) the
+// non-package definition's ABI; for builtins the builtin ABI.
+func myosImgRefABI(r *goobj.Reader, sr goobj.SymRef) int {
+	switch sr.PkgIdx {
+	case goobj.PkgIdxSelf:
+		return int(r.Sym(sr.SymIdx).ABI())
+	case goobj.PkgIdxNone:
+		base := r.NSym() + r.NHashed64def() + r.NHasheddef()
+		return int(r.Sym(uint32(base) + sr.SymIdx).ABI())
+	case goobj.PkgIdxBuiltin:
+		_, abi := goobj.BuiltinName(int(sr.SymIdx))
+		return abi
+	}
+	return 0
 }
 
 func myosImgRefNameWithRefs(r *goobj.Reader, sr goobj.SymRef, refs map[goobj.SymRef]string) string {

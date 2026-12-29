@@ -119,6 +119,13 @@ jobs:
         shell: bash
         run: bash research/verify/run-crossos-deps-test.sh
 
+      - name: Test assembly support (Go <-> asm)
+        shell: bash
+        run: |
+          set -eux
+          export GOROOT="$RUNNER_TEMP/go"
+          CROSSOS_REBUILD_ASM=1 bash research/verify/run-crossos-asm-test.sh
+
       - name: Run Go self-tests (std + runtime + toolchain)
         shell: bash
         run: bash research/verify/run-go-tests.sh

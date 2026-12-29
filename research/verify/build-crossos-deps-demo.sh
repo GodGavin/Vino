@@ -69,3 +69,8 @@ build_crossos app1 progapp1 myos/app1 myos/app1.Run myos/app1 "myos/dep1|crossos
 build_crossos app1-linuxdep progapp1 myos/app1 myos/app1.Run myos/app1 "myos/dep1|linux|"
 build_native plat1-win progplat1 myos/plat1 myos/plat1.Run myos/plat1 windows/amd64 windows
 build_crossos appwin progappwin myos/appwin myos/appwin.Run myos/appwin "myos/plat1|windows|"
+# M8: hot-update (second generation of the same module myos/dep1) and sha256 pinning.
+build_crossos dep1v2 progdep1v2 myos/dep1 myos/dep1.Run myos/dep1 ""
+dep1sha=$(sha256sum "$BUILD/dep1-meta.myx" | cut -d' ' -f1)
+build_crossos app1pin progapp1 myos/app1 myos/app1.Run myos/app1 "myos/dep1|crossos|$dep1sha"
+build_crossos app1badpin progapp1 myos/app1 myos/app1.Run myos/app1 "myos/dep1|crossos|0000000000000000000000000000000000000000000000000000000000000000"

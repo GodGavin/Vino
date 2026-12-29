@@ -24,6 +24,7 @@ type ImageDep struct {
 type DepCandidate struct {
 	Module  string
 	Host    string
+	SHA     string // image sha256 (hex) of the loaded module image
 	Exports map[string]HostExport
 	ABI     map[string]uint32
 	Ref     any
@@ -74,9 +75,6 @@ func ResolveDeps(deps []ImageDep, hostOS, hostArch string, cands []DepCandidate)
 		if d.Module == "" {
 			return nil, nil, nil, fmt.Errorf("dependency with empty module name")
 		}
-		if d.SHA != "" {
-			return nil, nil, nil, fmt.Errorf("dependency %s: sha256 pinning is not supported yet", d.Module)
-		}
 		declared := d.Host
 		if declared == "" {
 			declared = "crossos"
@@ -87,6 +85,7 @@ func ResolveDeps(deps []ImageDep, hostOS, hostArch string, cands []DepCandidate)
 		best := -1
 		bestScore := -1
 		var incompatible []string
+		var shaMismatch []string
 		for i := range cands {
 			c := &cands[i]
 			if c.Module != d.Module {
@@ -100,12 +99,20 @@ func ResolveDeps(deps []ImageDep, hostOS, hostArch string, cands []DepCandidate)
 				incompatible = append(incompatible, ch)
 				continue
 			}
+			if d.SHA != "" && c.SHA != d.SHA {
+				shaMismatch = append(shaMismatch, c.SHA)
+				continue
+			}
 			if sc := depHostScore(declared, ch, hostOS); sc >= bestScore {
 				best = i
 				bestScore = sc
 			}
 		}
 		if best < 0 {
+			if len(shaMismatch) > 0 {
+				sort.Strings(shaMismatch)
+				return nil, nil, nil, fmt.Errorf("dependency %s: image sha256 mismatch (want %s, loaded %v)", d.Module, d.SHA, shaMismatch)
+			}
 			if len(incompatible) > 0 {
 				sort.Strings(incompatible)
 				return nil, nil, nil, fmt.Errorf("dependency %s: loaded module host incompatible (%v; requires host=%s, this host=%s/%s)", d.Module, incompatible, declared, hostOS, hostArch)

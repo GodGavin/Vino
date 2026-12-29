@@ -126,6 +126,8 @@ for f in \
   cmd/link/internal/ld/lib.go \
   cmd/link/internal/ld/pcln.go \
   cmd/link/internal/loader/loader.go \
+  cmd/internal/obj/x86/obj6.go \
+  cmd/internal/obj/x86/asm6.go \
   internal/syslist/syslist.go \
   internal/goos/zgoos_myos.go \
   internal/platform/zosarch.go \

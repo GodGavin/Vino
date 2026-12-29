@@ -2292,6 +2292,18 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 4. `run-crossos-deps-test.sh`：非 Windows 分支新增 `load wecronx` → `requires host=windows` 拒绝断言；Windows 5/5 回归通过。
 5. 边界：crossos 侧为启动/交接模块+合同桩，真实业务在平台模块；更细业务拆分与跨模块类型验证留 M8/M9；平台镜像不入库；M6 CI 待核对；126 未同步。
 
+
+### 2.137 M8/M10：跨模块类型/接口 + R_PCREL 布局修复 + sha 钉扎 + 依赖热更新；汇编支持（TLS 槽、多成员归档、ABI 感知）
+
+1. **R_PCREL 越界修复**：`mapMemory` 旧序（+0x40000000/-0x40000000 优先）使两模块相距 2GB，跨模块 RIP 相对引用回绕；改为 anchor 同侧紧凑窗口（+0x10000000 起、64MB 步长、15 槽）；`reloc.go` 增 R_PCREL/R_CALL 越界 panic（明确报错）。
+2. **跨模块类型/接口**：app1 扩展（数据变量、依赖类型分配/方法/接口装箱/类型断言）全部通过。
+3. **sha 钉扎**：`DepCandidate.SHA`、`loadedModule.imageSHA`、`ResolveDeps` 按 pin 过滤 + `image sha256 mismatch` 报错；`app1pin`/`app1badpin`/v2 三场景验证。
+4. **依赖热更新**：dep1 v1/v2 + app1 两代：新 app1 选最新兼容代（v2），旧 app1 绑 v1；旧代在更新代存在时不可卸；卸载顺序验证。
+5. **测试**：`crossos-deps-test.py` 9/9、`run-crossos-deps-test.sh` 9/9。
+6. **汇编支持**：`CanUse1InsnTLS(Hmyos)`；`asm6.go` Hmyos FS 前缀；`progedit` TLS 槽填充；`myosImgExtractObjects` 多成员归档（`\n!\n` 终止符修正）；`byNameABI`/`myosImgRefABI` ABI 感知；`R_TLS_LE`→`runtime.tlsg` import；`patchTLS`（Linux FS:-8 / Darwin GS:0x30 / Windows runtime.tls_g 三指令；native 9 字节）；`Crossos`/`HostOS`；门禁 `.s` 规则；`progasm` + `build-crossos-asm-demo.sh` + `run-crossos-asm-test.sh` + CI 步骤 + `TestPatchTLS`。
+7. **验证**：asm `result=42096`；`go test cmd/myoscore` 3/3；70 镜像重建（hash 刷新）；本地 Windows harness 67/67 适用。
+8. 边界：amd64；Linux/Darwin asm 运行时由 CI 验证；WeCronGo 第三方汇编待恢复；126 未同步。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
