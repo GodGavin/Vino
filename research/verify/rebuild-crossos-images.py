@@ -36,6 +36,19 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 R = ROOT.replace('\\', '/')
 
 
+def bash_exe():
+    """Return a working bash. On Windows, `bash` on PATH resolves to the WSL
+    stub when the caller is PowerShell, so prefer Git for Windows' bash."""
+    if os.name == 'nt':
+        for cand in (r'C:\Program Files\Git\bin\bash.exe', r'C:\Program Files\Git\usr\bin\bash.exe'):
+            if os.path.exists(cand):
+                return cand
+    return 'bash'
+
+
+BASH = bash_exe()
+
+
 def toolchain():
     for cand in (os.environ.get('CROSSOS_TOOLCHAIN'), os.environ.get('GOROOT'),
                  os.path.join(ROOT, 'research', 'toolchain', 'go')):
@@ -84,7 +97,7 @@ def ensure_contract():
     if os.path.isdir(os.path.join(TOOLCHAIN, 'myos', 'src', 'fmt')) and os.path.isfile(
             os.path.join(TOOLCHAIN, 'myos', 'import-sigs.txt')):
         return
-    subprocess.run(['bash', os.path.join(HERE, 'prepare-crossos-toolchain.sh')], check=True,
+    subprocess.run([BASH, os.path.join(HERE, 'prepare-crossos-toolchain.sh')], check=True,
                    env=dict(os.environ, CROSSOS_TOOLCHAIN=TOOLCHAIN))
 
 
@@ -96,7 +109,7 @@ def check_gate(prog, src):
 
 
 def check_opaque_gate():
-    g = subprocess.run(['bash', OPAQUE_GATE], capture_output=True, text=True)
+    g = subprocess.run([BASH, OPAQUE_GATE], capture_output=True, text=True)
     if g.returncode != 0:
         raise RuntimeError('crossos opaque-type gate failed for the corpus (an opaque stdlib type is used by value; use *T instead):\n%s%s'
                            % (g.stdout, g.stderr))

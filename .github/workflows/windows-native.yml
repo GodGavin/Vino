@@ -125,7 +125,8 @@ jobs:
           $env:GOROOT = Join-Path $env:RUNNER_TEMP 'go'
           python research/verify/rebuild-crossos-images.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          bash research/verify/check-image-hashes.sh
+          # In a PowerShell step `bash` resolves to the WSL stub; use Git for Windows' bash.
+          & 'C:\Program Files\Git\bin\bash.exe' research/verify/check-image-hashes.sh
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Run .myx tests natively
