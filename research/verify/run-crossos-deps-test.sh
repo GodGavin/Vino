@@ -135,11 +135,14 @@ EOF
 fi
 
 if [ "$HOSTOS" != windows ]; then
-  # A crossos module whose dependency is a host=windows platform module
-  # (WeCronGo's launcher myos/wecronx) must be rejected on non-Windows hosts
-  # before any dependency lookup, with a clear host error.
+  # The crossos launcher myos/wecronx loads on any host, but its platform
+  # module dependency myos/wecron was built with -myoshost=windows: on a
+  # non-Windows host the dependency cannot be satisfied, so loading the
+  # launcher alone reports the missing dependency. (The platform image itself
+  # is rejected by ValidateHost with "host mismatch: image host=windows, this
+  # host=<os>/amd64"; it is not committed to the repo - see the WeCronGo test.)
   run_case host_dep_requires_windows \
-    "dependency: dependency myos/wecron requires host=windows, this host=$HOSTOS/amd64" <<'EOF'
+    'dependency: missing dependency: myos/wecron (host=crossos); load it first' <<'EOF'
 load research/proto/build/wecronx-meta.myx
 quit
 EOF
