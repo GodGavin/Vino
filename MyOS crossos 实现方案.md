@@ -1,6 +1,6 @@
 # MyOS crossos（独立 `GOOS=myos` 目标）实现方案
 
-**状态：进行中（2026-12-28 启动；M1 已落地，M2 进行中，M3–M9 未完成——crossos 仍未交付）**
+**状态：本分支（`go1.26.0` 维护线）未同步（2026-12-29 核对）：M1 已落地、M2 合同桩已生成；M3–M10 在 `main` 完成并三端 CI 全绿（`e767c7d8`），本分支未同步、crossos 在此分支仍未交付；跨 OS 实施与验收以 `main` 为准**
 
 相关：[MyOS原生模块技术规格书.md](<MyOS原生模块技术规格书.md>) §0/§1.2/§7.2、[MyOS原始要求.md](<MyOS原始要求.md>) §3.1/§4.1、[MyOS终版方案v11.0.md](<MyOS终版方案v11.0.md>) §2、报告 1.181/1.182、日志 2.130/2.131。
 
@@ -40,6 +40,8 @@
 - **控制台/文档**：`deps <gen>`（显示依赖与状态）、`load` 的依赖提示、`list` 显示 host/dep、错误消息中文双语提示（与现有 help 风格一致）、help 主题 `deps`、指南章节。
 - **"WeCronGo 案例"**：把 WeCronGo 拆为：`wecron`（crossos 模块：业务/HTTP/SQLite 等可移植部分 + 声明依赖平台模块）+ `wecron-plat`（`host=windows` 模块：Windows 专用依赖/平台接口，如 go-isatty、x/sys/windows、Windows 文件/控制台/进程等；用原生 GOOS=windows 或 GOOS=myos host=windows 编译，经依赖导出表提供能力）。crossos 侧只依赖平台模块导出的接口/函数。Windows 宿主：两者加载成功、完整 WeCronGo 功能实测；Linux 宿主：crossos 模块加载时给出“依赖 wecron-plat 需要 host=windows，当前宿主 linux/amd64”明确失败（若做 linux 平台模块，则可加载对应变体）。
 - 依赖机制是新增能力，M6/M7 实现；在此之前 crossos 模块只允许依赖宿主（现状），不得宣称已支持依赖。
+
+> **分支说明（2026-12-29）**：本文件是 `go1.26.0` 维护线的副本。`main` 已按本方案完成 M1–M10（独立 `GOOS=myos` 目标、host 属性、依赖机制、标准库合同、66 镜像重建、汇编支持、不透明按值门禁；三端 CI 全绿 `e767c7d8`）；本分支仅在 M1/M2 程度，未同步后续工作。详见 `main` 的 README/报告 1.189/方案。
 
 ## 1. 已完成的止损与进度
 

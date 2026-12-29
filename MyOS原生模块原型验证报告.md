@@ -2828,6 +2828,11 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 - **Windows CI 失败修复（3b702118 windows-native）**：`internal/platform TestGenerated` 失败——GitHub Windows checkout 把文本转成 CRLF，`apply-fork.sh` 把 `zosarch.go` 等以 CRLF 拷入 GOROOT，而 `gofmt` 输出 LF，字节比较失败（日志 diff 表现为整文件替换；`patch` 的 “Stripping trailing CRs from patch” 同源）。修复：`apply-fork.sh` 的 `copyfile`/`copydir` 对文本文件去 CR（`stripcr`），GOROOT 恒为 LF；已推送待 CI 复核。CI 日志显示 windows 全量 `go tool dist test` 仅此一处 FAIL。
 - **尚未完成（crossos 仍标未实现）**：M3（模块链接模式：从 `GOOS=myos` 对象直接生成 pclntab/rodata/ftab，不经 OS 标准库链接；镜像 `target/host/abi/goos` 字段与 `-myosabi`、`-myoshost`/`-myostarget`；loader host/abi fail-closed 校验；门禁接入构建入口）；M4（用 `GOOS=myos` 全量重建、target=crossos、hash 清单、脚本/CI 更名）；M5（三端同一 SHA 重验）；M6（依赖机制）；M7（WeCronGo 拆分与实测）；M8（测试矩阵/CI 收口）；M9（完整标准库覆盖/不透明按值门禁/CLI）。
 
+### 1.184 状态核对（2026-12-29）：crossos 已在 `main` 实现并三端 CI 全绿；本 `go1.26.0` 维护线未同步
+
+- **结论**：`main` 已按 [MyOS crossos 实现方案.md](<MyOS crossos 实现方案.md>) 完成 M1–M10：独立 `GOOS=myos GOARCH=amd64` 目标与 `-myos-abi=canonical|native`；`host=crossos`（默认）/`host=<os>` 属性与镜像/loader fail-closed 校验；模块依赖机制（deps 声明/解析/加载顺序/跨模块导出符号/卸载与热更新引用计数/host 不匹配与缺失依赖报错/`deps` 命令；crossos→crossos、crossos→`host=windows`；WeCronGo 13/13）；crossos 标准库合同（121 包 API-only 桩 + 常量/类型布局/不透明合同 + 合同 JSON）与模块链接模式（`-myosmodulelink`）；66 个 crossos 镜像以 `GOOS=myos` 重建（`crossos-image-hashes.txt`）；汇编支持（多成员归档/ABI 感知重定位/Go↔asm TLS 占位槽按宿主改写：Linux `%fs:-8`、Darwin `%gs:0x30`、Windows `runtime.tls_g`+GS；`progasm` `result=42096`）；WeCronGo 恢复真实第三方汇编（`x/sys/cpu`、`x/image/vector` SIMD）；不透明类型按值门禁（`crossosopaque`，106/106 干净）；三端 CI 全绿 `e767c7d8`（linux/windows/darwin；依赖测试 9/9+9/9+8/8、汇编三端 PASS、Go 自测通过）。
+- **本分支状态**：`go1.26.0` 维护线（Go 1.26.0）仅完成 M1/M2；M3–M10 未同步，crossos 在此分支仍未实现（上条 1.180/1.183 的“未实现”结论对本分支继续成立）。跨 OS 交付与验证以 `main` 为准；1.26 同步（`Hmyos`、汇编器 TLS 槽、合同桩/生成器、loader 依赖/TLS/映射窗口）列后续评估。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
