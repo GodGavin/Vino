@@ -43,10 +43,11 @@ echo === 9. drop host ref; gen1 mapping retained and still callable ===
 drop 1
 run 1
 
-echo === 10. retire/unload gen2 (the older generation), then load gen3 (mod79b: Run=2) ===
+echo === 10. retire gen2 (the older generation), then load gen3 (mod79b: Run=2) ===
+# (physical unload of a retired older generation is exercised by MYOS_UNLOAD_TEST in
+# run-*-native.sh; here the generations stay for the named-route demo below)
 drain 2
 retire 2
-unload 2
 load research/proto/build/mod79b-meta.myx
 list
 

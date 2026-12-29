@@ -119,3 +119,23 @@
   `myos/wecron/...`、根 main.go → `cmd/wecron/main.go`、删 `meta/`；`build-wecron-module.sh` 改 go build +
   `-myoshost=windows ./cmd/wecron`；prep-wecron-module.py 同步；重建 70MB 平台镜像；wecron 测试 gen 1 期望
   改 main.main）；CI 工作流更新（安装合同到 `$GOROOT/myos`、新构建用例）；go1.26.0 同步；文档 1.197/2.145/206。
+
+## 7. 2026-12-30 03:30 最新阻塞：Linux `module-ctl-demo` 的 `unload gen 2` 持久引用（Windows 不复现）
+
+- 现象（`3d8686cd` linux CI，日志 `.gotmp/ci-fail-linux-native-3d8686cd.log` 1381 行）：
+  `module-ctl-demo`（5 遍）某遍失败于 `unload gen 2: ok (mapping released)`；即使把演示改为"先
+  `drain 2; retire 2; unload 2`，再 `load gen3`"（gen2 卸载时只有 retired 的 gen1 还加载着），
+  Linux 仍失败；filtered 诊断只有一组 `myosUnload: chain/heap`（即大约一次尝试），
+  报 `heap obj <ptr> size 8 off 0 val <targetLo> targetLo <targetLo> targetHi <targetLo+5728>`：
+  **一个 8 字节堆对象持有 gen2 映射基址**。Windows 本机同脚本 3/3~6/6 通过。
+- 可能方向（下一轮）：
+  1. 在 `runtime.MyOSModuleInUse` 的调试输出里补充该 8 字节对象的堆类型/邻近符号（谁能持有 base），
+     或临时把 `myosUnload` 诊断改为列出 `val` 相对 mapping 的偏移（=0 → 就是 base 本身）；
+  2. 对比 Linux(`myosmetalinux`)/Windows(`myosmeta`) 两家 `loadImage`/`unloadModule` 的堆对象差异
+     （skips 构建相同：scanSkips + ModuleItabLinkRange + pclnData/findFuncData/ftabData）；
+     重点看 `hold/drop`（`m.host.Hold/Drop` 在 Linux 侧是否把 entryAddr 存进堆切片且 drop 未完全清除）、
+     `token`、`relocState`、以及 ctl 控制台为每个 gen 保存的 `cg`/`mgr` 结构；
+  3. 若确认是 loader 自身某个 8 字节堆对象（如 `&base` 闭包/指针盒），把它加进 skips 或置空；
+  4. 退路：Linux 上 `unload` 重试窗口已经 12 次×20ms；若确认是持久对象而非瞬态，必须修持有者，不能靠重试。
+- 另：`cargo`/`wecron`/`asm`/`deps` 在本机 Windows 全过；`3d8686cd` 前面步骤（含新增 CI 重建 66 镜像 + hash
+  复现步骤）在 linux 上已通过（失败点是第 11 步 native .myx tests），说明重建/门禁/hash 步骤工作正常。

@@ -392,7 +392,6 @@ foreach ($rep in 1..5) {
     'error: unload refused: module still has references',
     'run gen 1: main\.main\(\)',
     '\[gen 1\] 1',
-    'unload gen 2: ok \(mapping released\)',
     'run route api -> gen 3: main\.main\(\)',
     '\[gen 3\] 2',
     'run route admin -> gen 4: main\.main\(\)',

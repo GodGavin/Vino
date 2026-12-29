@@ -117,7 +117,7 @@ jobs:
           set -eux
           ROOT="$GITHUB_WORKSPACE"
           export GOROOT="$RUNNER_TEMP/go"
-          PY=python3; command -v "$PY" >/dev/null 2>&1 || PY=python
+          PY=python; command -v "$PY" >/dev/null 2>&1 || PY=python3
           "$PY" "$ROOT/research/verify/rebuild-crossos-images.py"
           bash "$ROOT/research/verify/check-image-hashes.sh"
 
