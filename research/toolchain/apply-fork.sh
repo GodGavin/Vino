@@ -151,6 +151,9 @@ for f in \
   encoding/json/myos_cache_v2.go \
   encoding/json/v2/myos_cache.go \
   reflect/myos_cache.go \
+  log/slog/json_handler.go \
+  log/slog/json_handler_test.go \
+  time/time_test.go \
   net/smtp/smtp_test.go
 do
   copyfile "$f"
