@@ -57,6 +57,9 @@
 
 ## 1. 已完成的止损与进度
 
+> **最终状态（2026-12-30）**：本方案的全部里程碑（M1–M10）与用户 2026-12-29 更正后的要求均已实现并验证，`main`（Go 1.27.5）与 `go1.26.0`（Go 1.26.0）两条分支功能对等、三端 CI 全绿：main `8d3deb52`（Linux [52713642060](https://github.com/GodGavin/Vino/actions/runs/52713642060)、Windows [52713642340](https://github.com/GodGavin/Vino/actions/runs/52713642340)、macOS [52713642164](https://github.com/GodGavin/Vino/actions/runs/52713642164)）；`go1.26.0` `3cf25dab`（Linux [52713680731](https://github.com/GodGavin/Vino/actions/runs/52713680731)、Windows [52713680608](https://github.com/GodGavin/Vino/actions/runs/52713680608)、macOS [52713680656](https://github.com/GodGavin/Vino/actions/runs/52713680656)）。构建形态 = 普通 Go 程序 + `GOOS=myos go build`（默认 crossos；`-myoshost=<os>` 出 OS 专用模块）；完整标准库合同 + 泛型（main 354 包 / 126 345 包，各 162 个泛型体，8 条内部加密泛型带原因排除）；依赖机制（自动依赖、无 sha 钉扎）；汇编（含 WeCronGo 第三方汇编）；66+4 镜像由 `rebuild-crossos-images.py` 重建并可复现；WeCronGo 14/14；Go 自带测试三端通过。详见报告 1.192–1.200 与日志 2.140–2.147。
+
+
 - **2026-12-28 纠正**（已推送 `20246a74`/`b3abe36e`）：撤回“crossos 已实现”表述；规格 §0/§7.2、README/指南、报告 1.181/日志 2.130/规格 191 记录缺口（`GOOS=myos` 与 `-myos-abi` 不存在；现有镜像全部 `GOOS=linux` 别名）。新增源码门禁 `research/verify/check-crossos-source.py`（将随 crossos 更名）并接入 `rebuild-crossos-images.py`、`build-demo-modules.sh`：99 个 prog 中 95 个 OS 无关，OS 专用源码仅 prog23/29/82（既有 OS-targeted）与 progwecron（真实应用）。
 - **M1 完成**（`3b702118`）：fork 工具链识别独立 `GOOS=myos`：`internal/syslist`（KnownOS+myos，不进 UnixOS）、`internal/goos/zgoos_myos.go`（`GOOS="myos"`）、`internal/platform/zosarch.go`（`myos/amd64`，由 `go test internal/platform -fix` 生成）、`cmd/dist/build.go`（okgoos/cgoEnabled/firstClass）、`cmd/internal/objabi/head.go` 独立 `Hmyos`（不映射 Linux）、`apply-fork.sh` 应用这些文件。本地重建 go/compile/asm 后 `GOOS=myos go env`=`myos amd64`、`go tool dist list` 含 `myos/amd64`、`GOOS=myos go build` 可编对象；`go test internal/platform go/build cmd/dist` 通过。期间修正 Windows CI `internal/platform TestGenerated`（apply-fork 拷贝时去 CR，防 Windows checkout 的 CRLF 导致 `zosarch.go` 字节比较失败）。
 - **M2 进行中**：
@@ -64,7 +67,7 @@
   - 生成器 `research/verify/stdgen/`：从 linux/windows/darwin 三份 export data 生成 crossos 标准库合同桩（函数/方法无体；类型：三端定义一致且可表达→完整定义，否则不透明占位；常量：三端取值一致才收；变量：类型一致才收；接口：逐方法输出；未导出字段/类型递归声明；跨 OS 差异/不可表达/泛型函数与泛型方法→排除并记入 `omit_reason`；`syscall`、`cgo`、`vendor` 等不在合同域，引用它们的 API 自动排除/不透明）。
   - 合同清单 `research/verify/crossos-stdlib-contract.json`（将更名 `crossos-stdlib-contract.json`）：每包 present/emitted/opaque/omitted/vars/consts/funcs + 原因。
   - 已实测：`GOOS=myos` + 桩 GOROOT 编译 `myos/mod98`（bufio/fmt/os/strings）成功（对象 6618B，含 `fmt.Println`、`bufio.Scanner`、`os.File`、`io.Reader`、`strings.TrimSpace` 等导入引用）；全部桩包与 66 个 crossos 模块目录的编译检查进行中（脚本 `.gotmp/m2_compile_all.py`，结果将记入报告）。
-- **未完成**：M2 收口（全桩包与语料 100% 编译、合同清单/测试）；M3 模块链接模式 + 镜像字段（target=crossos/host/abi/goos）+ loader 校验；M4 全量重建（target=crossos）与 hash；M5 三端重验；M6 依赖机制；M7 WeCronGo 案例；M8 测试/CI/文档术语全面更名与收口；M9 完整标准库覆盖/不透明按值门禁/CLI。
+- **【历史记录，现已全部完成】未完成**：M2 收口（全桩包与语料 100% 编译、合同清单/测试）；M3 模块链接模式 + 镜像字段（target=crossos/host/abi/goos）+ loader 校验；M4 全量重建（target=crossos）与 hash；M5 三端重验；M6 依赖机制；M7 WeCronGo 案例；M8 测试/CI/文档术语全面更名与收口；M9 完整标准库覆盖/不透明按值门禁/CLI。
 
 ## 2. 关键技术路线
 

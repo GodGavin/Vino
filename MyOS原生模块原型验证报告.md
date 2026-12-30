@@ -3151,6 +3151,20 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 - **本机 Windows 验证（126 工具链 + 126 host loader + 126 镜像）**：66 镜像 `MYOS_TEST` 全过；`run-win-local.sh` 全分节（dynamic-load、unload-refuse、typed-unload、manifest/abi/buildid/签名负例、abi-mismatch（`go1.26.0-X:jsonv2`）、hot-update、cross-gen type/itab、ctl 演示 5 遍、output/faults、default console、target/OS 专用）通过；依赖 5/5；asm PASS；不透明门禁 15/15；WeCronGo 14/14。
 - **三端 workflows**：main 的三端 workflow 复制到 126，Go 源码 URL 改 `go1.26.0.src.tar.gz`、工具链构建步骤带 `GOEXPERIMENT=jsonv2`（使 `defaultGOEXPERIMENT=jsonv2` 与 1.26 loader/合同一致）、保留“用 `GOOS=myos go build` 重建 66 镜像 + 门禁 + hash 复现”步骤与 Windows setup-python/Git-bash、`run-go-tests.sh` 看门狗。
 
+### 1.200 1.26 维护线三端 CI 收口：apply-fork/覆盖层同步 + Go 自带测试在 jsonv2 默认下的修复（2026-12-30）
+
+- **首轮 126 CI（`df10774f`）三端均在 "Build patched Go toolchain" 失败**：`apply-fork.sh` 的 `stripcr` 内嵌原始 CR 字节；126 暂存树的 `apply-fork.sh` 被文本模式复制后 CR 变成换行，于是 `grep -q $'\n'` 恒真、`tr -d '\n'` 把复制文件中**所有换行删掉**（`cmd/dist/build.go:1:55612: expected 'package', found 'EOF'`）。修复：`stripcr` 用 `printf '\r'` 构造 CR 模式、`tr -d '\015'` 删除（脚本不再含原始 CR 字节），main 同步（`ed552ea2`）。
+- **126 覆盖层同步**：首轮检查发现 126 暂存覆盖层中 3 个文件仍是适配前内容——`cmd/internal/obj/x86/obj6.go`（缺 `MOVL $0` TLS filler，1.26 会撑破 14/15 字节槽）、`cmd/myoscore/layout.go`、`cmd/myoscore/moduledata.go`（1.27 布局）；同步为 1.26 适配版本后，126 覆盖层（130 文件）与本地验证所用 1.26 fork 树逐字节一致（`7ed984e7`）。
+- **126 workflows**：`on.push.branches` 由 `[main]` 改为 `[go1.26.0]`；`make.bash`/`make.bat` 构建步骤加 `GOEXPERIMENT=jsonv2`（`cmd/dist` 从环境读取 `GOEXPERIMENT` 并烘焙为 `defaultGOEXPERIMENT`，否则工具链默认无实验而 1.26 loader/合同桩需要 `encoding/json/v2`）。
+- **第二轮 126 CI（`7ed984e7`）**：三端合同安装、重建 66+4 镜像 + 门禁 + hash 复现、`.myx` 原生 E2E、依赖 5/5、汇编、不透明门禁 15/15 **全部通过**；Go 自带测试仅 4 个测试失败（Linux 与 Windows 相同，均由 1.26 在 `jsonv2` 默认下暴露）：
+  1. `time.TestUnmarshalInvalidTimes`：1.26 的 `encoding/json` v2 兼容层仍输出 v1 文案（`cannot unmarshal object into Go value of type time.Time`），而 1.26 的 `time_test.go` 在 `goexperiment.JSONv2` 下期望 v2 文案；Go 1.27 已把期望改成 v1 文案（并保持 v1 兼容输出）。
+  2. `log/slog.TestAppendJSONValue`：1.26 的 slog JSON 快路径对非法 UTF-8 输出 `\ufffd`，jsonv2 下 `json.Encoder` 输出 U+FFFD；Go 1.27 已按 `goexperiment.JSONv2` 切换（`str("\ufffd")` vs ``str(`\ufffd`)``）。
+  3. `log/slog.TestJSONAllocs/attrs`：jsonv2 堆复制使 alloc 从 1 变 2；Go 1.27 期望改为 `1+goexperiment.JSONv2Int`。
+  4. `cmd/myoscore.TestFullScreenConsoleMultiplexer`：头部 `native module host • runtime.Version()` 仅在左侧+右侧宽度足够时显示；1.26 版本串 `go1.26.0-X:jsonv2`（17 字符）比 `go1.27.5` 长 8 字符，120 列下按设计退化为短头部，测试固定 120 列故失败。
+- **修复（`3cf25dab`，main 同步 `8d3deb52`）**：`time/time_test.go` 两处期望改为 v1 文案；移植 1.27 的 `log/slog/json_handler.go`（JSONv2 非法 UTF-8 输出 U+FFFD + 年份越界早返回）与 `json_handler_test.go`（`1+JSONv2Int`、新增 marshaler 转义测试并补 `marshalerASCII` 定义）；`cmd/myoscore/console_test.go` 该测试改用 140 列（窄列回退仍由 `TestFullScreenConsoleLayoutSweep` 覆盖）。本机 126 工具链验证：`go test time`（全包 115.8s）、`go test log/slog`、`go test cmd/myoscore` 全过。
+- **最终三端 CI 全绿**：`go1.26.0` commit `3cf25dab`——Linux [52713680731](https://github.com/GodGavin/Vino/actions/runs/52713680731)、Windows [52713680608](https://github.com/GodGavin/Vino/actions/runs/52713680608)、macOS [52713680656](https://github.com/GodGavin/Vino/actions/runs/52713680656)；`main` commit `8d3deb52`——Linux [52713642060](https://github.com/GodGavin/Vino/actions/runs/52713642060)、Windows [52713642340](https://github.com/GodGavin/Vino/actions/runs/52713642340)、macOS [52713642164](https://github.com/GodGavin/Vino/actions/runs/52713642164)。两分支均通过：合同安装；`GOOS=myos go build` 重建 66+4 镜像 + 源门禁/不透明门禁 + hash 复现；`.myx` 原生 E2E（dynamic-load、unload/typed-unload、负向 manifest/ABI/buildid、abi-mismatch、hot-update、跨代 type/itab、`module-ctl-demo` 5 次、output/faults、default console、target/OS 专用）；依赖 5/5；汇编（含从源码重建，TLS 槽按宿主）；不透明按值门禁 15/15；Go 自带测试（`go tool dist test`）。
+- **本机验证（最终树）**：`main` 与 1.26 两套工具链/宿主/镜像分别通过全部 `MYOS_TEST`、`run-win-local.sh` 全分节、WeCronGo 14/14；1.26 合同 345 包/162 泛型体/33,836 签名、66+4 镜像与 hash 可复现。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
