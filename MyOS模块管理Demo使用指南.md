@@ -96,7 +96,7 @@ Demo 覆盖：
    - 共享核心 `cmd/myoscore`（镜像解析、重定位、moduledata 构造、manifest 校验、代际管理、`ctl` 解释器、基准）；
    - 宿主 loader：`cmd/myosmeta`（Windows）、`cmd/myosmetalinux`（Linux）、`cmd/myosimage2`（独立镜像工具）、`cmd/myosgencheck`（共享核心自检）、`cmd/internal/myosimg`（共享镜像构建器）；
    - 运行时：`runtime/myos_register.go`（模块注册/typemap/itab/卸载/跨代类型规范化/`MyOSGetItab` 等）；
-   - 链接器：`-myoskeepall`、`-myosmanifest`、`-myosout` 以及 `myosmanifest.go`、`myosimage.go`；
+   - 链接器：`-myoskeepall`、`-myosmanifest`、模块镜像参数（`-myosout`/`-myosmoduleobjs`/`-myosentry`/`-myoshost`/`-myosabi`/`-myosdeps`/`-myosmodname`/`-myosmodulelink`/`-myosimportsigs`，普通 `GOOS=myos go build` 时由 `cmd/go` 自动传入）以及 `myosmanifest.go`、`myosimage.go`；
    - 编译器：`compile_gotype.patch`（在 `prepareFunc` 中记录函数 Go 类型签名符号）；
    - `encoding/json`、`reflect` 的模块缓存清理钩子；
    - Linux 额外复制 `internal/poll/fd_unix.go`、`uring_linux.go`、`uring_stub.go` 并应用 `iface_debug.patch`；
@@ -108,12 +108,16 @@ Demo 覆盖：
    # Linux
    cd /tmp/go/src
    GOROOT_BOOTSTRAP="$(go env GOROOT)" ./make.bash
+   # go1.26.0 分支：1.26 的 encoding/json/v2 在实验开关后，需带 GOEXPERIMENT=jsonv2 构建
+   # （cmd/dist 在 make 时把 GOEXPERIMENT 烘焙为 defaultGOEXPERIMENT；工具链版本串为 go1.26.0-X:jsonv2）
+   GOEXPERIMENT=jsonv2 GOROOT_BOOTSTRAP="$(go env GOROOT)" ./make.bash
    ```
 
    ```bat
    rem Windows
    cd /d %RUNNER_TEMP%\go\src
    for /f "delims=" %%i in ('go env GOROOT') do set GOROOT_BOOTSTRAP=%%i
+   set GOEXPERIMENT=jsonv2
    make.bat
    ```
 
@@ -190,55 +194,37 @@ export GOARCH=amd64
 
 3. 可选自检：`"$GOROOT/bin/go" run cmd/myosgencheck`（共享核心解析/重定位/manifest 校验自检）。
 
-### 3.3 构建 demo 镜像（可选；仓库已带预构建镜像）
+### 3.3 构建模块镜像（普通 `go build`，无 `-ldflags`/`-myos*`）
 
-镜像由**模块对象**和**链接器直出 `.myx`** 两步生成。以 `mod79a`（gen1，`Run()=1`）为例：
+模块就是普通 Go 程序（`package main` + `func main()`）；镜像由 fork 的 `cmd/go` 在普通 `go build` 中自动写出，**不需要**任何 `-ldflags`/`-myos*`/`-gcflags`：
 
-```bat
-rem Windows cmd；Linux 把路径换成 / 形式即可
-set GOROOT=%RUNNER_TEMP%\go
-set GOTOOLCHAIN=local
-set GOPROXY=off
-set GO111MODULE=on
-set GOOS=linux
-set GOARCH=amd64
-set CGO_ENABLED=0
+```bash
+# crossos 镜像（默认 host=crossos：OS 无关源码、canonical ABI，同一字节可在 Linux/Windows/macOS 宿主加载）
+cd research/proto/prog79a
+GOOS=myos GOARCH=amd64 go build -o ../../build/mod79a-meta.myx .
 
-rem 1) 编译模块对象（业务代码只编译一次）
-"%GOROOT%\bin\go.exe" build -C research\proto\prog79a -gcflags=all=-l ^
-  -o "%CD%\research\proto\build\mod79a-linux.o" myos/mod79
+# OS 专用镜像（按该 OS 的标准库/构建标签/syscall 编译；host=<os>、abi=native，仅该 OS 宿主可加载）
+cd research/proto/prog14
+GOOS=myos GOARCH=amd64 go build -myoshost=windows -o ../../build/mod14-win-meta.myx .
+GOOS=myos GOARCH=amd64 go build -myoshost=linux   -o ../../build/mod14-linux-target-meta.myx .
 
-rem 2) 链接 metadata exe 的同一次链接中直接写出 .myx（-myosout）
-"%GOROOT%\bin\go.exe" build -C research\proto\prog79a -gcflags=all=-l ^
-  -ldflags="-myosout=%CD%\research\proto\build\mod79a-meta.myx -myosmoduleobjs=%CD%\research\proto\build\mod79a-linux.o -myosentry=myos/mod79.Run -myostarget=portable" ^
-  -o "%CD%\research\verify\bin\prog79a.exe" .\main
+# 原生 Go 构建完全不变（普通 exe）
+GOOS=windows GOARCH=amd64 go build -o app.exe .
 ```
 
-要点：
+- 构建环境：`GOROOT` 指向 fork 工具链（或 `research/toolchain/go`），`GOTOOLCHAIN=local`、`GOPROXY=off`、`GO111MODULE=on`、`CGO_ENABLED=0`；`GOOS=myos` 时 `cmd/go` 自动从 `$GOROOT/myos/src`（合同桩，由 `research/verify/prepare-crossos-toolchain.sh` 安装）解析标准库，并启用模块链接模式与导入签名表（`$GOROOT/myos/import-sigs.txt`）；构建自动加 `-l`（禁内联）以保证跨模块/宿主调用绑定。
+- **`-myoshost=<windows|linux|darwin>` 是 `go build` 参数（不是环境变量）**，仅可与 `GOOS=myos` 同用；`GOOS=windows|linux|darwin` 仍是普通原生构建。除 `-o` 与可选 `-myoshost` 外不需要 `-ldflags`/`-myos*`/`-gcflags`；旧式显式 `-myosout`/`-myosmoduleobjs`/`-myosentry`/`-myostarget`/`-myosdeps` 仅作为兼容路径保留（历史脚本用，详见报告 1.166/1.193/1.202/1.203）。
+- 镜像元数据：模块名 = Go module path；依赖 = 当前 Go module 之外的非 vendored import（构建时自动推导，写入记录 16；vendored 包编译进模块本身）；版本/构建信息随 Go buildinfo 嵌入；入口为 `main.main`，模块导出符号同时进入镜像导出表供其他模块/宿主使用（如 `myos/wecron.Run`）；默认无配置文件。
+- 一键重建全部语料镜像（66 crossos + 4 OS 目标；先做 OS 无关源码门禁与不透明按值门禁）：
 
-- 第 2 步中，链接器在生成 metadata exe 的**同一次链接**里：
-  - 模块 text/data/relocs 来自原始模块对象（`-myosmoduleobjs`）；
-  - pclntab/rodata/gofunc 来自同一次链接的输出（metadata exe）；
-  - import 的 Go 类型签名/ABI 来自链接器 loader 的 `SymGoType`，写入 `.myx` 记录 9；
-  - `-myosentry` 指定入口符号，`-myostarget` 为 `crossos`（旧称 portable）或 `windows/amd64`、`linux/amd64` 等 OS-targeted 目标。
-- 同理构建：
-  - `mod79b`：`prog79b`，入口 `myos/mod79.Run`；
-  - `mod85a` / `mod85b`：`prog85a` / `prog85b`，入口 `myos/mod85.Run`（`Type()` / `Itab()` 用于跨代类型/itab 检查）。
-- **metadata exe 必须与模块对象使用相同 GOOS**（crossos 镜像现用 `GOOS=myos` + 模块链接模式；此段为旧 `GOOS=linux` 别名构建的历史说明，详见下方 2026-12-29 更新）；混用 Windows metadata exe 可能报 `function size too small`。
-> **注意（2026-12-29 更新）**：crossos 镜像现由 `python3 research/verify/rebuild-crossos-images.py [mod ...]` 构建：`GOOS=myos` 对象 + `research/verify/crossos-stdlib/` 标准库合同桩（`prepare-crossos-toolchain.sh` 装配 `.gotmp/myosroot`）+ 链接器模块链接模式（`-myosmodulelink`，不经 OS 标准库链接）+ `-myosimportsigs=research/verify/crossos-import-sigs.txt`；镜像字段 `target=crossos`、`host=crossos`、`abi=canonical`、`goos=myos`。构建前先过 OS 无关源码门禁 `check-crossos-source.py`；含 OS 专用源码的模块保持 OS-targeted（如 `mod14-win`/`mod82-win-target`，`GOOS=<os>` + `-myostarget=<os>/amd64`）。旧的 `GOOS=linux` 别名构建已废弃；本指南历史段落中的 portable/可移植均指 crossos（旧称）。
+  ```bash
+  python3 research/verify/rebuild-crossos-images.py            # 全部
+  python3 research/verify/rebuild-crossos-images.py mod79a     # 指定模块
+  bash research/verify/check-image-hashes.sh                   # hash 复现校验
+  ```
 
-> **模块依赖（M6，2026-12-29）**：模块镜像可声明依赖（构建时 `-myosdeps=module|host|sha,...`，记录 16）。依赖必须先 `load`；`deps <id>` 查看声明/解析；`crossos→crossos` 与 `crossos→host=windows` 均支持（示例：`build-crossos-deps-demo.sh`；`load research/proto/build/plat1-win-meta.myx` 后 `load research/proto/build/appwin-meta.myx`，Windows 上 `start 2` 输出 `appwin: windows-platform(windows)`）。缺失依赖/宿主不匹配会明确报错；依赖方仍加载时 `unload`/`retire` 被依赖模块会被拒绝。依赖需显式先 `load`（Auto-load 未实现，缺失时提示 `load it first`）；`sha256` 钉扎已实现（`-myosdeps=module|host|sha,...`，不匹配报 `image sha256 mismatch`）。详见方案 §0.2、报告 1.186 与 1.188。
-> **WeCronGo 依赖实测（M7，2026-12-29）**：`build-wecron-crossos-demo.sh` 构建平台模块 `modwecron-win-meta.myx`（真实 WeCronGo，host=windows，70MB，需外部 wecrongo 源码，不入库）与 crossos 入口 `wecronx-meta.myx`（5.7KB，依赖 `myos/wecron|windows`）；Windows 宿主 `load` 平台模块 → `load wecronx` → `deps 2` → `start 2`，真实服务即可访问（`/`、`/static/...`、`/reminds/api/` 401、`/wxhook`），`wecron-crossos-test.py` 13/13。非 Windows 宿主加载 `wecronx` 会报 `dependency myos/wecron requires host=windows, this host=<os>/amd64`。
-> **依赖机制增强（M8，2026-12-29）**：`-myosdeps=module|host|sha` 支持 sha256 钉扎（不匹配报 `image sha256 mismatch`）；依赖热更新：同一模块多代加载时，新加载的依赖方解析到最新兼容代（如 dep1 v2），旧依赖方仍绑旧代；旧代在更新代未卸时不可卸。跨模块函数/数据/类型/接口装箱/类型断言已验证（`app1`）。
-
-> **汇编支持（M10，2026-12-29）**：crossos 模块可含 `.s` 汇编（amd64）：`research/verify/build-crossos-asm-demo.sh` 构建 `asm-meta.myx`（Go↔asm：`Add`/`AddBias`/`CallGo`→`helper`，asm 读 Go 变量 `bias`；`Run()=42096`）；`run-crossos-asm-test.sh` 三端 CI 验证。镜像构建器取归档全部 Go 对象成员（Go + 汇编对象），ABI 感知重定位；Go↔asm 的 ABI 包装需要从 TLS 取 g，GOOS=myos 代码生成 14/15 字节占位槽，loader 按宿主改写（Linux `%fs:-8`、Darwin `%gs:0x30`、Windows `runtime.tls_g`+GS 两次间接）。门禁允许 `.s`，但带 OS 构建标签/OS 文件名后缀/syscall 类汇编属于 OS-targeted。注意：crossos 汇编仅 amd64。WeCronGo 的第三方汇编已恢复（`prep-wecron-module.py` 默认保留 `x/sys/cpu` 与 `x/image/vector/acc_amd64.s`，平台镜像含 `cpuid`/`xgetbv`/`*SIMD` 真实汇编体，`wecron-crossos-test.py` 13/13）。
-
-> **交付状态（2026-12-29）**：M1–M10 完成，三端 CI 全绿 `b9d40a91`（Linux/Windows/macOS：`.myx` 原生测试、依赖 9/9+9/9+8/8、汇编三端、不透明按值门禁 15/15、Go 自测）；后续增强（不阻塞交付）：标准库合同覆盖扩展、泛型合同、`myos build/verify` CLI、依赖自动加载（当前显式 `load`）、`go1.26.0` 维护线同步（未同步、如实标注未实现）。详见报告 1.190。
-
-
-
-- 仓库自带镜像位于 `research/proto/build/`；66 个 crossos 镜像的 SHA256 记录在 [research/verify/crossos-image-hashes.txt](<research/verify/crossos-image-hashes.txt>)，可用 `bash research/verify/check-image-hashes.sh` 校验。
-- 单独加载一个镜像确认宿主正常：
+  依赖/汇编/WeCronGo 演示分别用 `build-crossos-deps-demo.sh`、`build-crossos-asm-demo.sh`、`build-wecron-crossos-demo.sh`（WeCronGo 平台模块另需外部 WeCronGo 源码，见 `build-wecron-module.sh` 与 `prep-wecron-module.py`；约 70 MB 平台镜像不入库）。
+- 仓库自带镜像位于 `research/proto/build/`；66 个 crossos 镜像的 SHA256 记录在 [research/verify/crossos-image-hashes.txt](<research/verify/crossos-image-hashes.txt>)（`main` 与 `go1.26.0` 分支各自独立，镜像与宿主必须同版本分支）；加载校验：
 
   ```bat
   set MYOS_TEST=1
@@ -248,110 +234,20 @@ rem 2) 链接 metadata exe 的同一次链接中直接写出 .myx（-myosout）
 
 ### 3.3.1 模块例子源码（全部在 `research/proto/prog*/`）
 
-每个示例模块都是一个独立的 Go module（`go.mod`：`module myos`），目录结构统一：
+每个示例模块都是一个独立 Go module（`go.mod`：`module myos/<pkg>`）。**根目录即 `package main`**（`main.go` 入口 + 逻辑文件如 `mod.go`），不存在旧的 `main/` + `modNN/` 双包布局；入口统一为 `main.main`。需要跨代共享类型/itab 的一对模块把类型/接口放在子包（如 `prog85a/mod85/mod85.go`，import 路径 `myos/mod85/mod85`），使两代共享同一 canonical 类型。
 
 ```text
 research/proto/prog79a/
-├── go.mod              # module myos
-├── main/main.go        # 普通 package main，仅用于生成 metadata exe（pclntab/rodata）
-└── mod79/mod.go        # 业务模块包：普通 Go 包，无任何 MyOS 特殊约定
+├── go.mod              # module myos/mod79
+├── main.go             # package main；func main() { fmt.Println(Run()) }
+└── mod.go              # package main；func Run() int { return 1 }
 ```
 
-仓库包含 90+ 个示例模块源码（`research/proto/prog*`，约 290 个 `.go`/`go.mod` 文件），对应 [MyOS模块语料清单.md](<MyOS模块语料清单.md>) 中的全部镜像。Demo 直接用到的 4 个模块完整源码如下：
-
-**mod79a（gen1，`Run()=1`）— `research/proto/prog79a/`**
-
-```go
-// research/proto/prog79a/mod79/mod.go
-package mod79
-
-func Run() int { return 1 }
-```
-
-```go
-// research/proto/prog79a/main/main.go
-package main
-
-import (
-	"fmt"
-	"myos/mod79"
-)
-
-func main() { fmt.Println(mod79.Run()) }
-```
-
-**mod79b（gen2，`Run()=2`）— `research/proto/prog79b/`**：与 prog79a 相同，仅 `mod79/mod.go` 返回 `2`。
-
-```go
-// research/proto/prog79b/mod79/mod.go
-package mod79
-
-func Run() int { return 2 }
-```
-
-**mod85a / mod85b（跨代类型与 itab 身份）— `research/proto/prog85a/`、`research/proto/prog85b/`**（两者源码相同）：
-
-```go
-// research/proto/prog85a/mod85/mod.go（prog85b 同）
-package mod85
-
-import (
-	"reflect"
-	"unsafe"
-)
-
-type I interface{ M() int }
-
-type T struct{ V int }
-
-func (t T) M() int { return t.V }
-
-// Run/Type 返回 reflect.TypeOf(T{}) 的描述符地址。
-func Run() int {
-	t := reflect.TypeOf(T{})
-	return int((*[2]uintptr)(unsafe.Pointer(&t))[1])
-}
-
-func Type() int { return Run() }
-
-// Itab 返回 var i I = T{} 的 itab 地址。
-func Itab() int {
-	var i I = T{V: 7}
-	return int((*[2]uintptr)(unsafe.Pointer(&i))[0])
-}
-```
-
-对应的 `main/main.go` 都是：
-
-```go
-package main
-
-import (
-	"fmt"
-	"myos/mod85"
-)
-
-func main() { fmt.Println(mod85.Run()) }
-```
-
-I/O 与故障隔离 demo 模块（同样在 `research/proto/prog95`–`prog98`）：
-
-- `mod95`：`fmt.Println`/`fmt.Fprintln(os.Stderr, ...)`/`log.Println` 输出后返回 42（模块输出 demo）；
-- `mod96`：打印 `before-exit-line` 后调 `os.Exit(7)`（`os.Exit` 被宿主拦截 demo）；
-- `mod97`：打印 `before-panic-line` 后 panic（宿主隔离 panic demo）；
-- `mod98`：`bufio.Scanner` 读自己的 stdin，逐行回显 `echo:<行>`，EOF 后返回 42（键盘/控制台输入 demo）。
-
-**一键从源码重建这些 demo 镜像**（在仓库根目录执行，需要 fork 工具链；可跨平台运行）：
-
-```bash
-bash research/verify/build-demo-modules.sh
-```
-
-脚本内容见 [research/verify/build-demo-modules.sh](<research/verify/build-demo-modules.sh>)：对每个模块先用 `go build -trimpath` 编译 `modXX` 包得到 `modXX-linux.o`，再用 `-ldflags='-myosout=... -myosmoduleobjs=... -myosentry=... -myostarget=portable'` 链接 metadata exe 并同时写出 `.myx`（即 3.3 节的两步）。重建后镜像位于 `research/proto/build/`；可运行 `MYOS_TEST=1 <宿主> research/proto/build/mod79a-meta.myx` 验证 `meta-image-ok`。
-
-> **重建模块镜像不需要重建宿主。** 宿主（`myosmeta.exe` / `myosmetalinux`）是每个 OS 各一份的 loader 程序，包含 Go Runtime、标准库、加载器与 `ctl` 命令解释器；只有**宿主侧代码**（`cmd/myosmeta*`、`cmd/myoscore`、`runtime/myos_register.go`、fork 的 stdlib/编译器/链接器）变化时才需要重新构建宿主。业务模块的新增/修改只编译模块本身得到 `.myx`，同一个宿主直接加载。
->
-> 所有 90+ 示例模块的源码与构建方式相同（`progN` → `modN`；多包示例见 `prog67`：`mod67` 与 `mod67/sub`，构建时对象列表为 `mod67-linux.o,mod67sub-linux.o`）。全量重建脚本见 [research/verify/rebuild-crossos-images.py](<research/verify/rebuild-crossos-images.py>)。
+- `mod79a` / `mod79b`：`prog79a` / `prog79b`（模块 `myos/mod79`），`Run()` 分别返回 1 / 2；用于热更新、路由、引用、排空、退役、卸载与 `ctl` demo。
+- `mod85a` / `mod85b`：`prog85a` / `prog85b`（模块 `myos/mod85`），`Type()` / `Itab()` 验证跨代 canonical 类型/itab 身份。
+- `mod95`–`mod98`：I/O 与故障隔离演示——`mod95` 打印 stdout/stderr/log 后返回 42；`mod96` 调 `os.Exit(7)`（被宿主拦截并报 `module requested exit (code 7): ignored, host keeps running`）；`mod97` panic（被隔离为 `module panic: ...`）；`mod98` 用 `bufio.Scanner` 读自己的 stdin 回显 `echo:<行>`，EOF 后返回 42。
+- 其余语料（`mod8`、`mod30`…`mod98`）与 `mod95`–`mod98` 结构相同，全部是普通 Go 程序；逐项验证点见 [MyOS模块语料清单.md](<MyOS模块语料清单.md>)，完整源码以仓库文件为准。
+- 特殊布局示例：`prog67`（`mod67` + 子包 `mod67/sub`）、`prog14`/`prog82`（OS 专用源码 + `_linux.go`/`_windows.go` 构建标签，用 `-myoshost=` 构建）、`progwecron`（真实应用：根 `package wecron` 导出 `Run`，`cmd/wecron` 为程序入口 `main.main`）、`progasm`（`myos/asm`，含 `add_amd64.s` 汇编）、`progdep1`/`progdep1v2`/`progapp1`/`progplat1`/`progappwin`/`progwecronx`（依赖机制演示）。
 
 ### 3.3.2 运行 Go 自带测试（上游测试套件）
 
@@ -690,7 +586,7 @@ wait 1
 - **跨代类型/itab**：类型身份按 `typesEqual`（包路径、类型名、结构）判定，与原生 Go/plugin `typelinksinit` 一致；首个加载代的描述符与 itab 为规范对象，后代同名同结构类型共享；方法表指向首代。修改类型名或结构得到不同类型。
 - **Windows 本地普通文件 pending 取消**：`CancelIoEx` 无法在 pending 期取消本地 NTFS 读（文档已记录）；确定性取消由命名管道 IOCP 测试覆盖，普通文件 close/error/短读由 mod84/mod87 覆盖。
 - **G7 比例**：`native ns/op ÷ module ns/op`（module/native 吞吐比），7 轮交替、每轮比值取中位数；计算类目标 0.97、I/O 类 0.90。
-- **macOS 宿主（G8）**：`research/verify/bin/myosmetadarwin`（darwin/amd64）已在真实 macOS CI（`macos-15-intel`）验证：60 个crossos镜像 `meta-image-darwin-ok`、dynamic-load、unload-refuse、typed-unload ×5、target mismatch、负向 manifest/ABI、hot-update + route table、cross-gen-type-itab、`module-ctl-demo`（5 次）、`module-output-and-faults`、`default-mode-console`；无 io_uring，文件 I/O 走 darwin 原生系统调用；`windows/amd64`/`linux/amd64` targeted 镜像在 macOS 上按设计 `target mismatch`。
+- **macOS 宿主（G8）**：`research/verify/bin/myosmetadarwin`（darwin/amd64）已在真实 macOS CI（`macos-15-intel`）验证：66 个 crossos 镜像 `meta-image-darwin-ok`、dynamic-load、unload-refuse、typed-unload ×5、target mismatch、负向 manifest/ABI、hot-update + route table、cross-gen-type-itab、`module-ctl-demo`（5 次）、`module-output-and-faults`、`default-mode-console`；无 io_uring，文件 I/O 走 darwin 原生系统调用；`windows/amd64`/`linux/amd64` targeted 镜像在 macOS 上按设计 `target mismatch`。
 - **G9 已完成**：fork 升级到 Go 1.27.5；宿主/镜像/三端 CI 均基于 1.27.5；`moduledata` 连续类型布局（record 11）与运行时缓存清理已适配，详见 README 与验证报告。
 
 ---
@@ -700,7 +596,7 @@ wait 1
 | 现象 | 原因 / 处理 |
 |---|---|
 | manifest 未更新 / loader 报 build ID 或 ABI digest 不匹配 | `-myosmanifest` 是链接副作用；Go build cache 命中时链接器未运行。用新的/绝对路径的 manifest 路径重链，或先删除旧 manifest；确保 `<exe>.myosmanifest` 与 exe 同名 |
-| `-myosout` 没有生成 `.myx` | 同上，build cache 命中导致链接器未运行；使用新的 `-myosout`/`-o` 路径，或 `go clean -cache` 后重试 |
+| `GOOS=myos go build` 没有生成 `.myx`（或生成的是原生 exe） | 确认 `GOOS=myos`（默认 crossos；OS 专用再加 `-myoshost=<os>`），`GOROOT` 指向 fork 工具链且已用 `prepare-crossos-toolchain.sh` 装配 `$GOROOT/myos/src` 与 `import-sigs.txt`；旧式显式 `-myosout` 命中 build cache 时不会写镜像，用新输出路径或 `go clean -cache` 后重试 |
 | `function size too small: myos/modXX...` | metadata exe 与模块对象 GOOS 不一致；crossos 镜像请用 `GOOS=myos` + 模块链接模式构建（`rebuild-crossos-images.py`），历史 `GOOS=linux` 别名构建已废弃 |
 | `ABI signature mismatch for ...` / `missing ABI signature` | 宿主 manifest 与镜像的 import 类型签名不一致；用同一套 fork 工具链重建宿主与镜像。负向测试可用 `MYOS_BAD_SIG=runtime.makeslice` 观察拒绝 |
 | `target mismatch: ...` | 镜像 target 与宿主 OS 不匹配；`crossos`（旧称 portable）可在 Linux/Windows/macOS amd64 加载，OS-targeted 镜像只能在对应 OS 加载（macOS 上 `windows/amd64`、`linux/amd64` 均被拒绝） |

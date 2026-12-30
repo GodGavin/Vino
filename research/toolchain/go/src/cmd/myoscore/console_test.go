@@ -558,7 +558,11 @@ func checkFrameGeometry(t *testing.T, rows []string, cols int, l layout) {
 // go only to the focused module's stdin, console commands run, keyboard Tab
 // cycling, cursor editing and history.
 func TestFullScreenConsoleMultiplexer(t *testing.T) {
-	_, m, term, tui := newTUITest(t, 120, 32)
+	// 140 columns: the full header (brand + focus pill + "native module host" +
+	// runtime.Version()) must fit beside the stats; go1.26.0-X:jsonv2 is longer
+	// than go1.27.5 and at 120 columns the header legitimately falls back to the
+	// short form (covered by TestFullScreenConsoleLayoutSweep).
+	_, m, term, tui := newTUITest(t, 140, 32)
 	for _, cmd := range []string{"load printer", "load echo", "start 1", "start 2"} {
 		if err := m.exec(cmd); err != nil {
 			t.Fatalf("%s: %v", cmd, err)
