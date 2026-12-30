@@ -84,6 +84,7 @@ for f in \
   runtime/debug/stack_other.go \
   runtime/iface.go \
   internal/runtime/syscall/windows/defs_windows.go \
+  internal/syscall/windows/myos_126_compat.go \
   internal/runtime/syscall/windows/defs_windows_386.go \
   internal/runtime/syscall/windows/defs_windows_amd64.go \
   internal/runtime/syscall/windows/defs_windows_arm64.go \
