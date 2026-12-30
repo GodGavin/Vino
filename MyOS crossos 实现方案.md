@@ -1,8 +1,22 @@
 # MyOS crossos（独立 `GOOS=myos` 目标）实现方案
 
-**状态：本分支（`go1.26.0` 维护线）未同步（2026-12-29 核对）：M1 已落地、M2 合同桩已生成；M3–M10 在 `main` 完成并三端 CI 全绿（`e767c7d8`），本分支未同步、crossos 在此分支仍未交付；跨 OS 实施与验收以 `main` 为准**
+**状态：两条线均已实现（2026-12-30）：main（Go 1.27.5）与 go1.26.0 维护线都完整实现 crossos——完整标准库合同+泛型（main 354 包/162 泛型体；1.26 345 包/162 泛型体）、正常 `go build` 构建形态（`GOOS=myos` / `-myoshost=<os>`）、语料普通 Go 程序化+镜像/hash、依赖机制（含 WeCronGo 真实案例）、汇编、门禁、三端 CI（main 三端全绿 2336143b/604eacc7；1.26 本机全量通过、待三端 CI）。详见报告 1.192–1.199**
 
 相关：[MyOS原生模块技术规格书.md](<MyOS原生模块技术规格书.md>) §0/§1.2/§7.2、[MyOS原始要求.md](<MyOS原始要求.md>) §3.1/§4.1、[MyOS终版方案v11.0.md](<MyOS终版方案v11.0.md>) §2、报告 1.181/1.182、日志 2.130/2.131。
+
+## 0.0 2026-12-29 用户更正（最新目标形态，覆盖下文旧约定）
+
+- **构建 = 正常 Go 构建**：模块就是普通 Go 程序（`package main` + `func main()`，用户写原生 Go 代码的方式不变；不要求库包/入口符号/驱动 main）。
+  - `GOOS=myos GOARCH=amd64 go build -o name.myx ./...` → crossos 模块（host=crossos，默认；OS 无关、canonical ABI、跨 OS 合同、全部宿主可加载）。
+  - `GOOS=myos GOARCH=amd64 go build -myoshost=windows -o name.myx ./...` → **Windows 专用模块**（按 Windows 标准库/构建标签/syscall 编译，host=windows、abi=native，仅 Windows 可加载）；不是 crossos 模块。`-myoshost=linux|darwin` 同理。
+  - `GOOS=windows/linux/darwin go build` = 原生 Go 行为（exe），不因模块改变。
+  - 除 `-o` 与可选 `-myoshost` 外无任何 `-ldflags`/`-myos*` 参数；`-gcflags=all=-l`、`-buildid`、`-myosentry/-myosmoduleobjs/-myosimportsigs/-myosmodname/-myosdeps/-myosmodulelink/-myosabi/-myostarget` 全部由工具链内部自动决定。
+- **元数据**：模块名=Go module path；依赖=当前 Go module 之外的 import（自动推导，记录进 .myx）；版本/构建信息（Go build info）嵌入 .myx；默认不需要任何配置文件（最多允许一个可选配置文件）。
+- **依赖机制**保留：解析/加载顺序/跨模块导出/卸载与热更新引用计数/host 不匹配/缺失依赖报错/`deps` 命令；sha 钉扎取消；WeCronGo 平台模块用 `GOOS=myos -myoshost=windows` 构建。
+- **完整标准库合同**：全部标准库包全部导出项 + 泛型函数/方法（与原生 Go 一样、无例外；泛型真实实现入桩、模块本地实例化）；OS 专属/三端不一致项按不透明或排除并逐条记录原因；`syscall` 等 OS 专属 API 只属于 `-myoshost=<os>` 模块（用真实 OS 标准库）。
+- **go1.26.0 同样完整实现**（1.26.0 源码 fork 工具链、合同、loader/链接器/汇编 TLS/依赖/门禁、镜像、三端 CI）。
+- **交付 = 完整测试**：单测+集成+三端 E2E+真实应用 WeCronGo+全部镜像，三端 CI 全绿，无未测项。
+- 旧 §0.1 表（“GOOS=myos + 指定 host → crossos 合同、canonical”）作废，以本节为准。
 
 ## 0. 术语与合同（2026-12-28 需求更新）
 
@@ -38,19 +52,17 @@
   - 热更新：替换依赖 generation 时，依赖方要么仍绑定旧代（拒绝卸载旧代），要么按新代重新解析（依赖方热更新/`deps reload` 命令）；同一 family 新代自动退役旧代时若被依赖方引用，需明确提示/拒绝，不得悄悄破坏 A。
   - 全卸载：先卸依赖方再卸被依赖方；`unload all` 按依赖拓扑逆序或按安全顺序执行。
 - **控制台/文档**：`deps <gen>`（显示依赖与状态）、`load` 的依赖提示、`list` 显示 host/dep、错误消息中文双语提示（与现有 help 风格一致）、help 主题 `deps`、指南章节。
-- **"WeCronGo 案例"**：把 WeCronGo 拆为：`wecron`（crossos 模块：业务/HTTP/SQLite 等可移植部分 + 声明依赖平台模块）+ `wecron-plat`（`host=windows` 模块：Windows 专用依赖/平台接口，如 go-isatty、x/sys/windows、Windows 文件/控制台/进程等；用原生 GOOS=windows 或 GOOS=myos host=windows 编译，经依赖导出表提供能力）。crossos 侧只依赖平台模块导出的接口/函数。Windows 宿主：两者加载成功、完整 WeCronGo 功能实测；Linux 宿主：crossos 模块加载时给出“依赖 wecron-plat 需要 host=windows，当前宿主 linux/amd64”明确失败（若做 linux 平台模块，则可加载对应变体）。
+- **"WeCronGo 案例"**：把 WeCronGo 拆为：`wecron`（crossos 模块：业务/HTTP/SQLite 等crossos部分 + 声明依赖平台模块）+ `wecron-plat`（`host=windows` 模块：Windows 专用依赖/平台接口，如 go-isatty、x/sys/windows、Windows 文件/控制台/进程等；用原生 GOOS=windows 或 GOOS=myos host=windows 编译，经依赖导出表提供能力）。crossos 侧只依赖平台模块导出的接口/函数。Windows 宿主：两者加载成功、完整 WeCronGo 功能实测；Linux 宿主：crossos 模块加载时给出“依赖 wecron-plat 需要 host=windows，当前宿主 linux/amd64”明确失败（若做 linux 平台模块，则可加载对应变体）。
 - 依赖机制是新增能力，M6/M7 实现；在此之前 crossos 模块只允许依赖宿主（现状），不得宣称已支持依赖。
-
-> **分支说明（2026-12-29）**：本文件是 `go1.26.0` 维护线的副本。`main` 已按本方案完成 M1–M10（独立 `GOOS=myos` 目标、host 属性、依赖机制、标准库合同、66 镜像重建、汇编支持、不透明按值门禁；三端 CI 全绿 `e767c7d8`）；本分支仅在 M1/M2 程度，未同步后续工作。详见 `main` 的 README/报告 1.189/方案。
 
 ## 1. 已完成的止损与进度
 
-- **2026-12-28 纠正**（已推送 `20246a74`/`b3abe36e`）：撤回“Portable 已实现”表述；规格 §0/§7.2、README/指南、报告 1.181/日志 2.130/规格 191 记录缺口（`GOOS=myos` 与 `-myos-abi` 不存在；现有镜像全部 `GOOS=linux` 别名）。新增源码门禁 `research/verify/check-portable-source.py`（将随 crossos 更名）并接入 `rebuild-portable-images.py`、`build-demo-modules.sh`：99 个 prog 中 95 个 OS 无关，OS 专用源码仅 prog23/29/82（既有 OS-targeted）与 progwecron（真实应用）。
+- **2026-12-28 纠正**（已推送 `20246a74`/`b3abe36e`）：撤回“crossos 已实现”表述；规格 §0/§7.2、README/指南、报告 1.181/日志 2.130/规格 191 记录缺口（`GOOS=myos` 与 `-myos-abi` 不存在；现有镜像全部 `GOOS=linux` 别名）。新增源码门禁 `research/verify/check-crossos-source.py`（将随 crossos 更名）并接入 `rebuild-crossos-images.py`、`build-demo-modules.sh`：99 个 prog 中 95 个 OS 无关，OS 专用源码仅 prog23/29/82（既有 OS-targeted）与 progwecron（真实应用）。
 - **M1 完成**（`3b702118`）：fork 工具链识别独立 `GOOS=myos`：`internal/syslist`（KnownOS+myos，不进 UnixOS）、`internal/goos/zgoos_myos.go`（`GOOS="myos"`）、`internal/platform/zosarch.go`（`myos/amd64`，由 `go test internal/platform -fix` 生成）、`cmd/dist/build.go`（okgoos/cgoEnabled/firstClass）、`cmd/internal/objabi/head.go` 独立 `Hmyos`（不映射 Linux）、`apply-fork.sh` 应用这些文件。本地重建 go/compile/asm 后 `GOOS=myos go env`=`myos amd64`、`go tool dist list` 含 `myos/amd64`、`GOOS=myos go build` 可编对象；`go test internal/platform go/build cmd/dist` 通过。期间修正 Windows CI `internal/platform TestGenerated`（apply-fork 拷贝时去 CR，防 Windows checkout 的 CRLF 导致 `zosarch.go` 字节比较失败）。
 - **M2 进行中**：
   - 机制探针：bodyless 声明 + 空 `.s` 桩可编译；调用方对象出现 `R_CALL`(type=7) 到 `probe/foo.Bar`、`probe/foo.V` 外部引用 ⇒ 标准库桩只需 API 声明，调用天然成为镜像 import（复用 hostExports）。
   - 生成器 `research/verify/stdgen/`：从 linux/windows/darwin 三份 export data 生成 crossos 标准库合同桩（函数/方法无体；类型：三端定义一致且可表达→完整定义，否则不透明占位；常量：三端取值一致才收；变量：类型一致才收；接口：逐方法输出；未导出字段/类型递归声明；跨 OS 差异/不可表达/泛型函数与泛型方法→排除并记入 `omit_reason`；`syscall`、`cgo`、`vendor` 等不在合同域，引用它们的 API 自动排除/不透明）。
-  - 合同清单 `research/verify/portable-stdlib-contract.json`（将更名 `crossos-stdlib-contract.json`）：每包 present/emitted/opaque/omitted/vars/consts/funcs + 原因。
+  - 合同清单 `research/verify/crossos-stdlib-contract.json`（将更名 `crossos-stdlib-contract.json`）：每包 present/emitted/opaque/omitted/vars/consts/funcs + 原因。
   - 已实测：`GOOS=myos` + 桩 GOROOT 编译 `myos/mod98`（bufio/fmt/os/strings）成功（对象 6618B，含 `fmt.Println`、`bufio.Scanner`、`os.File`、`io.Reader`、`strings.TrimSpace` 等导入引用）；全部桩包与 66 个 crossos 模块目录的编译检查进行中（脚本 `.gotmp/m2_compile_all.py`，结果将记入报告）。
 - **未完成**：M2 收口（全桩包与语料 100% 编译、合同清单/测试）；M3 模块链接模式 + 镜像字段（target=crossos/host/abi/goos）+ loader 校验；M4 全量重建（target=crossos）与 hash；M5 三端重验；M6 依赖机制；M7 WeCronGo 案例；M8 测试/CI/文档术语全面更名与收口；M9 完整标准库覆盖/不透明按值门禁/CLI。
 
@@ -98,14 +110,15 @@
 | 里程碑 | 内容 | 验收 |
 |---|---|---|
 | **M1** ✅ | 独立 `GOOS=myos` 目标（syslist/goos/platform/cmd/dist/objabi Hmyos/apply-fork）+ 门禁 | `GOOS=myos` env/dist list/build 探针通过；`go test internal/platform go/build cmd/dist` 通过（见 §1） |
-| **M2** 🔄 | 标准库合同生成器 + 桩树 + 合同 JSON + 全语料编译通过 | 全部桩包 `go build`（GOOS=myos）通过；66 个 crossos 模块目录 100% 在 `GOOS=myos`+桩下编译成功；合同清单/omit 原因可审计；生成器可重现 |
-| **M3** | 模块链接模式（无 OS stdlib 链接生成 pclntab/rodata/ftab）+ 镜像字段（target/host/abi/goos）+ loader host/abi 校验 + 门禁接入构建入口；术语 `portable`→`crossos`（镜像 target、脚本/CI/文档） | 无 OS stdlib 链接的 crossos 镜像可加载运行；`target=crossos` 默认；host/abi 负向测试（host mismatch、abi mismatch、缺 dep）通过；OS-targeted/WeCronGo 回归通过 |
-| **M4** | 全部 crossos 镜像用 `GOOS=myos` 重建（target=crossos）；更新 hash 清单；构建脚本无 GOOS=linux 别名 | 60+ 镜像全部由 `GOOS=myos` + 合同桩构建并加载运行；hash 清单更新；构建脚本/CI 校验 |
-| **M5** | 三端重验：Windows 本地 + Linux native CI + macOS CI 同一 SHA 加载/运行全部 crossos 镜像；回归其它测试；CI 全绿 | 三端 CI 绿；同一 SHA 集合三端 `meta-image-*-ok`；报告/日志/规格/README/指南同步并恢复 crossos 宣称 |
-| **M6** | 模块依赖机制（按 §0.2：deps 声明/host 选择/跨模块导出解析/依赖引用计数与卸载/热更新/控制台/help/文档） | 单元测试覆盖解析/选择/缺失/冲突/循环/卸载；crossos→crossos、crossos→host=windows 端到端过；负向错误消息；文档/help 中文 |
-| **M7** | WeCronGo 案例：拆 crossos 主模块 + `host=windows` 平台模块；Windows 实测全功能；Linux 明确拒绝；可选 linux 平台变体 | Windows 完整 WeCronGo 实测（HTTP/SQLite/微信/静态资源）；依赖缺失/宿主不匹配报错；三端回归 |
-| **M8** | 充分测试与全面更名收口：完整测试矩阵（见 §4）；CI 加入 crossos 构建/加载/合同/门禁/依赖测试；全仓库 `portable`→`crossos` 术语（镜像、脚本、哈希清单、CI、文档、help 提示）；`check-crossos-source.py`/`rebuild-crossos-images.py`/`crossos-stdlib-contract.json` 等 | 测试矩阵全部通过；CI 三端绿且含 crossos/依赖/负向测试；文档/CI/脚本/镜像命名一致；无“Portable 已实现”残留 |
-| **M9** | 完整标准库覆盖；不透明类型按值使用门禁（类型检查/AST）；泛型函数/方法按需合同；`myos build`/`verify` CLI；1.26 分支同步评估 | 规格 §3.4/§7.2 逐项对照；不透明按值负向用例拒绝；覆盖清单/剩余门禁公开 |
+| **M2** ✅（2026-12-29；2026-12-29 扩展为完整合同） | 标准库合同生成器 + 桩树 + 合同 JSON + 全语料编译通过 | ✅ **完整合同（2026-12-29 扩展）**：354 包（三端 std 交集 380 − syscall/unsafe/plugin/runtime/cgo/vendor；7 个无 export 包空桩）+ 162 个泛型真实实现（仅 8 条内部加密泛型按原因排除）；354/354 桩包 `go build`（GOOS=myos）通过；103/106 语料模块目录在 `GOOS=myos`+桩下编译通过（3 个 OS-targeted/大小写）；`crossos-stdlib-contract.json` 逐包 emitted/opaque/omitted/原因可审计；生成器可重现（`stdgen`+`gen-crossos-stdlib.sh`） |
+| **M3** ✅（2026-12-29，本地收口） | 模块链接模式（无 OS stdlib 链接）+ 镜像字段（target/host/abi/goos）+ loader 校验 + 签名表 + 门禁接入 | ✅ `-myosmodulelink`（66/66 镜像由 GOOS=myos 对象构建）；`crossos-import-sigs.txt`；记录 12/13/14；`ValidateHost` + 17 用例 + 三端 loader 调用；mod98 加载/启动/`input` 回显；host/abi 负向报错；旧镜像兼容；`rebuild-crossos-images.py` 已接入门禁 |
+| **M4** ✅（2026-12-29，本地；CI 待 M5 复核） | 全部 crossos 镜像用 `GOOS=myos` 重建；hash/脚本/CI 更名；桩树提交 | ✅ 桩树 `research/verify/crossos-stdlib/`（121 包）+ `prepare-crossos-toolchain.sh`；`rebuild-crossos-images.py` 重建 66 crossos + 4 native（`done 70/70`）；`crossos-image-hashes.txt` 66 条 + `check-image-hashes.sh` 全 OK；删除 portable 别名脚本/清单；`build-demo-modules.sh`/`build-wecron-module.sh`/CI 文案更名；文档术语 crossos；本地 Windows harness 67/67 适用 + ctl 演示/故障隔离通过 |
+| **M5** ✅（2026-12-29，三端 CI 全绿） | 三端重验：Windows 本地 + Linux native CI + macOS CI 同一 SHA 加载/运行全部 crossos 镜像；回归其它测试；CI 全绿 | ✅ `e767c7d8` linux/windows/darwin 全 success：`.myx` 原生测试、`Test module dependency mechanism`（linux 9/9、windows 9/9、darwin 8/8）、`Test assembly support`（Linux/Darwin/Windows 真机，`CROSSOS_REBUILD_ASM=1` 从源码重建）、Go 自测全部通过；`9d3d2ac6`（`.gitattributes` LF）三端绿；Linux/Darwin 映射窗口修复经 CI 验证（`a0303fea` 暴露→`9221259` 修复→`e767c7d8` 绿） |
+| **M6** ✅（2026-12-29，含 M8 增强） | 模块依赖机制（§0.2：deps 声明/host 选择/跨模块导出解析/依赖引用计数/卸载/热更新/控制台/help/文档） | ✅ 记录 15/16 + `-myosmodname/-myosdeps`；`ResolveDeps` fail-closed；`DepExports` 绑定；`deps [id]` + 中英 help；`unload`/`retire` 依赖保护；crossos→crossos 与 crossos→host=windows 实测；**M8**：跨模块数据/类型/接口/断言（`app1`）、sha256 钉扎、依赖热更新（dep1 v1/v2 + app1 两代）；`crossos-deps-test.py` 9/9、`run-crossos-deps-test.sh` 9/9；`go test cmd/myoscore` 绿；CI 三端 `Test module dependency mechanism` |
+| **M7** 🔄（核心实测完成；更细拆分待 M8） | WeCronGo 案例：crossos 主模块 + `host=windows` 平台模块；Windows 实测全功能；非 Windows 拒绝 | ✅ 平台模块 `myos/wecron`（真实 WeCronGo，原生 windows，70MB 不入库，需外部源码）+ crossos 入口 `myos/wecronx`（5.7KB 入库，`-myosdeps=myos/wecron|windows`，合同桩编译）；`wecron-crossos-test.py` 13/13（加载/deps/横幅/`/` 200 6306B/CSS 200 2929B/401/`/wxhook` 200/SQLite 4096B/unload 平台被拒/缺依赖报错）；`run-crossos-deps-test.sh` 非 Windows 分支加 `requires host=windows` 断言（CI 验证）。**边界**：crossos 侧仅启动/交接+合同桩，真实业务在平台模块；更细业务拆分、跨模块类型/接口身份、依赖热更新重绑、自动加载、sha 钉扎列 M8/M9 |
+| **M8** ✅（2026-12-29，三端 CI 全绿） | 充分测试与全面更名收口：完整测试矩阵（见 §4）；CI 加 crossos/依赖/汇编/负向测试；术语更名 | ✅ 依赖增强测试（9/9 py + CI bash 9/9 linux/windows、8/8 darwin）；跨模块类型/接口/断言；sha 钉扎；热更新；汇编测试三端；不透明按值门禁 15/15；`go test cmd/myoscore` 含 `TestPatchTLS`；本地 Windows harness 67/67 适用；术语清理；CI 三端全绿 `e767c7d8`。**未含（列 M9 剩余）**：依赖自动加载、126 同步 |
+| **M9** ✅（核心完成；其余列后续增强） | 完整标准库覆盖；不透明类型按值使用门禁（类型检查/AST）；泛型函数/方法按需合同；`myos build`/`verify` CLI；1.26 分支同步评估 | ✅ 合同 opaque 归类修正（net.Dialer/ListenConfig、os.ProcAttr/ProcessState、godebug.Setting 计入 opaque；opaque 包 4 个）；`research/verify/crossosopaque`（go/parser+go/ast）按值门禁 + `check-crossos-opaque.sh`（106/106 干净，接入 `rebuild-crossos-images.py`）+ `run-crossos-opaque-test.sh` 15/15 + CI 三端 `Test crossos opaque-type gate`（15/15）；术语清理（脚本/桩首行/规格/指南）；126 维护线标注未同步（`9063eda5`）。**2026-12-29 更正后**：全 stdlib 合同 354 包 + 泛型 162 体**已完成**（报告 1.192）；剩余：构建形态简化（正常 go build + `-myoshost`）、语料改普通 Go 程序、126 同步 |
+| **M10** ✅（2026-12-29，三端 CI 全绿） | 汇编支持：镜像含汇编对象、ABI 感知解析、crossos TLS 槽按宿主改写、门禁 `.s` 规则、Go↔asm 测试、CI 三端 | ✅ `CanUse1InsnTLS(Hmyos)`/`asm6`/`progedit` TLS 槽；`myosImgExtractObjects` 多成员；`byNameABI`/`myosImgRefABI`；`patchTLS`（Linux/Darwin/Windows/native）；`progasm` + `build-crossos-asm-demo.sh` + `run-crossos-asm-test.sh` + `TestPatchTLS`；`e767c7d8` 三端 asm 实测 PASS（Linux `%fs:-8`/Darwin `%gs:0x30`/Windows `runtime.tls_g`）；WeCronGo 恢复真实第三方汇编（`x/sys/cpu` cpuid/xgetbv + `x/image/vector` SIMD；`wecron-crossos-test.py` 13/13）。边界：crossos 汇编限 amd64；非 amd64 汇编由 Go 构建约束忽略（未单独设门禁） |
 
 ## 4. 测试与验收纪律（用户要求：充分测试，不允许交付未测半成品）
 

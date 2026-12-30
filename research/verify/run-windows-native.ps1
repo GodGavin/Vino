@@ -329,7 +329,7 @@ $abiOut = & $loader (Join-Path $root 'research/proto/build/mod14-abi-bad.myx') 2
 $abiRc = $LASTEXITCODE
 $abiText = ($abiOut | Out-String)
 Write-Host ($abiText.Trim())
-if ($abiRc -eq 0 -or $abiText -notmatch 'ABI mismatch: image go1\.25\.0/amd64 host go1\.26\.0/amd64') {
+if ($abiRc -eq 0 -or $abiText -notmatch 'ABI mismatch: image go1\.25\.0/amd64 host go1\.26\.0') {
   Write-Host 'FAIL abi-mismatch'
   exit 1
 }
@@ -386,13 +386,16 @@ foreach ($rep in 1..5) {
   $ctlText = ($ctlOut | Out-String)
   if ($rep -eq 1) { Write-Host ($ctlText.Trim()) }
   $ctlChecks = @(
-    'run gen 2: myos/mod79.Run\(\) = 2',
+    'run gen 2: main\.main\(\)',
+    '\[gen 2\] 2',
     'error: generation busy',
     'error: unload refused: module still has references',
-    'run gen 1: myos/mod79.Run\(\) = 1',
-    'unload gen 2: ok \(mapping released\)',
-    'run route api -> gen 3: myos/mod79.Run\(\) = 2',
-    'run route admin -> gen 4: myos/mod79.Run\(\) = 1',
+    'run gen 1: main\.main\(\)',
+    '\[gen 1\] 1',
+    'run route api -> gen 3: main\.main\(\)',
+    '\[gen 3\] 2',
+    'run route admin -> gen 4: main\.main\(\)',
+    '\[gen 4\] 1',
     'route api rolled back -> gen 3',
     'acquire route api: gen 3 refs=1',
     'release route api: gen 3 refs=0'
@@ -403,10 +406,10 @@ foreach ($rep in 1..5) {
       Write-Host "FAIL module-ctl-demo (rep $rep) missing: $pat"; exit 1
     }
   }
-  $t5 = if ($ctlText -match 'call gen 5 myos/mod85\.Type\(0,0\) = (\d+)') { $Matches[1] } else { '' }
-  $t6 = if ($ctlText -match 'call gen 6 myos/mod85\.Type\(0,0\) = (\d+)') { $Matches[1] } else { '' }
-  $i5 = if ($ctlText -match 'call gen 5 myos/mod85\.Itab\(0,0\) = (\d+)') { $Matches[1] } else { '' }
-  $i6 = if ($ctlText -match 'call gen 6 myos/mod85\.Itab\(0,0\) = (\d+)') { $Matches[1] } else { '' }
+  $t5 = if ($ctlText -match 'call gen 5 main\.Type\(0,0\) = (\d+)') { $Matches[1] } else { '' }
+  $t6 = if ($ctlText -match 'call gen 6 main\.Type\(0,0\) = (\d+)') { $Matches[1] } else { '' }
+  $i5 = if ($ctlText -match 'call gen 5 main\.Itab\(0,0\) = (\d+)') { $Matches[1] } else { '' }
+  $i6 = if ($ctlText -match 'call gen 6 main\.Itab\(0,0\) = (\d+)') { $Matches[1] } else { '' }
   if ($ctlRc -ne 0 -or $t5 -eq '' -or $t5 -ne $t6 -or $i5 -eq '' -or $i5 -ne $i6) {
     $ctlOut | Where-Object { $_ -match 'myosUnload|unload gen|retry' } | Select-Object -Last 20 | ForEach-Object { Write-Host $_ }
     Write-Host "FAIL module-ctl-demo (rep $rep) type/itab t5=$t5 t6=$t6 i5=$i5 i6=$i6"
@@ -427,15 +430,15 @@ foreach ($pat in @(
   '[gen 1] module-output-line stdout',
   '[gen 1] module-output-line stderr',
   'module-output-line log',
-  'wait gen 1: myos/mod95.Run() = 42',
+  'wait gen 1: main.main()',
   'input gen 2: queued 6 bytes for its stdin',
   '[gen 2] echo:hello',
   '[gen 2] echo:world from console',
-  'wait gen 2: myos/mod98.Run() = 42',
+  'wait gen 2: main.main()',
   '[gen 3] before-exit-line',
-  'error: gen 3 (myos/mod96.Run): module requested exit (code 7): ignored, host keeps running',
+  'error: gen 3 (main.main): module requested exit (code 7): ignored, host keeps running',
   '[gen 4] before-panic-line',
-  'error: gen 4 (myos/mod97.Run): module panic: mod97 boom'
+  'error: gen 4 (main.main): module panic: mod97 boom'
 )) {
   if ($ofText -notmatch [regex]::Escape($pat)) { Write-Host "FAIL module-output-and-faults missing: $pat"; exit 1 }
 }
@@ -460,13 +463,13 @@ $dmRc = $LASTEXITCODE
 $dmText = ($dmOut | Out-String)
 Write-Host ($dmText.Trim())
 foreach ($pat in @(
-  'gen 1 loaded: myos/mod95.Run',
-  'started gen 1: myos/mod95.Run',
-  'gen 2 loaded: myos/mod79.Run',
-  'started gen 2: myos/mod79.Run',
+  'gen 1 loaded: main.main',
+  'started gen 1: main.main',
+  'gen 2 loaded: main.main',
+  'started gen 2: main.main',
   '[gen 1] module-output-line stdout',
-  'wait gen 1: myos/mod95.Run() = 42',
-  'wait gen 2: myos/mod79.Run() = 1',
+  'wait gen 1: main.main()',
+  'wait gen 2: main.main()',
   'myos> quit'
 )) {
   if ($dmText -notmatch [regex]::Escape($pat)) { Write-Host "FAIL default-mode-console missing: $pat"; exit 1 }
@@ -480,7 +483,7 @@ $dmExOut = ('wait 1', 'quit') | & $loader (Join-Path $root 'research\proto\build
 $dmExRc = $LASTEXITCODE
 $dmExText = ($dmExOut | Out-String)
 Write-Host ($dmExText.Trim())
-foreach ($pat in @('module requested exit (code 7): ignored, host keeps running', 'gen 1 (myos/mod96.Run) finished with error', 'myos> quit')) {
+foreach ($pat in @('module requested exit (code 7): ignored, host keeps running', 'gen 1 (main.main) finished with error', 'myos> quit')) {
   if ($dmExText -notmatch [regex]::Escape($pat)) { Write-Host "FAIL default-mode-console(os.Exit) missing: $pat"; exit 1 }
 }
 if ($dmExText -match 'after-exit-line') { Write-Host 'FAIL default-mode-console: module continued after os.Exit'; exit 1 }

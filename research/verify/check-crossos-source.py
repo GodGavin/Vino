@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Portable-module source gate: reject OS-specific source in Portable modules.
+"""crossos-module source gate: reject OS-specific source in crossos modules.
 
-规格 / v11.0 的规则（此前原型没有实现，导致 Linux 别名可以冒充 Portable）：
-  Portable 模块只能包含 OS 无关的纯 Go 源码：不得使用 OS 构建标签、OS 文件名后缀、
+规格 / v11.0 的规则（此前原型没有实现，导致 Linux 别名可以冒充 crossos）：
+  crossos 模块只能包含 OS 无关的纯 Go 源码：不得使用 OS 构建标签、OS 文件名后缀、
   syscall / golang.org/x/sys 等 OS 专用包、runtime.GOOS/GOARCH 等编译期 OS 常量、
   os.PathSeparator / filepath.Separator / os.DevNull 等编译期 OS 常量，或 cgo。
   发现上述内容时必须拒绝并提示改用 OS-targeted 目标（-myostarget=<os>/<arch>）。
 
 用法：
-  check-portable-source.py <prog-dir> [<prog-dir> ...]     # 检查模块源码（跳过 main/、meta/、vendor/、_test.go）
-  check-portable-source.py --all [research/proto]         # 审阅所有 prog*/myos 模块
-退出码：0 = 全部 OS 无关；1 = 有 OS 专用源码（Portable 目标必须拒绝）；2 = 用法错误。
+  check-crossos-source.py <prog-dir> [<prog-dir> ...]     # 检查模块源码（跳过 main/、meta/、vendor/、_test.go）
+  check-crossos-source.py --all [research/proto]         # 审阅所有 prog*/myos 模块
+退出码：0 = 全部 OS 无关；1 = 有 OS 专用源码（crossos 目标必须拒绝）；2 = 用法错误。
 
 注意：这是启发式静态检查（源码层）；`unsafe` 仅给出人工复核警告（OS 布局的 unsafe 需要复核）。
 """
@@ -32,9 +32,10 @@ def module_go_files(prog_dir):
         if top in ('main', 'meta', 'vendor'):
             continue
         for f in sorted(files):
-            if not f.endswith('.go') or f.endswith('_test.go'):
+            if f.endswith('_test.go'):
                 continue
-            out.append(os.path.join(root, f))
+            if f.endswith('.go') or f.endswith('.s'):
+                out.append(os.path.join(root, f))
     return out
 
 
@@ -42,6 +43,27 @@ def scan_file(path):
     s = open(path, encoding='utf-8', errors='replace').read()
     reasons = []
     fname = os.path.basename(path)
+    if fname.endswith('.s'):
+        # Assembly is allowed in crossos modules (amd64 only): it is compiled
+        # with GOOS=myos and its ABI wrappers get the loader-patched TLS slot.
+        # OS-specific assembly belongs to OS-targeted modules: reject OS build
+        # tags / OS filename suffixes and flag syscall-like symbols.
+        if re.search(r'_(?:' + OS_NAMES + r')\.s$', fname):
+            reasons.append('OS 汇编文件名后缀: ' + fname)
+        for mm in re.finditer(r'(?m)^//go:build\s+(.*)$', s):
+            line = mm.group(1).strip()
+            if re.search(OS_NAMES, line):
+                reasons.append('OS 构建标签(汇编): ' + line[:70])
+        for mm in re.finditer(r'(?m)^//\s*\+build\s+(.*)$', s):
+            line = mm.group(1).strip()
+            if re.search(OS_NAMES, line):
+                reasons.append('OS 构建标签(汇编): ' + line[:70])
+        if re.search(r'·[Ss]yscall|SYS_|syscall\.', s):
+            reasons.append('汇编中的 syscall 调用（应属于 OS-targeted 模块）')
+        warnings = []
+        if re.search(r'TLS', s):
+            warnings.append('汇编使用 TLS（crossos 由 loader 按宿主改写 g 加载序列）')
+        return reasons, warnings
     m = GOOS_SUFFIX.search(fname)
     if m and fname != 'main.go':
         reasons.append('GOOS 文件名后缀: ' + fname)
@@ -102,7 +124,7 @@ def main(argv):
         name = os.path.basename(prog.rstrip('/\\'))
         if bad:
             total_bad += 1
-            print('OS-SPECIFIC  %-10s  (%d go files) → must use an OS-targeted target, not portable' % (name, len(files)))
+            print('OS-SPECIFIC  %-10s  (%d go files) → must use an OS-targeted target, not crossos' % (name, len(files)))
             for rel, rs in bad[:8]:
                 print('    %-28s %s' % (rel, '; '.join(rs)))
         else:

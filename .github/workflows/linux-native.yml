@@ -2,7 +2,7 @@ name: linux-native
 
 on:
   push:
-    branches: [main, go1.26.0]
+    branches: [go1.26.0]
   pull_request:
   workflow_dispatch:
 
@@ -33,13 +33,14 @@ jobs:
       - name: Build patched Go toolchain
         run: |
           cd /tmp/go/src
-          GOROOT_BOOTSTRAP="$(go env GOROOT)" ./make.bash
+          GOEXPERIMENT=jsonv2 GOROOT_BOOTSTRAP="$(go env GOROOT)" ./make.bash
 
       - name: Build Linux host loader
         run: |
           set -eux
           ROOT="$GITHUB_WORKSPACE"
           export GOROOT=/tmp/go
+          export GOEXPERIMENT=jsonv2
           export GOTOOLCHAIN=local
           export GO111MODULE=off
           export GOPROXY=off
@@ -48,12 +49,13 @@ jobs:
           export GOARCH=amd64
           mkdir -p "$ROOT/research/verify/bin"
           GO="$GOROOT/bin/go" bash "$ROOT/research/verify/gen-stdlib-imports.sh" linux amd64 "$GOROOT/src/cmd/myosmetalinux/stdlib_all.go" main
-          "$GOROOT/bin/go" build -ldflags="-myoskeepall -myosmanifest=$ROOT/research/verify/bin/myosmetalinux.myosmanifest" -o "$ROOT/research/verify/bin/myosmetalinux" cmd/myosmetalinux
+          "$GOROOT/bin/go" build -trimpath -ldflags="-myoskeepall -myosmanifest=$ROOT/research/verify/bin/myosmetalinux.myosmanifest" -o "$ROOT/research/verify/bin/myosmetalinux" cmd/myosmetalinux
 
       - name: Test shared core
         run: |
           set -eux
           export GOROOT=/tmp/go
+          export GOEXPERIMENT=jsonv2
           export GOTOOLCHAIN=local
           export GO111MODULE=off
           export GOPROXY=off
@@ -62,7 +64,18 @@ jobs:
           export GOARCH=amd64
           "$GOROOT/bin/go" run cmd/myosgencheck
 
-      - name: Verify portable image hashes
+
+      - name: Rebuild crossos images with GOOS=myos go build (gates + reproducibility)
+        run: |
+          set -eux
+          ROOT="$GITHUB_WORKSPACE"
+          export GOROOT=/tmp/go
+          export GOEXPERIMENT=jsonv2
+          PY=python3; command -v "$PY" >/dev/null 2>&1 || PY=python
+          "$PY" "$ROOT/research/verify/rebuild-crossos-images.py"
+          bash "$ROOT/research/verify/check-image-hashes.sh"
+
+      - name: Verify crossos image hashes
         run: bash research/verify/check-image-hashes.sh
 
       - name: Run module benchmarks
@@ -88,6 +101,26 @@ jobs:
 
       - name: Run .myx tests natively
         run: bash research/verify/run-linux-native.sh
+
+      - name: Test module dependency mechanism
+        shell: bash
+        run: bash research/verify/run-crossos-deps-test.sh
+
+      - name: Test assembly support (Go <-> asm)
+        shell: bash
+        run: |
+          set -eux
+          export GOROOT=/tmp/go
+          export GOEXPERIMENT=jsonv2
+          CROSSOS_REBUILD_ASM=1 bash research/verify/run-crossos-asm-test.sh
+
+      - name: Test crossos opaque-type gate
+        shell: bash
+        run: |
+          set -eux
+          export GOROOT=/tmp/go
+          export GOEXPERIMENT=jsonv2
+          bash research/verify/run-crossos-opaque-test.sh
 
       - name: Run Go self-tests (std + runtime + toolchain)
         run: bash research/verify/run-go-tests.sh

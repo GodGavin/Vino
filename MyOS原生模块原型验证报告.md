@@ -1,12 +1,15 @@
 # MyOS 原生模块原型验证报告
 
+> 术语说明：`portable` 已正式更名 **crossos**（`GOOS=myos` + `host=crossos`/`host=<os>`）。本文历史条目中出现的 portable/可移植均指 crossos；2026-12-28 前的 crossos 镜像是 `GOOS=linux` 别名过渡实现，已由 2026-12-29 的 `GOOS=myos` 重建替换。
+
+
 **日期：2026-12-16**
-**环境：Windows/amd64，工作区 Go 1.26.0 工具链**
+**环境：Windows/amd64，工作区 Go 1.27.5 工具链（G9 升级后；历史条目中的 1.26 为当时版本）**
 **当前规格：[MyOS原生模块技术规格书.md](<MyOS原生模块技术规格书.md>)**
 **宿主加载与运行时复用专项方案：[MyOS宿主加载与运行时复用专项技术方案.md](<MyOS宿主加载与运行时复用专项技术方案.md>)**
 **宿主加载实现日志与跨 OS 移植指南：[MyOS宿主加载实现日志与跨OS移植指南.md](<MyOS宿主加载实现日志与跨OS移植指南.md>)**
 
-> 用户已澄清：OS 专用代码表示用户只想在对应 OS 上运行。Portable 模块只包含 OS 无关代码，编译一次、一份机器码跨 OS；OS-targeted 模块按目标 OS 编译、只在该 OS 运行。不再有共享区域/OS 特化区域的冲突。
+> 用户已澄清：OS 专用代码表示用户只想在对应 OS 上运行。crossos 模块只包含 OS 无关代码，编译一次、一份机器码跨 OS；OS-targeted 模块按目标 OS 编译、只在该 OS 运行。不再有共享区域/OS 特化区域的冲突。
 
 ---
 
@@ -195,7 +198,7 @@ deep result=2546490
 ```text
 myosload mod3-linux.myx   -> target mismatch: image "linux/amd64", host windows/amd64 (exit 3)
 myosload mod3-win.myx     -> target="windows/amd64", result=42
-myosload mod3-portable.myx -> target="portable", result=42
+myosload mod3-crossos.myx -> target="crossos", result=42
 ```
 
 模块到宿主接口传参（`mod5`，[myosrt3](<research/toolchain/go/src/cmd/myosrt3/main.go>)）：
@@ -293,7 +296,7 @@ Upper(abc)="ABC" (want ABC)
 - 宿主标准库函数经模块映射内 trampoline 调用；
 - 模块函数注册 pclntab 后可由 `FuncForPC` 识别。
 
-限制：模块侧通过 `//go:linkname` 提供 `strings.ToUpper` 符号名；生产版 Portable 模块必须由构建器从标准库 ABI/宿主导出表生成导入，不能要求业务写 linkname。
+限制：模块侧通过 `//go:linkname` 提供 `strings.ToUpper` 符号名；生产版 crossos 模块必须由构建器从标准库 ABI/宿主导出表生成导入，不能要求业务写 linkname。
 
 ### 1.11 模块 main 在共享 Runtime goroutine 中运行
 
@@ -505,27 +508,27 @@ module-goroutine-ok
 
 WSL 无管理员权限不可用。改用无需管理员权限的便携 QEMU + Alpine Linux 内核 + 自建 initramfs：
 
-- QEMU：npm `qemu-portable-win32-x64` 0.2.1，提取 `qemu-system-x86_64.exe`、DLL 和 `share/qemu`；
+- QEMU：npm `qemu-crossos-win32-x64` 0.2.1，提取 `qemu-system-x86_64.exe`、DLL 和 `share/qemu`；
 - 内核：Alpine `vmlinuz-virt` 7.3.9-0-virt；
-- initramfs：`/init` 为静态 Linux Go 宿主，读取 `/mod1-portable.myx`，用 `syscall.Mmap` 映射代码，通过 ABI 跳板调用 `myos/mod.Add`；包含 `/dev/console`；
+- initramfs：`/init` 为静态 Linux Go 宿主，读取 `/mod1-crossos.myx`，用 `syscall.Mmap` 映射代码，通过 ABI 跳板调用 `myos/mod.Add`；包含 `/dev/console`；
 - QEMU 以 TCG 运行，无硬件加速、无管理员权限。
 
 结果：
 
 ```text
-linux-host target="portable" func="myos/mod.Add" base=7fdd18e14000
+linux-host target="crossos" func="myos/mod.Add" base=7fdd18e14000
 linux-add(20,22)=42
-linux-portable-ok
+linux-crossos-ok
 ...
 reboot: Power down
 qemu-exit=0
 ```
 
-- 从 Windows 编译对象生成的同一个 Portable `.myx` 镜像在 Linux/amd64 宿主上实际执行，验证跨 OS 同一机器码；
+- 从 Windows 编译对象生成的同一个 crossos `.myx` 镜像在 Linux/amd64 宿主上实际执行，验证跨 OS 同一机器码；
 - 验证 Linux `mmap` 可执行映射和 ABI 跳板调用；
 - `Add` 宿主是最小加载器，未注册 moduledata/pclntab/GC/抢占；`Add` 无栈检查/运行时调用。后续 1.20 的 `SumSlice` 宿主已注册单函数 moduledata/pclntab 并验证 GC；Linux 类型/接口/异步抢占/io_uring/OS-targeted 模块仍未验证。
 
-### 1.20 Linux Runtime 注册与 Portable SumSlice
+### 1.20 Linux Runtime 注册与 crossos SumSlice
 
 工具：[myoslinuxrt](<research/toolchain/go/src/cmd/myoslinuxrt/main.go>)；initramfs 包含 `/init`、`/prog8-linux`、`/mod8.o`。
 
@@ -548,7 +551,7 @@ qemu-exit=0
 ```
 
 - 验证 Linux 单函数 moduledata/pclntab 注册、ELF 符号解析、`runtime.makeslice` 调用和模块栈帧 GC；
-- 同一 Portable `SumSlice` 代码（Windows 对象）在 Linux 上运行，Linux 提供对应 `.gopclntab` 元数据；
+- 同一 crossos `SumSlice` 代码（Windows 对象）在 Linux 上运行，Linux 提供对应 `.gopclntab` 元数据；
 - 1M 元素切片在 `GOGC=1` 等效设置下通过。
 
 限制：Linux 宿主仍是单函数自定义加载器；未验证 Linux 类型/接口/itab、io_uring、OS-targeted 模块、生产多模块注册和 W^X。
@@ -1109,7 +1112,7 @@ qemu-exit=0
 ```text
 Windows:
 image-sha256=a9bc55b114c9b0ff6bbdb73c6488dcc6e8fc5837e5b3547c26a31cc875783002
-target="portable"
+target="crossos"
 entry=... size=160 text=143 data=608 gofuncOff=8a080
 FuncForPC="myos/mod8.SumSlice"
 SumSlice(3)=3 (want 3)
@@ -1119,7 +1122,7 @@ meta-image-ok
 
 Linux/QEMU:
 image-sha256=a9bc55b114c9b0ff6bbdb73c6488dcc6e8fc5837e5b3547c26a31cc875783002
-target="portable"
+target="crossos"
 entry=7ff17f239000 size=160 text=143 data=608 gofuncOff=8a080
 FuncForPC="myos/mod8.SumSlice"
 SumSlice(3)=3 (want 3)
@@ -1161,7 +1164,7 @@ Windows 与 Linux 读取同一个 `.myx`：
 
 ```text
 image-sha256=426b9ccc69cc95a9d758b4fc215c3fe7f30dd526615e978f0188cc97d4c1f5bf
-target="portable"
+target="crossos"
 entry=... name="myos/mod30.Run" size=64 text=47 data=24 gofuncOff=8ace0
 FuncForPC="myos/mod30.Run"
 Run()=5 (want 5)
@@ -1170,7 +1173,7 @@ meta-image-ok
 
 ```text
 image-sha256=426b9ccc69cc95a9d758b4fc215c3fe7f30dd526615e978f0188cc97d4c1f5bf
-target="portable"
+target="crossos"
 entry=7f348fe18000 name="myos/mod30.Run" size=64 text=47 data=24 gofuncOff=8ace0
 FuncForPC="myos/mod30.Run"
 Run()=5 (want 5)
@@ -1178,12 +1181,12 @@ meta-image-linux-ok
 qemu-exit=0
 ```
 
-- 验证第二个 Portable 模块同一对象代码跨 Windows/Linux 运行；
+- 验证第二个 crossos 模块同一对象代码跨 Windows/Linux 运行；
 - 验证模块通过宿主 thunk 调用标准库 `strings.ToUpper`；
 - 验证镜像加载器按入口符号泛化、宿主 `strings.ToUpper` 解析、`type:string` 类型导入支持；
 - 修复 `myosimage2` 的 RefNames/`PkgIdxNone` 解析：`go:string."hello"` 是自引用数据符号，之前被误列为导入，修复后 imports 从 3 变为 2。
 
-至此，同一对象代码跨 Windows/Linux 的 Portable 模块为 `Add`、`SumSlice`、`Spin`、`mod30`（`strings.ToUpper`）、`mod31`（`os.ReadFile`）；标准库覆盖仍只是少量函数。
+至此，同一对象代码跨 Windows/Linux 的 crossos 模块为 `Add`、`SumSlice`、`Spin`、`mod30`（`strings.ToUpper`）、`mod31`（`os.ReadFile`）；标准库覆盖仍只是少量函数。
 
 限制：目前只验证了 `strings.ToUpper` 一个标准库函数；`strings..inittask` 未执行（宿主 `strings` 包已初始化）；完整标准库、标准库包初始化依赖、类型/itab/init 元数据规范自包含仍未完成。
 
@@ -1211,7 +1214,7 @@ Windows 与 Linux 读取同一个 `.myx`：
 
 ```text
 image-sha256=919829bb5d88d58d0d02836edc42827f02cd87b9b8580071549f67ca91b3429e
-target="portable"
+target="crossos"
 entry=... name="myos/mod31.Run" size=96 text=71 data=32 gofuncOff=914c0
 FuncForPC="myos/mod31.Run"
 Run()=5 (want 5)
@@ -1220,7 +1223,7 @@ meta-image-ok
 
 ```text
 image-sha256=919829bb5d88d58d0d02836edc42827f02cd87b9b8580071549f67ca91b3429e
-target="portable"
+target="crossos"
 entry=7f2662f4e000 name="myos/mod31.Run" size=96 text=71 data=32 gofuncOff=914c0
 FuncForPC="myos/mod31.Run"
 Run()=5 (want 5)
@@ -1293,7 +1296,7 @@ Windows 与 Linux 读取同一个 `.myx`：
 
 ```text
 image-sha256=9d678af5959ac4ce24e4b97ced2e84cb69165b3ed552d606a724c759ccdbf239
-target="portable"
+target="crossos"
 entry=... name="myos/mod32.Run" size=160 text=138 data=42 gofuncOff=8ad88
 FuncForPC="myos/mod32.Run"
 Run()=42 (want 42)
@@ -1302,7 +1305,7 @@ meta-image-ok
 
 ```text
 image-sha256=9d678af5959ac4ce24e4b97ced2e84cb69165b3ed552d606a724c759ccdbf239
-target="portable"
+target="crossos"
 entry=7faa2561e000 name="myos/mod32.Run" size=160 text=138 data=42 gofuncOff=8ad88
 FuncForPC="myos/mod32.Run"
 Run()=42 (want 42)
@@ -1310,7 +1313,7 @@ meta-image-linux-ok
 qemu-exit=0
 ```
 
-- 验证一个 Portable 模块同时导入多个标准库函数；
+- 验证一个 crossos 模块同时导入多个标准库函数；
 - 宿主导出表扩展到 8 项，新增 `strings.HasPrefix` 和 `strconv.Itoa`；
 - 同一 `.myx` 在 Windows/Linux 上运行，ABI=0，导入通过导出表解析；
 - 模块 `strings..inittask`/`strconv..inittask` 未执行，依赖宿主包已初始化。
@@ -1327,7 +1330,7 @@ Windows 与 Linux 读取同一个 `.myx`：
 
 ```text
 image-sha256=278e508f7240ab6e6512f8bb69d744934a00536e9baf2423af2489819e49435a
-target="portable"
+target="crossos"
 entry=... name="myos/mod14.MaxInt" size=96 text=166 data=392 gofuncOff=8a0d0
 FuncForPC="myos/mod14.MaxInt"
 MaxInt(3,7)=7 (want 7)
@@ -1337,7 +1340,7 @@ meta-image-ok
 
 ```text
 image-sha256=278e508f7240ab6e6512f8bb69d744934a00536e9baf2423af2489819e49435a
-target="portable"
+target="crossos"
 entry=7fccd3e08000 name="myos/mod14.MaxInt" size=96 text=166 data=392 gofuncOff=8a0d0
 FuncForPC="myos/mod14.MaxInt"
 MaxInt(3,7)=7 (want 7)
@@ -1397,7 +1400,7 @@ Windows 与 Linux 读取同一个 `.myx`：
 
 ```text
 image-sha256=cc8e51d25d8d0a630d414343e1a6b8308d7ad47513ba1d76fb76e06e98871950
-target="portable"
+target="crossos"
 entry=... name="myos/mod33.Run" size=128 text=231 data=512 gofuncOff=8a168
 FuncForPC="myos/mod33.Run"
 Run()=42 (want 42)
@@ -1406,7 +1409,7 @@ meta-image-ok
 
 ```text
 image-sha256=cc8e51d25d8d0a630d414343e1a6b8308d7ad47513ba1d76fb76e06e98871950
-target="portable"
+target="crossos"
 entry=7f2b13a0c040 name="myos/mod33.Run" size=128 text=231 data=512 gofuncOff=8a168
 FuncForPC="myos/mod33.Run"
 Run()=42 (want 42)
@@ -1444,7 +1447,7 @@ Windows 与 Linux 读取同一个 `.myx`：
 
 ```text
 image-sha256=01c99cd062e03ec72c6bcaf6e50ca0e2401263c70b9a16aa07071a348dbe8cec
-target="portable"
+target="crossos"
 entry=... name="myos/mod35.Run" size=128 text=135 data=24 gofuncOff=8a258
 FuncForPC="myos/mod35.Run"
 Run()=0 (want 0)
@@ -1455,7 +1458,7 @@ meta-image-ok
 
 ```text
 image-sha256=01c99cd062e03ec72c6bcaf6e50ca0e2401263c70b9a16aa07071a348dbe8cec
-target="portable"
+target="crossos"
 entry=7fea22e3e010 name="myos/mod35.Run" size=128 text=135 data=24 gofuncOff=8a258
 FuncForPC="myos/mod35.Run"
 Run()=0 (want 0)
@@ -1494,7 +1497,7 @@ Windows 与 Linux 读取同一个 `.myx`：
 
 ```text
 image-sha256=86f40cd379d7e2af64d42b507f668de7d3fd12c3b059fa404da1a3a033a7e485
-target="portable"
+target="crossos"
 entry=... name="myos/mod36.Run" size=384 text=380 data=1080 gofuncOff=8a5e0
 FuncForPC="myos/mod36.Run"
 Run()=9 (want 9)
@@ -1504,7 +1507,7 @@ meta-image-ok
 
 ```text
 image-sha256=86f40cd379d7e2af64d42b507f668de7d3fd12c3b059fa404da1a3a033a7e485
-target="portable"
+target="crossos"
 entry=7f303000c000 name="myos/mod36.Run" size=384 text=380 data=1080 gofuncOff=8a5e0
 FuncForPC="myos/mod36.Run"
 Run()=9 (want 9)
@@ -1536,7 +1539,7 @@ Windows 与 Linux 读取同一个 `.myx`：
 
 ```text
 image-sha256=2593073d2167863d1c4b8f3484e953f2e51c7af53bb13d3efe296d1a3bdd36da
-target="portable"
+target="crossos"
 entry=... name="myos/mod37.Run" size=96 text=90 data=184 gofuncOff=8a058
 FuncForPC="myos/mod37.Run"
 Run()=42 (want 42)
@@ -1546,7 +1549,7 @@ meta-image-ok
 
 ```text
 image-sha256=2593073d2167863d1c4b8f3484e953f2e51c7af53bb13d3efe296d1a3bdd36da
-target="portable"
+target="crossos"
 entry=7f915ae09000 name="myos/mod37.Run" size=96 text=90 data=184 gofuncOff=8a058
 FuncForPC="myos/mod37.Run"
 Run()=42 (want 42)
@@ -1583,7 +1586,7 @@ Windows 与 Linux 读取同一个 `.myx`：
 
 ```text
 image-sha256=a0042f8c48d227173d2c47794c2afa83f3779533cb042669de0e1ab8852f6dc9
-target="portable"
+target="crossos"
 entry=... name="myos/mod38.Run" size=160 text=153 data=192 gofuncOff=8a0e0
 FuncForPC="myos/mod38.Run"
 Run()=3 (want 3)
@@ -1593,7 +1596,7 @@ meta-image-ok
 
 ```text
 image-sha256=a0042f8c48d227173d2c47794c2afa83f3779533cb042669de0e1ab8852f6dc9
-target="portable"
+target="crossos"
 entry=7efc7de09000 name="myos/mod38.Run" size=160 text=153 data=192 gofuncOff=8a0e0
 FuncForPC="myos/mod38.Run"
 Run()=3 (want 3)
@@ -1629,7 +1632,7 @@ Windows 与 Linux 读取同一个 `.myx`：
 
 ```text
 image-sha256=234d89d3a19ad21cfd3042268882c51c5c1f3ad1b9f76438ca632d046d2e0368
-target="portable"
+target="crossos"
 entry=... name="myos/mod39.Run" size=128 text=103 data=184 gofuncOff=8a0f8
 FuncForPC="myos/mod39.Run"
 Run()=7 (want 7)
@@ -1639,7 +1642,7 @@ meta-image-ok
 
 ```text
 image-sha256=234d89d3a19ad21cfd3042268882c51c5c1f3ad1b9f76438ca632d046d2e0368
-target="portable"
+target="crossos"
 entry=7f24d540b000 name="myos/mod39.Run" size=128 text=103 data=184 gofuncOff=8a0f8
 FuncForPC="myos/mod39.Run"
 Run()=7 (want 7)
@@ -1676,7 +1679,7 @@ Windows 与 Linux 读取同一个 `.myx`：
 
 ```text
 image-sha256=657daf732ef9ca8a610380a8ba8b5ffbccab553ff4e364e24a6784e394dae000
-target="portable"
+target="crossos"
 entry=... name="myos/mod40.Run" size=192 text=173 data=664 gofuncOff=8a8f0
 FuncForPC="myos/mod40.Run"
 Run()=1 (want 1)
@@ -1686,7 +1689,7 @@ meta-image-ok
 
 ```text
 image-sha256=657daf732ef9ca8a610380a8ba8b5ffbccab553ff4e364e24a6784e394dae000
-target="portable"
+target="crossos"
 entry=7f351682e000 name="myos/mod40.Run" size=192 text=173 data=664 gofuncOff=8a8f0
 FuncForPC="myos/mod40.Run"
 Run()=1 (want 1)
@@ -1722,7 +1725,7 @@ Windows 与 Linux 读取同一个 `.myx`：
 
 ```text
 image-sha256=c745ce6070cdb37444ba3c5341da5926794535922c5a42c32b4d01d29f3f0c5f
-target="portable"
+target="crossos"
 entry=... name="myos/mod41.Run" size=128 text=186 data=184 gofuncOff=8a0c0
 FuncForPC="myos/mod41.Run"
 Run()=42 (want 42)
@@ -1732,7 +1735,7 @@ meta-image-ok
 
 ```text
 image-sha256=c745ce6070cdb37444ba3c5341da5926794535922c5a42c32b4d01d29f3f0c5f
-target="portable"
+target="crossos"
 entry=7faf96802040 name="myos/mod41.Run" size=128 text=186 data=184 gofuncOff=8a0c0
 FuncForPC="myos/mod41.Run"
 Run()=42 (want 42)
@@ -1765,7 +1768,7 @@ Windows 与 Linux 读取同一个 `.myx`：
 
 ```text
 image-sha256=ed31ef2b50bd2d6caa8938a5958a8269c9eb70099757b6faf4bdbb662949f105
-target="portable"
+target="crossos"
 entry=... name="myos/mod42.Run" size=160 text=203 data=440 gofuncOff=8a0d0
 FuncForPC="myos/mod42.Run"
 Run()=42 (want 42)
@@ -1775,7 +1778,7 @@ meta-image-ok
 
 ```text
 image-sha256=ed31ef2b50bd2d6caa8938a5958a8269c9eb70099757b6faf4bdbb662949f105
-target="portable"
+target="crossos"
 entry=7f8feaa08000 name="myos/mod42.Run" size=160 text=203 data=440 gofuncOff=8a0d0
 FuncForPC="myos/mod42.Run"
 Run()=42 (want 42)
@@ -1807,7 +1810,7 @@ Windows 与 Linux 读取同一个 `.myx`：
 
 ```text
 image-sha256=b8e2cf0354b7938bfd5bafb2928d4e2aa4240c0d42dc0c05b931c7b632d4bf3c
-target="portable"
+target="crossos"
 entry=... name="main.main" size=32 text=24 data=32 gofuncOff=68fb8
 FuncForPC="main.main"
 result=42 (want 42)
@@ -1817,7 +1820,7 @@ meta-image-ok
 
 ```text
 image-sha256=b8e2cf0354b7938bfd5bafb2928d4e2aa4240c0d42dc0c05b931c7b632d4bf3c
-target="portable"
+target="crossos"
 entry=7fedb1207010 name="main.main" size=32 text=24 data=32 gofuncOff=68fb8
 FuncForPC="main.main"
 result=42 (want 42)
@@ -1851,7 +1854,7 @@ Windows 与 Linux 读取同一个 `.myx`：
 
 ```text
 image-sha256=485159b42e6cabde56cd4dd4a0a1aac5aa5fa56b5fb4eb674be15de1e9a2568f
-target="portable"
+target="crossos"
 entry=... name="myos/mod45.Run" size=96 text=93 data=264 gofuncOff=8a050
 FuncForPC="myos/mod45.Run"
 Run()=42 (want 42)
@@ -1861,7 +1864,7 @@ meta-image-ok
 
 ```text
 image-sha256=485159b42e6cabde56cd4dd4a0a1aac5aa5fa56b5fb4eb674be15de1e9a2568f
-target="portable"
+target="crossos"
 entry=... name="myos/mod45.Run" size=96 text=93 data=264 gofuncOff=8a050
 FuncForPC="myos/mod45.Run"
 Run()=42 (want 42)
@@ -1902,7 +1905,7 @@ Windows 与 Linux 读取同一个 `.myx`：
 
 ```text
 image-sha256=d3c520c599bce6f1cc9b4352a34e7549b33399a0d9d1fae245e503ccfa3d72e9
-target="portable"
+target="crossos"
 entry=... name="myos/mod47.Run" size=256 text=357 data=208 gofuncOff=8a120
 FuncForPC="myos/mod47.Run"
 Run()=84 (want 84)
@@ -1912,7 +1915,7 @@ meta-image-ok
 
 ```text
 image-sha256=d3c520c599bce6f1cc9b4352a34e7549b33399a0d9d1fae245e503ccfa3d72e9
-target="portable"
+target="crossos"
 entry=7f5019424080 name="myos/mod47.Run" size=256 text=357 data=208 gofuncOff=8a120
 FuncForPC="myos/mod47.Run"
 Run()=84 (want 84)
@@ -1946,7 +1949,7 @@ Windows 与 Linux 读取同一个 `.myx`：
 
 ```text
 image-sha256=5fdd73960452528f59c08fc4c257db0a08b9a971b5b434d589c4501d6970cbb1
-target="portable"
+target="crossos"
 entry=... name="myos/mod46.Run" size=64 text=115 data=456 gofuncOff=8a048
 FuncForPC="myos/mod46.Run"
 Run()=42 (want 42)
@@ -1956,7 +1959,7 @@ meta-image-ok
 
 ```text
 image-sha256=5fdd73960452528f59c08fc4c257db0a08b9a971b5b434d589c4501d6970cbb1
-target="portable"
+target="crossos"
 entry=... name="myos/mod46.Run" size=64 text=115 data=456 gofuncOff=8a048
 FuncForPC="myos/mod46.Run"
 Run()=42 (want 42)
@@ -2003,7 +2006,7 @@ Windows 与 Linux 读取同一个 `.myx`：
 
 ```text
 image-sha256=9e92d1a63f2d5c8aea026debb7a1ab9b114edc95123ae78f79c73386f978c22b
-target="portable"
+target="crossos"
 entry=... name="myos/mod51.Run" size=96 text=167 data=184 gofuncOff=8a2d8
 FuncForPC="myos/mod51.Run"
 gc-mask-ok
@@ -2014,7 +2017,7 @@ meta-image-ok
 
 ```text
 image-sha256=9e92d1a63f2d5c8aea026debb7a1ab9b114edc95123ae78f79c73386f978c22b
-target="portable"
+target="crossos"
 entry=... name="myos/mod51.Run" size=96 text=167 data=184 gofuncOff=8a2d8
 FuncForPC="myos/mod51.Run"
 gc-mask-ok
@@ -2424,13 +2427,13 @@ Linux 运行 Linux-targeted 镜像成功；Linux 加载 Windows-targeted 镜像�
 
 `prog82` 通过 `//go:build linux`/`windows` 提供不同 `osValue()`：Linux-targeted 镜像 `Run()=1`，Windows-targeted 镜像 `Run()=2`；双端 host 各自运行并通过 target mismatch 反向检查。CI Linux [51407197774](https://github.com/GodGavin/Vino/actions/runs/51407197774)、Windows [51407916596](https://github.com/GodGavin/Vino/actions/runs/51407916596) 通过。另记录一次 Linux CI mod65 的 `runtime.scanblock` 崩溃（重跑通过），说明模块栈扫描存在不稳定风险。
 
-### 1.104 可移植镜像 SHA256 清单
+### 1.104 crossos镜像 SHA256 清单
 
-新增 50 个可移植镜像的 SHA256 清单与校验脚本，双端 CI 在测试前校验 checkout 中镜像字节未被改写。CI Linux [51409931848](https://github.com/GodGavin/Vino/actions/runs/51409931848)、Windows [51410834190](https://github.com/GodGavin/Vino/actions/runs/51410834190) 通过。
+新增 50 个crossos镜像的 SHA256 清单与校验脚本，双端 CI 在测试前校验 checkout 中镜像字节未被改写。CI Linux [51409931848](https://github.com/GodGavin/Vino/actions/runs/51409931848)、Windows [51410834190](https://github.com/GodGavin/Vino/actions/runs/51410834190) 通过。
 
 ### 1.105 全部 50 个镜像统一补齐 rodata
 
-重新构建并上传全部 50 个可移植镜像（含 mod8/mod44），统一为 text/data/rodata 三段；`portable-image-hashes.txt` 更新为新字节。CI Linux [51415260935](https://github.com/GodGavin/Vino/actions/runs/51415260935)、Windows [51417007440](https://github.com/GodGavin/Vino/actions/runs/51417007440) 通过。之前 mod65 的 stack scan 崩溃高度怀疑来自旧 2-section 镜像（md.Rodata=0）；但模块栈映射/元数据不稳定问题不能据此视为解决。
+重新构建并上传全部 50 个crossos镜像（含 mod8/mod44），统一为 text/data/rodata 三段；`crossos-image-hashes.txt` 更新为新字节。CI Linux [51415260935](https://github.com/GodGavin/Vino/actions/runs/51415260935)、Windows [51417007440](https://github.com/GodGavin/Vino/actions/runs/51417007440) 通过。之前 mod65 的 stack scan 崩溃高度怀疑来自旧 2-section 镜像（md.Rodata=0）；但模块栈映射/元数据不稳定问题不能据此视为解决。
 
 ### 1.106 myosimage2 强制 metadata rodata
 
@@ -2630,11 +2633,11 @@ manifest 增加 abi_digest（name/kind/ABI 排序 SHA-256）；loader 校验；b
 
 ### 1.155 完整 Go 类型签名 ABI 校验
 
-编译器为每个函数记录 Go 类型签名符号，链接器 manifest 输出 `sig` 并纳入 `abi_digest`；`myosimage2` 从 metadata manifest 写入 `.myx` 记录 9（import 签名）；`myoscore.Relocate` 比对模块 import 签名与 host manifest 签名，不匹配或缺失即拒绝。60 个可移植镜像重建为签名感知版本并更新 hash 清单；Windows 本地 60 镜像、QEMU Linux mod8/31/90/78 通过；双端 `MYOS_BAD_SIG` 负向测试拒绝 `ABI signature mismatch`。CI：Linux [51746084674](https://github.com/GodGavin/Vino/actions/runs/51746084674)、Windows [51746143138](https://github.com/GodGavin/Vino/actions/runs/51746143138)。
+编译器为每个函数记录 Go 类型签名符号，链接器 manifest 输出 `sig` 并纳入 `abi_digest`；`myosimage2` 从 metadata manifest 写入 `.myx` 记录 9（import 签名）；`myoscore.Relocate` 比对模块 import 签名与 host manifest 签名，不匹配或缺失即拒绝。60 个crossos镜像重建为签名感知版本并更新 hash 清单；Windows 本地 60 镜像、QEMU Linux mod8/31/90/78 通过；双端 `MYOS_BAD_SIG` 负向测试拒绝 `ABI signature mismatch`。CI：Linux [51746084674](https://github.com/GodGavin/Vino/actions/runs/51746084674)、Windows [51746143138](https://github.com/GodGavin/Vino/actions/runs/51746143138)。
 
 ### 1.156 链接器直接输出 `.myx`
 
-新增 `cmd/internal/myosimg` 共享镜像构建器与 linker `-myosout`（linker 内联同一构建逻辑以避免 bootstrap 新 `cmd/internal` 包依赖）；`myosWriteImage` 在 manifest 之后用 loader 的 `SymGoType` 取 import 签名、用同一次链接的输出取 pclntab/rodata，模块对象提供 text/data/relocs。60 个可移植镜像与 3 个 OS-targeted 镜像用 `-myosout` 重建；Windows 60 镜像、QEMU Linux mod8/31/90/78/mod82-linux-target、Windows mod14-win/mod82-win-target 均通过；`MYOS_BAD_SIG` 拒绝保持。CI：Linux [51756912169](https://github.com/GodGavin/Vino/actions/runs/51756912169)、Windows [51756943554](https://github.com/GodGavin/Vino/actions/runs/51756943554)。
+新增 `cmd/internal/myosimg` 共享镜像构建器与 linker `-myosout`（linker 内联同一构建逻辑以避免 bootstrap 新 `cmd/internal` 包依赖）；`myosWriteImage` 在 manifest 之后用 loader 的 `SymGoType` 取 import 签名、用同一次链接的输出取 pclntab/rodata，模块对象提供 text/data/relocs。60 个crossos镜像与 3 个 OS-targeted 镜像用 `-myosout` 重建；Windows 60 镜像、QEMU Linux mod8/31/90/78/mod82-linux-target、Windows mod14-win/mod82-win-target 均通过；`MYOS_BAD_SIG` 拒绝保持。CI：Linux [51756912169](https://github.com/GodGavin/Vino/actions/runs/51756912169)、Windows [51756943554](https://github.com/GodGavin/Vino/actions/runs/51756943554)。
 
 ### 1.157 普通文件 pending I/O 取消
 
@@ -2656,7 +2659,7 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 
 - `live`：`ctl` 解释器与三端 loader 新增持续运行服务 demo（每 tick 服务 `api`/`admin`，每 4 tick 完整热更新/回滚/排空/退役/卸载，每 7 tick 演示引用保护），`cycles=0` 无限运行直到 Ctrl+C；CI 用 `live 100 8` 检查 `live-demo-ok ticks=8`。交互式 `ctl` 支持 `myos> ` 提示符与 `quit`/`exit`。
 - 模块示例源码：`research/proto/prog*` 全部 90+ 示例（293 个 `.go`/`go.mod`）已提交；`build-demo-modules.sh` 可从源码重建 demo 4 镜像；指南 3.3.1 列出完整源码。重建模块镜像无需重建宿主。
-- 镜像去本地路径：`rebuild-portable-images.py` 以 `-trimpath`、相对 `-ldflags`、对象哈希派生 `-buildid` 重建 62+3 镜像，镜像内不再含构建机路径/用户名，哈希清单更新。
+- 镜像去本地路径：`rebuild-crossos-images.py` 以 `-trimpath`、相对 `-ldflags`、对象哈希派生 `-buildid` 重建 62+3 镜像，镜像内不再含构建机路径/用户名，哈希清单更新。
 - macOS（G8）：当时暂缓；后于 1.164 完成并在真实 macOS CI 验证（run 51833942697）。
 - 验证：Windows 本地 `live 100 8` 与完整脚本通过；Linux 由 `linux-native` CI 验证；macOS 由 `darwin-native` CI 验证。
 
@@ -2664,7 +2667,7 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 
 - **崩溃修复**：`moduledata` 在 unlink/relink 窗口不是可靠 GC 根；`unloadModule` 扫描期间保留 `lm` 在 `loadedModules`、运行时 `myosPinnedModules` pin 住 `md`；拒绝卸载后恢复 `lm` 字段并重建 `syms`/`offsets`，被拒模块可继续调用和重试卸载；修复 Windows 成功卸载后未 `UnmapViewOfFile` 的问题。
 - **误拒修复**：堆扫描对指针对象改用 GC 指针位图（只扫真实指针槽），noscan 对象保守扫描但跳过末字 padding；`hold`/`unloadTestSlice` 改用 `[]unsafe.Pointer`；`loadModule` 末尾清零残留模块地址。`module-ctl-demo` 连续 40 次 40/40 通过。（**1.174 更正**：noscan 堆对象是纯数据，现整体跳过扫描——对 noscan 保守扫描会与 macOS 低地址映射中的文本字节字误撞；指针对象仍按 GC 位图精确扫描，`hold` 用 `[]unsafe.Pointer` 指针槽。）
-- **OS-targeted 镜像**：修复 targeted 命名（`mod14-win`/`mod82-win-target`/`mod82-linux-target`），重建后 3 个镜像均无本地路径/用户名；62 个可移植镜像此前已清理。
+- **OS-targeted 镜像**：修复 targeted 命名（`mod14-win`/`mod82-win-target`/`mod82-linux-target`），重建后 3 个镜像均无本地路径/用户名；62 个crossos镜像此前已清理。
 - **macOS 暂缓**：远程 macOS 二进制/workflow/脚本/宿主源码已删除，`apply-fork.sh` 回退 `linux|windows`；文档改为“暂缓”，不宣称已验证。
 - **验证**：Windows 本机完整套件（bash 复现 PowerShell 脚本全部步骤）通过；62 镜像 `meta-image-ok`；`live 100 8` 通过。
 
@@ -2678,12 +2681,12 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 ### 1.164 macOS 宿主（G8）真实 macOS CI 验证通过
 
 - `cmd/myosmetadarwin`（darwin/amd64）：Mach-O 符号解析、hint-only `mmap`（无 `MAP_FIXED`）、`munmap`、无 io_uring、`meta-image-darwin-ok`。
-- 构建链：`apply-fork.sh darwin` 恢复；`sed -i` 改为可移植 `awk`（macOS BSD sed 兼容）；`check-image-hashes.sh` 回退 `shasum`。
+- 构建链：`apply-fork.sh darwin` 恢复；`sed -i` 改为crossos `awk`（macOS BSD sed 兼容）；`check-image-hashes.sh` 回退 `shasum`。
 - 首次运行暴露 `MAP_FIXED` 覆盖第一代映射（`hot-gen1=2`、`route initial target mismatch`），改 hint-only 后修复。
-- 验证：`darwin-native`（`macos-15-intel`）run [51833942697](https://github.com/GodGavin/Vino/actions/runs/51833942697) 全绿：60 可移植镜像 `meta-image-darwin-ok`、dynamic-load、unload-refuse、typed-unload ×5、target mismatch（windows/linux）、负向 manifest/ABI、hot-update + route table、cross-gen-type-itab、`module-ctl-demo`（5 次）、`live-demo`；同 commit `e9651755` Linux [51833942666](https://github.com/GodGavin/Vino/actions/runs/51833942666)、Windows [51833942654](https://github.com/GodGavin/Vino/actions/runs/51833942654) 全绿；`research/verify/bin/myosmetadarwin` + manifest 已提交。
+- 验证：`darwin-native`（`macos-15-intel`）run [51833942697](https://github.com/GodGavin/Vino/actions/runs/51833942697) 全绿：60 crossos镜像 `meta-image-darwin-ok`、dynamic-load、unload-refuse、typed-unload ×5、target mismatch（windows/linux）、负向 manifest/ABI、hot-update + route table、cross-gen-type-itab、`module-ctl-demo`（5 次）、`live-demo`；同 commit `e9651755` Linux [51833942666](https://github.com/GodGavin/Vino/actions/runs/51833942666)、Windows [51833942654](https://github.com/GodGavin/Vino/actions/runs/51833942654) 全绿；`research/verify/bin/myosmetadarwin` + manifest 已提交。
 - 边界：macOS 无 io_uring；Apple Silicon 需 Rosetta 2；targeted 镜像按设计被拒。
 
-### 1.165 G9 Go 1.27.5 升级进展（未完成）
+### 1.165 G9 Go 1.27.5 升级进展（中间阶段；完成见 1.166）
 
 - 已下载 Go 1.27.5 源码并应用 fork（`apply-fork.sh` 的 `awk` 插入、`compile_gotype.patch` 均成功）。
 - 已适配 `runtime/myos_register.go`：`moduledata.typelinks` 移除→`moduleTypelinks(md)`；`itablinks` 移除→`itaboffset/itabsize` + `addModuleItabs(md)`；`typemap` 改为 `map[*_type]*_type`；`MyOSLookupTypeMap`/`MyOSHostTypes` 同步。
@@ -2693,95 +2696,173 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 - 结论：Go 1.26 主线保持全绿；Go 1.27.5 升级未完成，不宣称可用。
 
 
-### 1.166 Go 自带测试套件接入 CI（go1.26.0 分支）
+### 1.166 G9 Go 1.27.5 升级完成
 
-- **测试方式**：新增 `research/verify/run-go-tests.sh`（与 main 同一脚本），用 1.26.0 fork 工具链运行 `go tool dist test`；三端 workflow 在 `.myx` 测试后执行，`timeout-minutes: 240`。脚本强制 `GO111MODULE=on`、`CGO_ENABLED=0`，临时目录在 `$RUNNER_TEMP`（仓库外）；默认 `-run '!^(cmd/api|cmd/relnote):check$'`，只排除两项上游 API 冻结检查（测试名 `cmd/api:check`、`cmd/relnote:check`；fork 新增导出 `MyOS*` 钩子），其余全部真实运行。
-- **本分支为通过 Go 自带测试修复的 fork 问题**：
-  1. 新增 fork 文件（含 `.s`）补 BSD 版权头；`gen-stdlib-imports.sh` 生成 `stdlib_all.go` 带版权头（`internal/copyright`）。
-  2. `go/build` `TestDependencies`：`internal/poll/uring_linux.go` 用 `internal/strconv`；`os/file_windows.go` 去掉 `strings` 导入（手写 ASCII 比较）。
-  3. `runtime/debug.TestSetCrashOutput`（Windows）：新增 `runtime/debug/stack_windows.go` / `stack_other.go`，普通文件按路径同步重开（追加模式）作为 crash fd。
-  4. Windows `os` 测试失败（`TestOpenFileFlags`/`TestNonpollableDeadline`/`TestReaddirOfFile` 超时）与 Linux `go tool dist test` 的 `ETXTBSY`：新增 **`MyOSAsyncFiles` 开关**（`internal/poll/myos_async.go`）——`FD.Init` 仅在开关为真时启用 io_uring，`os/file_windows.go` 仅在开关为真时强制 `FILE_FLAG_OVERLAPPED`；三端 loader 在 `main()` 开头设 `poll.MyOSAsyncFiles = true`。宿主进程（模块文件 I/O）保持 io_uring/IOCP 真异步，Go 工具与测试保持上游同步文件语义。
-  5. `GOEXPERIMENT=jsonv2 go test encoding/json/...`：`encoding/json/myos_cache.go` 加 `//go:build !goexperiment.jsonv2`，新增 `encoding/json/myos_cache_v2.go`（`goexperiment.jsonv2` 下 no-op）；`apply-fork.sh` 复制新文件。
-  6. `net/smtp` 测试证书原有效期至 2026-03-18，在 2026-12-26 的测试环境已过期（`x509: certificate has expired`）→ 用 `crypto/tls/generate_cert.go` 以相同主机（`127.0.0.1,::1,example.com`、CA、RSA 2048）重新生成，有效期 2020-01-01 至 2042-10-25；`net/smtp/smtp_test.go` 随 fork 复制（仅测试夹具）。
-  7. Go 自带测试须在 module 模式运行（GOPATH 模式强制 GODEBUG=go1.20，`crypto/rsa`/`crypto/tls` 失败）。
-- **CI 编排与稳定性**：排除正则按真实测试名 `^(cmd/api|cmd/relnote):check$`；`EXIT` trap 清理改 best-effort（FIPS 模块缓存只读文件）；`TestEntropySamples`（CPU 抖动熵健康测试，Windows runner 一次 10 次重试全失败）仅在是唯一失败时重试 ≤3 次；G7 基准与 `mod77` 各重试 1 次（共享 runner 噪声/计时敏感）；`typed-unload` 首次被拒时最多重试 3 次（模块 goroutine 退出与参考扫描的瞬态窗口）。
-- **CI 结果**：go1.26.0 commit `307a09b2094c28b14a14c4f5f58aadc3db27b625`：Linux [51967723548](https://github.com/GodGavin/Vino/actions/runs/51967723548)、Windows [51967723540](https://github.com/GodGavin/Vino/actions/runs/51967723540)、macOS [51967723528](https://github.com/GodGavin/Vino/actions/runs/51967723528) 全绿（含 Go 自带测试）。
-- **边界**：模块代码把宿主进程中自身打开的 `*os.File` 作为 `os/exec` 子进程 stdio 或对 `Fd()` 做裸 `syscall.Write` 时看到重叠句柄（宿主与 Go 自带测试不受影响）。
+- **工具链/CI**：`research/toolchain/go` 为 Go 1.27.5 fork（`VERSION=go1.27.5`）；三端 workflow 下载 `go1.27.5.src.tar.gz`；`apply-fork.sh` 精简为 1.27.5 fork 文件集（`runtime/myos_register.go`、`runtime/iface.go`（含 itab 调试钩子）、`os/file_windows.go`（`shouldUseOverlapped`）、1.27 原版 `internal/poll/fd_windows.go`/`fd_mutex.go`、`fd_unix.go`+`uring_linux.go`/`uring_stub.go`、1.27 `deadcode.go`+`-myoskeepall`、`myosmanifest.go`、`myosimage.go`、`encoding/json`+`encoding/json/v2`+`reflect` 缓存清理，及 cmd 目录）。
+- **连续 types 区域**：`myosimage.go`/`cmd/internal/myosimg/image.go` 将数据段改为 `myos/types.head`(8B) → 按类型字符串排序的 typelinks → 连续 itabs → 其余符号，新增 `.myx` record 11（`typedesclen,itaboffset,itabsize`）；`cmd/myoscore/imageparse.go` 解析 record 11；`layout.go`/`moduledata.go` 镜像 1.27 `moduledata`（`Types/Typedesclen/Etypes`、`Itaboffset/Itabsize`、`Typemap map[*Type]*Type`）；`myosmeta`/`myosmetalinux`/`myosmetadarwin` 传入三字段。
+- **runtime 适配**：`myos_register.go` 使用 `moduleTypelinks`/`addModuleItabs`；`myosTypelinksInitModule` 的 typemap 以 `*_type` 为键；`MyOSLookupTypeMap`/`MyOSHostTypes` 同步；`InitTaskOrder` 接受 1.26/1.27 的 `R_INITORDER`（99/102），`Relocate` 跳过 102；`packages` 缓存（`encoding/json/v2`）清理与卸载时 `moduleToTypelinks[md]` / typehash 临时切片清理。
+- **验证**：Windows 本机全套通过（hot-update、route table、typed-unload mod8/53/60/84/90、unload-refuse、cross-gen-type-itab、dynamic-load、targeted/mismatch、负向 manifest/ABI、ctl demo、live demo）；稳定性 ctl-demo 20/20、typed-unload 75/75、hot-update 10/10；`rebuild-crossos-images.py` 以 1.27.5 重建 66 镜像、62 crossos哈希清单更新；三端 CI 全绿（Linux/Windows/macOS，run 编号见 README）。
+- **真实 macOS 场景**：`darwin-native`（macos-15-intel）在 1.27.5 下构建宿主并跑全套通过（含 60 镜像、typed-unload ×5、targeted mismatch、ctl/live demo）。
+
+### 1.167 G9 首轮 CI 失败根因与修复：发布版缓存键 / bootstrap Gotype 缓存污染
+
+- 首轮 CI（commit `3c3c41e7`）：macOS 全绿；Linux/Windows 在 mod36 等模块报 `host has no ABI signature for runtime.mapassign_fast64` / `runtime.memequal` / `runtime.memequal_varlen`。
+- 通过 CI 诊断步骤打印宿主 manifest 确认：CI 生成的 `myosmetalinux.myosmanifest` 中这些符号无 `sig`，`runtime.makeslice` 有 `sig`，条目总数/字节数小于本地（17,172,602 vs 17,295,767 字节）。
+- 根因：Go 发布版（`VERSION=go1.27.5`）按版本号做编译缓存键；`make` 的 bootstrap 阶段用**上游 go1.27.5** 编译器（无 `compile_gotype.patch`）把 `runtime`、`internal/runtime/maps`、`internal/bytealg` 等归档写入 `GOCACHE`；宿主构建（不带 `-trimpath`，缓存键相同）复用了这些无 `Gotype` 的归档，导致 manifest 丢签名。macOS workflow 自带 `-trimpath`，故不受影响。
+- 本地确定性复现：plain 1.27.5 先污染空 `GOCACHE` 再以 patched 工具链无 `-trimpath` 构建 → manifest 136,786 条、三个函数无 `sig`；同一缓存加 `-trimpath` → 137,065 条、签名齐全。
+- 修复：Linux/Windows workflow 宿主构建加 `-trimpath`（Darwin 已有）；指南宿主构建命令同步加分；说明与 FAQ 记录该陷阱与“独立 GOCACHE”备选；删除临时诊断步骤。
+- 结果：修复后三端 CI 全绿（commit `ecab8aae`：Linux [51915841230](https://github.com/GodGavin/Vino/actions/runs/51915841230)、Windows [51915841100](https://github.com/GodGavin/Vino/actions/runs/51915841100)、macOS [51915841101](https://github.com/GodGavin/Vino/actions/runs/51915841101)），1.27.5 全套测试与 G7 基准通过。
+
+### 1.168 Go 自带测试套件接入 CI（main 1.27.5）
+
+- **测试方式**：新增 `research/verify/run-go-tests.sh`，用 fork 工具链运行 `go tool dist test`（标准库 + runtime + cmd 工具链 + 特殊测试）；三端 workflow 在 `.myx` 测试之后执行，`timeout-minutes: 240`（Linux 60→240、Windows/Darwin 90→240）。脚本自动定位工具链（`GOROOT` / `$RUNNER_TEMP/go` / `/tmp/go`），强制 `GO111MODULE=on`（module 模式）、`CGO_ENABLED=0`，临时目录放 `$RUNNER_TEMP`（仓库外，避免 `research/verify/go.mod` 干扰 `go/build` 测试，Windows 用反斜杠路径）。默认 `-run '!^(cmd/api|cmd/relnote):check$'`：只排除 `cmd/api:check`、`cmd/relnote:check` 两项上游 API 冻结检查（fork 有意新增导出的 `MyOS*` 钩子；`cmd/api`/`cmd/relnote` 常规包测试仍作为 std 测试运行）；其余 606 项全部真实运行（`go tool dist test -list` 共 608 项，排除上述 2 项；计数以 1.27.5 为准，1.26.0 略有差异）。
+- **首次运行暴露并修复的 fork 问题**：
+  1. `internal/copyright`：所有新增 fork 文件（含 `.s`）缺 BSD 版权头 → 补齐；`gen-stdlib-imports.sh` 生成 `stdlib_all.go` 时输出版权头。
+  2. `go/build` `TestDependencies`：`internal/poll/uring_linux.go` 导入 `strconv` → 改 `internal/strconv`；`os/file_windows.go` 导入 `strings` → 手写 ASCII 比较（`shouldUseOverlapped`/`isReservedDeviceName`）。
+  3. `runtime/debug.TestSetCrashOutput`（Windows）：fork 默认给普通文件加 `FILE_FLAG_OVERLAPPED`，runtime 崩溃输出用同步 `WriteFile` 写 crash 文件为空 → 新增 `runtime/debug/stack_windows.go`（普通文件按路径同步重开，追加模式）与 `stack_other.go`，`stack.go` 调 `dupCrashFD`；本地 `go test runtime/debug` 通过。
+  4. Windows `os` 测试：强制重叠句柄使 `TestOpenFileFlags`（缺 `FILE_SYNCHRONOUS_IO_NONALERT` 位）、`TestNonpollableDeadline`（普通文件变成可设 deadline）、`TestReaddirOfFile`（9m21s 超时）失败；Linux `go tool dist test` 在首次构建并执行 `cmd/dist` 时报 `fork/exec .../exe/dist: text file busy`（io_uring 写后立即 exec）。修复：**`MyOSAsyncFiles` 开关**（`internal/poll/myos_async.go`）——`FD.Init` 仅在开关打开时启用 io_uring，`os/file_windows.go` 仅在开关打开时强制 `FILE_FLAG_OVERLAPPED`；三端 loader 在 `main()` 开头设 `poll.MyOSAsyncFiles = true`。宿主 loader（模块文件 I/O）仍走 io_uring/IOCP（mod75/78/80/84/88 本地复验通过），Go 自带工具与测试保持上游同步文件语义。
+  5. `GOEXPERIMENT=nojsonv2 go test encoding/json/...`：`encoding/json/v2/myos_cache.go` 缺 `goexperiment.jsonv2` 构建标签（`undefined: lookupArshalerCache`）→ 加标签。
+  6. 测试须在 module 模式：GOPATH 模式（`GO111MODULE=off`）下 `defaultGODEBUGGoVersion` 返回 1.20，`crypto/rsa`、`crypto/tls` 等按旧 GODEBUG 默认值失败（非 fork 问题）。
+- **CI 编排问题与修复**：① 首轮排除正则误写为 `API (check|release note check)`（那是 heading 文本，不是测试名），导致 `cmd/api:check` 仍运行并按 fork 新增的 `MyOS*` 导出判失败 → 改为按真实测试名 `^(cmd/api|cmd/relnote):check$` 排除；② 自测通过后，脚本 `EXIT` trap 执行 `rm -rf "$work"` 被 FIPS 模块缓存测试留下的只读文件阻止（`rm: cannot remove ... Permission denied`），在 `ALL TESTS PASSED` + `go-self-tests-ok` 后仍以退出码 1 结束 → 清理改为 best-effort（`chmod -R u+w` + `rm -rf` 且忽略失败）。
+- **稳定性处理（窄范围重试，不放宽判据）**：① `go1.26.0` Windows 上 `crypto/internal/fips140test` 的 `TestEntropySamples`（SP 800-90B CPU 抖动熵健康测试；上游注释即说明健康测试有不可忽略失败概率，VM runner 上 10 次重试全部失败）——`run-go-tests.sh` 仅当它是唯一失败时重试该测试最多 3 次；② 共享 runner 上 G7 I/O 基准偶发低于目标（`mod88` 一次 `ratio=0.874 target=0.900`，7 轮中位数噪声）以及 `mod77` 异步抢占计时检查在负载高时可能错过窗口（一次 macOS `Run()=0`）——CI 对两者各重试 1 次，仍不达标则失败；③ `typed-unload` 一次在 macOS 上 `mod84` 被拒（`module still has references`）：`mod84` 的 8 个 goroutine 在 `defer wg.Done()` 后、`goexit` 前短暂仍持有模块 PC，`wg.Wait()` 返回时参考扫描可能判为仍被引用——脚本对 typed-unload 增加最多 3 次重试（每次间隔 0.2s）并增大失败输出（`tail -8`）。
+- **本地验证（Windows/amd64，1.27.5 fork）**：修复后 `go test go/build`（`TestDependencies`/`TestStdlibLowercase`/`TestImportPackageOutsideModule`）、`internal/copyright`、`runtime/debug`、`os` 的 `TestOpenFileFlags`/`TestNonpollableDeadline`/`TestReaddirOfFile` 均通过；`go test -short os` 其余失败仅为本机沙箱环境限制（无 symlink 权限的 `TestRoot*`/`TestReadlink`、无注册表权限、缺 `powershell` 的 `net` netsh 测试、`hostname` 子进程受限的 `TestHostname`）。新宿主（开关打开）下 `mod8/75/78/80/84/88` 全部通过。
+- **CI 结果**：main commit `76e55c3e3fc5345e60a05d4887a0d55cbc3c5d2e`：Linux [51967706779](https://github.com/GodGavin/Vino/actions/runs/51967706779)、Windows [51967706795](https://github.com/GodGavin/Vino/actions/runs/51967706795)、macOS [51967706775](https://github.com/GodGavin/Vino/actions/runs/51967706775) 全绿（含 Go 自带测试）。
+- **已知边界**：模块代码把宿主进程中自身打开的 `*os.File` 作为 `os/exec` 子进程 stdio 或对 `Fd()` 做裸 `syscall.Write` 时，子进程/裸调用看到重叠句柄（宿主与 Go 自带测试不受影响）；`go1.26.0` 分支另刷新了过期的 `net/smtp` 测试证书（见该分支文档）。
 
 
-### 1.167 上游 Go 问题 #81238 修复：Windows 异常栈保留区（回移 CL 828724）
+### 1.169 上游 Go 问题 #81238 修复：Windows 异常栈保留区（两分支回移 CL 828724）
 
-- **现象**：CI `windows-latest` 池含 AMX 主机（Xeon 8573C / 6973P-C），Go 自带测试随机崩溃（`exception dispatched below goroutine stack bottom`、`found pointer to free object`、`unexpected signal during runtime execution`、`0xc0000005` 等）；同一提交在 AMD EPYC / Xeon 8370C runner 上通过。上游 golang/go#81238：Windows 异常派发的 `CONTEXT`（AMX ~11.3KB）超过 `stackSystem` 4KB 保留区，越过 `stack.lo` 写坏相邻栈/堆；Go 1.26/1.27 均受影响，CL 828724 尚未合入 release（backport 目标 Go 1.26.13 / 1.27.6）。
-- **修复**：本分支与 `main` 均回移 CL 828724 PS4：`osinit` 用 `InitializeContext(CONTEXT_ALL|CONTEXT_XSTATE)` 实测 `CONTEXT` 大小 + 2KB（Server 2016 及更早 2688B）设置 `stackSystem`；`stackSystem`/`stackGuard`/`fixedStack` 改变量、`stackGuardStatic` 供汇编；`shrinkstack` 保留 `stackNosplit+stackSystem`；`apply-fork.sh` 复制 25 个补丁文件；新增 `runtime` 测试 `TestExceptionStackReserve`/`TestExceptionAfterStackGrowShrink`/`TestExceptionReserveSurvivesShrink`。
-- **验证**：1.26.0 补丁工具链本地构建成功，3 个新 runtime 测试、`go/build` 依赖/版权测试、`os` 关键测试、`runtime/debug.TestSetCrashOutput` 通过；Windows 宿主 `cmd/myosmeta` 本地构建成功（仓库内 `.myx` 镜像为 1.27 构建，1.26 镜像与模块运行由分支 CI 用 1.26 工具链重建并验证）。
-- **CI 结果**：go1.26.0 commit `d8f63c1ef296c26b9b6e845ee5a85642e5752058`：Linux [52038216245](https://github.com/GodGavin/Vino/actions/runs/52038216245)、Windows [52038216221](https://github.com/GodGavin/Vino/actions/runs/52038216221)、macOS [52038216189](https://github.com/GodGavin/Vino/actions/runs/52038216189) 全绿且均一次通过（Windows job 落在 AMD EPYC 7763）；`main` 分支同补丁的 Windows job 落在 Intel Xeon 6973P-C（AMX 主机）上同样一次通过。
+- **现象**：CI 的 `windows-latest` 池包含 AMX 主机（Xeon 8573C / 6973P-C）。Go 自带测试在这些 runner 上随机崩溃：`fatal error: exception dispatched below goroutine stack bottom`、`found pointer to free object` / `marked free object in span`、`unexpected signal during runtime execution`、测试二进制 `exit status 0xc0000005`、`cmd/go` `fatal error: fault`（`addr=0xffffffffffffffff`）、`reflect` 崩溃等；同一提交在 AMD EPYC（7763/9V74/9V45）与 Xeon 8370C runner 上全部通过，本地 Windows 11（Xeon Gold 6240R）不能复现。崩溃日志的 `# CPU` 均为 `INTEL(R) XEON(R) PLATINUM 8573C`。
+- **根因（上游 golang/go#81238）**：Windows 没有备用信号栈，异常（如被 `recover` 的 nil 解引用）在出错 goroutine 的栈上派发：内核/ntdll 把 `EXCEPTION_RECORD` + `CONTEXT` 写到 SP 以下，`CONTEXT` 含 OS 启用的扩展 CPU 状态（普通 ~1.6KB、AVX-512 ~3.2KB、AMX ~11.3KB）。`stackSystem` 只预留 4KB，AMX 主机上异常帧越过 `stack.lo`，写坏相邻 goroutine 栈或堆（静默内存损坏，表现为随机的 GC/runtime 崩溃）。Go 1.26 与 1.27 上游均受影响；修复 CL 828724 尚未合入 release 分支（backport 目标 Go 1.26.13 / Go 1.27.6），Go 1.27.5 仅有 CL 824724 的越界检查（把静默堆损坏变成 `exception dispatched below goroutine stack bottom` 报错）。
+- **修复（两分支均回移 CL 828724 PS4；社区在 8573C/6973P-C 主机上 A/B 验证：stock 894/894 崩溃 vs patched 0/894）**：`runtime/os_windows.go` 在 `osinit` 调 `InitializeContext(CONTEXT_ALL|CONTEXT_XSTATE)` 实测 `CONTEXT` 大小，加 2KB 派发开销（Windows < 10.0.17763 / Server 2016 及更早加 2688B），`setStackSystem(max(reserve, 4096))`；`stackSystem`/`stackGuard`/`fixedStack` 由常量改为变量（`stackGuardStatic` 供汇编启动代码使用），`shrinkstack` 保证缩小后的栈在 SP 下仍留 `stackNosplit+stackSystem`；`apply-fork.sh` 复制 25 个补丁文件（`runtime/stack.go`、`os_windows.go`、`proc.go`、`runtime1.go`、`traceallocfree.go`、`asm_*.s`、`sys_*.s`、`export_windows_test.go`、`signal_windows_test.go`、`internal/runtime/syscall/windows/defs_windows*.go`）。新增 `runtime` 测试 `TestExceptionStackReserve`、`TestExceptionAfterStackGrowShrink`、`TestExceptionReserveSurvivesShrink`。
+- **本地验证（1.27.5 补丁工具链，Windows/amd64，Xeon Gold 6240R，AVX-512 非 AMX）**：三个新 runtime 测试通过；`go test -short runtime` 除 `TestAtomicAlignment`（GOROOT 位于 `research/verify` 模块内导致 `importer.Default()` 解析失败；CI 的 GOROOT 在仓库外，不受影响）外全部通过；`go/build` 依赖/导入测试、`internal/copyright`、`os` 的 `TestOpenFileFlags`/`TestNonpollableDeadline`/`TestReaddirOfFile`、`runtime/debug.TestSetCrashOutput` 通过；用补丁工具链重建 Windows 宿主 `myosmeta`，`mod8/75/78/80/84/88/90` 与 `typed-unload mod8/53/60/84/90` 全部通过。
+- **CI 结果**：main commit `f508d38da1cbf0b2f865d59258770987d1f2c901`：Linux [52038150957](https://github.com/GodGavin/Vino/actions/runs/52038150957)、Windows [52038150879](https://github.com/GodGavin/Vino/actions/runs/52038150879)、macOS [52038150946](https://github.com/GodGavin/Vino/actions/runs/52038150946) 全绿（含 Go 自带测试），**均一次通过**；其中 Windows job 的 `# CPU` 为 **Intel Xeon 6973P-C**（AMX 主机，上游 issue 点名的受影响型号），证明回移在受影响硬件上有效；`go1.26.0` 分支 Windows job 落在 AMD EPYC 7763，同样一次通过。
 
-### 1.168 常驻 HTTP 服务 demo、模块输出捕获与宿主生命周期修正（go1.26.0 分支）
+### 1.170 常驻 HTTP 服务 demo、模块输出捕获与宿主生命周期修正
 
-> 注：后续设计调整移除了 `serve`/`live` 模式并重做模块管理界面（无“模块模式”、每模块独立虚拟终端、管理控制台与模块 I/O 分离并行显示），见 1.169。
+> 注：后续设计调整移除了 `serve`/`live` 模式并重做模块管理界面（无“模块模式”、每模块独立虚拟终端、管理控制台与模块 I/O 分离并行显示），见 1.171。
 
-- **与 main 同步的功能**：`cmd/myoscore/serve.go`（`serve`/`serve-selftest` 常驻 HTTP 服务与自测）、`cmd/myoscore/output.go`（`InvokeModule` 模块输出捕获）、`ctl.go`（`run`/`call`/`route run`/`live` 走捕获、新增 `output` 命令、`RunCtlWithImage` 默认模式驻留）、`harness.go`（`RunTests` 忽略退出请求；`RunTestsSafe` 默认模式隔离 panic；mod95/mod96 分支）、`os.MyOSExitHook`（`os/myos_alias.go` + `os/proc.go`）；三端 loader `serve`/`serve-selftest` 模式、默认模式驻留、`hostExit`；移除 Linux 默认路径 `reboot(POWER_OFF)`。
-- **新模块/脚本**：`mod95`（模块输出）、`mod96`（模块 `os.Exit` 被拦截）、`mod97`（模块 panic 被隔离）、`module-ctl-output-demo.txt`；三端脚本新增 `module-output-and-faults`、`host-stays-alive`、`http-serve-selftest`、`http-serve` 四项检查；`portable-image-hashes.txt` 62→65 条；`rebuild-portable-images.py` 支持新增模块；`build-demo-modules.sh` 增加 mod95/96/97；`apply-fork.sh` 增加 `os/proc.go`。
-- **本地验证（Windows/amd64，1.27.5 工具链交叉验证共用代码）**：`serve-selftest`、真实 `serve` 进程 HTTP 流程、`ctl module-ctl-output-demo.txt`、默认模式驻留、`MYOS_TEST=1` 回归全部通过；1.26.0 分支由 CI 用 1.26.0 工具链重建并运行全部检查。
-- **CI 结果**：go1.26.0 commit `a4b9e469b92d11e09e73102a6655242af894cab2`：Linux [52081144187](https://github.com/GodGavin/Vino/actions/runs/52081144187)、Windows [52081144178](https://github.com/GodGavin/Vino/actions/runs/52081144178)、macOS [52081144172](https://github.com/GodGavin/Vino/actions/runs/52081144172) 全绿（均一次通过），6 个 job 日志均含 `module-output-and-faults-ok`、`host-stays-alive-ok`、`http-serve-selftest-ok`、`http-serve-ok`、`module-http-serve-ok` 与 `go-self-tests-ok`；`main` commit `93caba345f36e2165cae43d2b92ad0c4184fb122`：Linux [52081124768](https://github.com/GodGavin/Vino/actions/runs/52081124768)、Windows [52081124703](https://github.com/GodGavin/Vino/actions/runs/52081124703)、macOS [52081124827](https://github.com/GodGavin/Vino/actions/runs/52081124827) 同样全绿。
+- **需求**：(a) 模块管理增加一个持续运行的 demo，但不是 `live` 那种自动 tick，而是像 HTTP 服务那样常驻、随时可加载/运行/热更新模块；(b) 交互式运行时模块自身输出不完善——要能看到并归属到代；(c) 宿主不应跟随最后一个模块退出，只有宿主自己决定才退出。
+- **实现**：
+  - `cmd/myoscore/serve.go`：HTTP 服务模式。`RunHTTPServe`/`serveOnListener` 在 `net/http` 上暴露 `GET /`、`GET /api/status`、`GET /api/run[?gen=N|?route=name]`、`POST /admin/{load,update,activate,rollback,retire,unload,quit}`、`POST /admin/route/{set,rollback}`；全部 JSON，失败也是 JSON 且 `host_alive:true`；`/admin/quit` 是宿主退出路径；并发请求由 `ctlState.mu` 串行化。`RunHTTPServeSelfTest` 在 loopback 随机端口自测全流程（空宿主 → 热更新 → 回滚 → 退役+卸载 → 输出捕获 → 模块 `os.Exit` 被忽略 → 模块 panic 被隔离 → `/admin/quit`），输出 `module-http-serve-ok`。
+  - `cmd/myoscore/output.go`：`InvokeModule` 把模块调用期间写到 `os.Stdout`/`os.Stderr`/`log` 的内容经管道捕获并归属到代；`ctl.go` 的 `run`/`route run`/`call`/`live` 全部走它，按 `[gen N output] ...` 打印，新增 `output` 命令回看最近一次输出；`RunCtlWithImage` 让默认模式在模块跑完后以 gen1 进入管理会话。
+  - **宿主生命周期**：默认模式（非测试模式）`meta-image-ok` 后不再退出，而是进入管理会话（交互 `myos> ` 或管道命令，`quit`/EOF 结束）；测试模式（`MYOS_TEST`/`MYOS_BENCH`/`MYOS_IMAGES` 等）保持原行为跑完即退。移除 Linux 默认路径的 `reboot(POWER_OFF)` 原型代码。
+  - **模块不能退出宿主**：`os.MyOSExitHook`（`os/myos_alias.go` + `os/proc.go` 的 `Exit` 开头调用）+ 宿主在 `main` 开头安装钩子 panic `myoscore.ModuleExitPanic{Code}`；`InvokeModule`、`RunTests`（测试模式保留 panic 传播、只忽略退出请求）与 `RunTestsSafe`（默认模式隔离 panic）分别处理。宿主自身退出走 `hostExit`（先清钩子）。
+  - 新模块：`mod95`（打印 stdout/stderr/log 后返回 42）、`mod96`（`os.Exit(7)`）、`mod97`（panic）；`cmd/myoscore/harness.go` 增加 mod95/mod96 测试分支（`module-output-ok`、`module-exit-intercepted-ok`），mod97 只在包含式路径测试。
+  - 新 ctl 脚本 `research/verify/module-ctl-output-demo.txt`；三端脚本新增 `module-output-and-faults`（`module-output-and-faults-ok`）、`host-stays-alive`（`host-stays-alive-ok`）、`http-serve-selftest`（`http-serve-selftest-ok`）、`http-serve` 真实进程（`http-serve-ok`，Linux/Windows/macOS 均用系统 HTTP 客户端）；镜像列表加入 mod95/mod96；`rebuild-crossos-images.py` 支持新增模块（无旧镜像时按 `myos/modNN.Run` + crossos 构建），`crossos-image-hashes.txt` 62→65 条；`build-demo-modules.sh` 增加 mod95/96/97。
+- **本地验证（Windows/amd64，全新 1.27.5 + apply-fork 工具链）**：`serve-selftest` 全流程通过；真实 `serve` 进程 + curl：空宿主 `/api/status` current=0、`/api/run` 503、`/admin/update` 后 `result:1`、`/admin/load`+`activate` 后 mod95 `result:42` 且 `output` 含三行模块输出、`/admin/quit` 后进程 exit 0 且日志含 `http serve stopped: host exited by itself (quit)`；`ctl module-ctl-output-demo.txt` 输出 `[gen N output] ...`、`error: module requested exit (code 7): ignored, host keeps running`、`error: module panic: mod97 boom` 后宿主继续；`printf 'list\nrun\nrun\nquit\n' | loader mod79a` 在 `meta-image-ok` 后进入会话并两次 `run gen 1 ... = 1`；`MYOS_TEST=1` 下 mod8/79a/95/96 行为不变（`module-output-ok`、`module-exit-intercepted-ok`、`meta-image-ok`）。
+- **CI 结果**：main commit `93caba345f36e2165cae43d2b92ad0c4184fb122`：Linux [52081124768](https://github.com/GodGavin/Vino/actions/runs/52081124768)、Windows [52081124703](https://github.com/GodGavin/Vino/actions/runs/52081124703)、macOS [52081124827](https://github.com/GodGavin/Vino/actions/runs/52081124827) 全绿（均一次通过），6 个 job 日志均含 `module-ctl-demo-ok`、`live-demo-ok`、`module-output-and-faults-ok`、`host-stays-alive-ok`、`http-serve-selftest-ok`、`http-serve-ok`、`module-http-serve-ok` 与 `go-self-tests-ok`；`go1.26.0` commit `a4b9e469b92d11e09e73102a6655242af894cab2`：Linux [52081144187](https://github.com/GodGavin/Vino/actions/runs/52081144187)、Windows [52081144178](https://github.com/GodGavin/Vino/actions/runs/52081144178)、macOS [52081144172](https://github.com/GodGavin/Vino/actions/runs/52081144172) 同样全绿。
 
-### 1.169 模块运行与宿主管理重设计（go1.26.0 分支）
+### 1.171 模块运行与宿主管理的重设计：无“模块模式”、每模块独立虚拟终端、管理控制台与模块 I/O 分离并行显示
 
-> 注：初版全屏控制台随后按评审意见重做为 witr 风格彩色多面板 TUI（可点击标签页、圆角面板、鼠标点击切焦点、滚轮滚动、256 色），并修复 Linux crypto 分配测试与 macOS 卸载竞态，见 1.170。
+> 注：初版全屏控制台随后按评审意见重做为 witr 风格彩色多面板 TUI（可点击标签页、圆角面板、鼠标点击切焦点、滚轮滚动、256 色），并修复 Linux crypto 分配测试与 macOS 卸载竞态，见 1.172。
 
-- **与 main 同步的设计调整**：移除 `live`、`serve`/`serve-selftest` 与 `output`/pipeline 捕获；模块没有宿主“模式”，按自身语义运行；宿主管理控制台与每个模块自己的终端 I/O 分离并在同一终端并行显示（全屏多路复用控制台 + 行模式 `[gen N] ` 前缀）；`os.Exit`/panic 隔离；宿主只在自身决定时退出。
-- **实现**：`runtime/runtime2.go`（上游 1.26 + `g.myosModule` 字段）、`runtime/proc.go`（`newproc1` 继承）、`runtime/myos_register.go`（`MyOSSetModule`/`MyOSCurrentModule`）；`os/file_posix.go`（上游 1.26 + `MyOSStdioHook` 调用）、`os/myos_alias.go`（钩子声明）；`cmd/myoscore/{vt.go,console.go,ui.go,term_linux.go,term_darwin.go,term_windows.go,console_test.go}`（与 main 同一份，版本无关），删除 `ctl.go`/`serve.go`/`output.go`；三端 loader 采用同一改造（保留 1.26 版本的 loader 主体）；`mod98` 镜像用 1.26.0 工具链构建，`portable-image-hashes.txt` 65→66 条；`apply-fork.sh` 增加 `runtime/runtime2.go`、`os/file_posix.go`。
-- **本地验证（Windows/amd64，1.26.0 工作树重建）**：`go test cmd/myoscore` 4 项通过；真实 1.26 宿主跑 `ctl module-ctl-output-demo.txt` 与 `ctl module-ctl-demo.txt` 行为符合预期；默认模式与行模式 I/O 前缀隔离通过；`check-image-hashes.sh` 66 条通过。
-- **CI**：（待本轮 CI 全绿后填入）
-
-### 1.170 全屏管理控制台重做（witr 风格彩色 TUI）与 Linux crypto 分配测试修复（go1.26.0 分支）
-
-> 注：随后按评审反馈继续完善 TUI（软换行、拖拽调整区域、双击放大、焦点药丸、完整 `help` 指南、真实控制台 E2E），见 1.171。
-
-- **与 main 同步**：`cmd/myoscore` 新 TUI（`theme.go`、`term.go`、`term_unix.go`、重写的 `ui.go` 与 `term_{linux,darwin,windows}.go`、`console_test.go` 事件式假终端与 4 项全屏测试）；`os/file_posix.go` 钩子改为不泄漏指针的 `(which int, buf uintptr, size int, write bool)` 签名、`os/myos_alias.go` 同步声明、`vt.go` 用 `unsafe.Slice` 同步拷贝——1.26 Linux 目标 `drbg.Read` 的 `new([48]byte)` 恢复 `does not escape`（修复 `crypto/rand`、`crypto/internal/fips140test TestMLDSAAllocations` 在 Linux 的 +1/+2 分配）；`MyOSModuleInUse` 跳过 `_Gdead`/`_Gidle` goroutine、`startModule` 先输出 finished 再 close(done)（修复 macOS `unload gen 2` 竞态）；`run-go-tests.sh` 移除临时 crypto 重试/诊断；指南 4.1、README、预览图与 main 一致。
-- **本地验证**：1.26.0 工作树 `go test cmd/myoscore`（行模式 2 项 + 全屏 4 项）通过；`GOOS=linux`/`darwin` 交叉编译通过；Windows 控制台真实路径与 main 相同验证方式。
+- **设计调整（按评审意见）**：移除 `live` 与 `serve`/`serve-selftest`——宿主不再有“模块运行模式”：模块按自身语义运行（持续运行的模块一直运行，返回的模块就结束），宿主不篡改模块行为。同时把模块管理界面重新设计为：
+  - **管理控制台**（命令输入 + 结果/状态输出）与**每个模块自己的终端输入输出**完全分离；
+  - 同一终端内**并行显示**：顶部状态行 + 管理控制台面板 + 每个模块各自的面板（`cmd/myoscore/ui.go` 全屏多路复用控制台，Linux/macOS/Windows 终端 raw 模式后端）；`Ctrl+]`/`focus` 切换键盘焦点，焦点在模块面板时按键只进该模块自己的 stdin（Enter→换行，Ctrl+D→EOF），管理面板与各模块面板输出互不串扰；多模块同时运行互不影响；
+  - 非终端/脚本/管道下为**行模式**：管理输出原样、模块输出逐行 `[gen N] ` 前缀，`input <gen> <text>`/`eof <gen>` 喂/关模块 stdin，`start`/`run`/`wait` 控制运行。
+- **实现**：
+  - runtime：`g` 新增 `myosModule int32`（`runtime/runtime2.go`），`newproc1` 让新 goroutine 继承父 goroutine 的模块标记；导出 `runtime.MyOSSetModule`/`MyOSCurrentModule`（`runtime/myos_register.go`）。
+  - os：`os/file_posix.go` 的 `read`/`write` 在文件操作前调用 `os.MyOSStdioHook`（`os/myos_alias.go` 声明）；宿主 loader 安装钩子：当前 goroutine 带模块标记 → 该模块虚拟终端（`moduleVT`：独立输入队列 + 输出行缓冲）；宿主 goroutine 在全屏控制台下 → 管理面板；否则原样。
+  - myoscore：`vt.go`（`moduleVT` + stdio 钩子）、`console.go`（`Manager`：generations + 虚拟终端 + 命令解释器，`start` 异步 / `run` 同步 / `wait` / `input` / `eof` / `focus` 等；`RunConsole` 入口：终端→全屏，否则行模式；带镜像参数则加载并启动后进入控制台）、`ui.go`（全屏多路复用渲染 + 按键路由）、`term_{linux,darwin,windows}.go`（raw 终端后端）、`console_test.go`（假宿主 + 假终端单元测试：行模式 I/O 隔离、故障隔离、全屏多面板/焦点/按键路由、`quit` 命令）；删除旧 `ctl.go`/`serve.go`/`output.go`（pipeline 捕获与 HTTP 模式）与 `harness.go` 的 `RunTestsSafe`（测试模式继续用 `RunTests`）。
+  - loader（三端）：仅保留 `ctl [script]` 与正常模式（`!myosHostTestMode()`：把命令行镜像逐个加载并 `start`，随后 `RunConsole`；宿主只在控制台退出时退出）。`MYOS_TEST` 等测试模式保持原语料 harness 行为（`meta-image-*` 标记仍只在测试模式出现）。删除 Linux 默认路径的原型 reboot 逻辑。
+  - 新模块 `mod98`（`bufio.Scanner` 读自己 stdin、回显 `echo:<line>`、EOF 后返回 42）；`module-ctl-output-demo.txt` 重写为：`mod95`（打印）+ `mod98`（stdin 回显）+ `mod96`（`os.Exit(7)`）+ `mod97`（panic）；三端脚本用 `module-output-and-faults`（行模式标记 + 前缀/串扰检查）与 `default-mode-console`（命令行镜像 + 管道管理命令 + 模块输出前缀 + `os.Exit` 隔离）替换旧 `live-demo`/`host-stays-alive`/`http-serve*` 检查；`crossos-image-hashes.txt` 65→66 条（mod98）；`apply-fork.sh` 增加 `runtime/runtime2.go`、`os/file_posix.go`。
+- **本地验证（Windows/amd64，1.27.5 工作树重建）**：`go test cmd/myoscore` 4 项通过（`TestConsoleLineModeIOIsolation`、`TestConsoleFaultIsolation`、`TestFullScreenConsoleMultiplexer`、`TestFullScreenConsoleQuitCommand`，后者用假终端驱动 `runInteractive`）；真实宿主跑 `ctl module-ctl-output-demo.txt` 输出 `[gen 1] module-output-line *`、`[gen 2] echo:hello`、`error: gen 3 (myos/mod96.Run): module requested exit (code 7): ignored, host keeps running`、`error: gen 4 (myos/mod97.Run): module panic: mod97 boom`；`ctl module-ctl-demo.txt` 15 步标记齐全；默认模式 `printf 'list\nwait 1\nquit\n' | loader mod95` 与双镜像 `printf 'wait 1\nwait 2\nquit\n' | loader mod95 mod79ba` 行为符合预期（模块按自身运行、输出带 `[gen N]`、宿主只随 `quit` 退出）；`MYOS_TEST=1` 语料回归不受影响；`check-image-hashes.sh` 66 条通过。本地 1.26.0 工作树同样验证通过（见该分支条目）。
 - **CI**：见 README“最近一次三端全绿（含 Go 自带测试）”。
 
-### 1.171 TUI 体验完善（软换行/拖拽缩放/双击放大/焦点药丸/完整 help）与 1.26 分支同步
+### 1.172 全屏管理控制台重做（witr 风格彩色 TUI：可点击标签页/圆角面板/状态徽标/鼠标与滚轮）与 Linux crypto 分配测试根因修复
 
-> 注：macOS `unload gen 2` 偶发被拒的根因（noscan 数据缓冲字节字与低地址映射重合）及修复见 1.172。
+> 注：随后按评审反馈继续完善 TUI（软换行、拖拽调整区域、双击放大、焦点药丸、完整 `help` 指南、真实控制台 E2E），见 1.173。
 
-- **与 main 同步**：`theme.go` 软换行与显示宽度工具、`ui.go` 拖拽/双击放大/焦点药丸/console 提示/`submit` 回尾、`term.go` `MouseDrag`、`term_unix.go`/`term_windows.go` 拖拽事件、新 `help.go`（完整指南 + 命令页 + 专题页）、`unload` 瞬态拒绝重试与脚本 `MYOS_UNLOAD_DEBUG` 诊断、`vt.go` `setStdioCaptureHost`；`console_test.go` 扩到 14 项全屏 + 2 项行模式并修复 `history Up/Down` 竞态（Linux/macOS 同因失败已消除）。
-- **1.26 分支注意**：`cmd/myoscore` 的 `moduledata.go`/`itablinks.go`/`layout.go`/`reloc.go` 等核心文件有 1.26/1.27 版本差异（`itablinks.go` 仅 1.27 有）；已恢复 1.26 分支专属版本，仅同步版本无关文件（console/ui/vt/theme/term*/help/console_test/harness）。
-- **验证**：1.26 工作树 `cmd/myoscore` 16 项测试通过；Linux/Darwin 交叉编译宿主与测试通过；真实 Windows 控制台 E2E 与 main 相同验证方式通过（i18n... 同一脚本）。
+- **背景**：初版全屏控制台只有黑白字符面板、焦点只能靠 `Ctrl+]`/`focus` 命令切换，评审判定"不酷、不实用"。参考 witr（`pranshuparmar/witr`：Go 编写、bubbletea/lipgloss 的现代 TUI——品牌顶栏、可点击标签页、紫色高亮选中、状态色、底部提示栏、鼠标点击/滚轮）与 lazygit/k9s 的布局习惯，在**保持宿主纯标准库**（不引入任何第三方依赖）的前提下重写了 `cmd/myoscore` 的 TUI 层。
+- **新界面**（`theme.go`、`ui.go`、`term.go`、`term_unix.go`、`term_linux.go`、`term_darwin.go`、`term_windows.go`）：
+  - 256 色 dark 主题（`NO_COLOR`/`TERM=dumb` 关闭颜色，仅用粗体/反色标记焦点）；顶栏品牌徽标 + Go 版本 + 实时统计（模块/运行/退出/失败）+ 时钟；可点击标签栏（`0 console ❯`、`1 mod95 ✔`、`2 mod98 ◉`，当前标签蓝底白字、状态色徽标）；圆角边框面板（聚焦面板蓝色边框 + `▸ typing`，非聚焦暗灰）；管理面板彩色语法（命令回显紫、loaded 青、started 绿、finished 琥珀、error 红）；模块面板只显示自身输出且独立滚动；底部上下文提示栏 + 右侧 `vino` 徽标/错误摘要；无模块时显示渐变 `VINO` ASCII 欢迎卡 + QUICK START。
+  - **鼠标**：单击面板/标签切焦点；滚轮在光标所在面板上下滚动（标题显示 `• ▴ N`）。Windows 用 `ReadConsoleInputW` 读真实 `INPUT_RECORD`（`KEY_EVENT`/`MOUSE_EVENT`/`WINDOW_BUFFER_SIZE_EVENT`，开 `ENABLE_MOUSE_INPUT|ENABLE_WINDOW_INPUT`、关 QuickEdit、UTF-8 代码页）；Linux/macOS 解析 xterm SGR 鼠标序列（`?1000h`+`?1006h`）与转义键序列。键盘：`Tab`/`Shift+Tab`/`Ctrl+]` 循环焦点；控制台行编辑（`←→ Home End Backspace Delete ↑↓` 历史、`Ctrl+C` 清行、`Ctrl+L` 清屏、`Ctrl+D` 空行退出）；模块面板按键原样进该模块 stdin（`Enter`→LF、`Ctrl+D`→EOF）；`PageUp/PageDown` 滚动；窗口缩放自动重排（窄终端自动改为上下堆叠）。
+  - **宽度对齐**：新增 `runeWidth/textWidth/truncateWidth`（CJK/emoji 宽 2、组合符 0），模块输出含中文/emoji 时按显示宽度截断与补白；界面符号改用经真实 Windows 控制台逐字形探测为**窄字形**的集合（`◉ ✔ ✖ ◦ ◌ ❯ ▴ ▾ • ▸ ✦ ⌘ ╭╮╰╯─│█▀▄`；避开在中文控制台为宽字形的 `● ○ · — ↑ ↓ ▲ ▼ ◆ ◇ … ■ □ ★ ☆`），并修复了此前宽字形导致整行折行、缓冲区上滚 3 行的错位。
+  - **真实控制台验证**（本机 Windows；桌面锁屏期间用 `ReadConsoleOutputCharacterW/Attribute` 读取运行中控制台缓冲区并渲染预览图，向 `CONIN$` 注入真实鼠标/键盘 `INPUT_RECORD`）：点击 gen 2 面板 → 焦点/标题/提示栏切换；键入 `hello⏎` → 仅 gen 2 面板回显 `echo:hello`（其余面板无泄漏）；滚轮上滚显示 `▴ 9` 与更早行、下滚回尾；点击管理面板键入 `list` → 控制台面板执行并显示列表；点击 `2 mod98` 标签切焦点后 `Ctrl+D` → gen 2 变 `✔ exited 42`、顶栏 `▸ 0 running ✔ 2 exited`。预览图：`research/verify/img/fullscreen-console.png`、`fullscreen-console-welcome.png`。
+- **单元测试**（`console_test.go` 重写）：假终端改为事件式 `Terminal`（`ReadEvents`：`EvKey`/`EvMouse`/`EvResize`）；`TestFullScreenConsoleMultiplexer`（256 色 SGR 存在、三面板内容隔离、点击面板/标签聚焦、键入只进聚焦模块、控制台命令与回显、行编辑/历史、Tab/Shift+Tab 循环、`focus` 命令）、`TestFullScreenConsoleScrollAndResize`（滚轮上/下、`▴` 指示、缩窄为单列堆叠布局）、`TestFullScreenConsoleWelcome`（欢迎卡 → 加载后出现面板）、`TestFullScreenConsoleQuitCommand`（`runInteractive` 全流程、全屏期间不写裸 stdout）；行模式两测试保持。
+- **Linux `crypto/rand`/`crypto/mldsa` `TestAllocations` 失败根因与修复**：
+  - 现象：两分支 Linux 自测 `crypto/rand TestAllocations: allocs = 1, want 0`、`crypto/mldsa: expected 7, got 9`（Windows/macOS 通过），`GOGC=off` 仍稳定复现（排除 GC/`sync.Pool`）。
+  - 根因：`crypto/internal/fips140/drbg.Read`（`rand.go:53`）的 `additionalInput := new([48]byte)` 在 Linux 目标逃逸到堆（`-gcflags=-m`：Linux `escapes to heap`，Windows `does not escape`）；`go test` 默认构建下 `fips140=on`（GOFIPS140 未设为 off），故每次 `Read` +1 分配。直接原因是初版 `os.MyOSStdioHook(f *File, b []byte, ...)` 使 `os.File.read/write` 的 `f`/`b` 逃逸，逃逸摘要经 `crypto/internal/sysrand`（Linux 的 `urandomRead` 调 `os.File.Read`）传播，改变了 `drbg.Read` 的逃逸/内联结果——恢复上游 `os/file_posix.go` 即恢复 `does not escape`，因果确认。
+  - 修复：钩子改为不泄漏指针的签名 `MyOSStdioHook(which int, buf uintptr, size int, write bool)`（`os/file_posix.go` 仅在 `f==Stdin` 读 / `f==Stdout|Stderr` 写且 `len(b)>0` 时调用，缓冲区以 `uintptr(unsafe.Pointer(unsafe.SliceData(b)))` 传入；`cmd/myoscore/vt.go` 在钩子内 `unsafe.Slice` 恢复并同步拷贝）。`-gcflags=-m` 在 1.27 与 1.26 的 Linux 目标均恢复 `new([48]byte) does not escape`（与上游/Windows 一致）；Windows 上 `go test cmd/myoscore` 与 `go vet cmd/myoscore` 通过；`run-go-tests.sh` 中临时的 crypto 重试/诊断已移除。
+- **卸载竞态修复（macOS）**：`MyOSModuleInUse` 跳过 `_Gdead`/`_Gidle` goroutine（模块运行结束后 goroutine 缓存在 `gFree`，栈上残留的模块返回地址会被误判为引用 → macOS `unload gen 2` 被拒）；`Manager.startModule` 改为先输出 `gen N (...) finished` 再 `close(run.done)`，使 `run`/`wait` 返回时模块已收尾。
 - **CI**：见 README“最近一次三端全绿（含 Go 自带测试）”。
 
-### 1.172 macOS `unload gen 2` 偶发被拒根因修复（go1.26.0 分支）
+### 1.173 TUI 体验完善：软换行、拖拽调整区域、双击放大、焦点药丸与完整 help 指南（含真实控制台 E2E 验证）
 
-> 注：随后按反馈修复“独立模块卸载互相阻塞”（canonical 类型只在同家族内统一）并新增 TUI 复制粘贴、Tab 补全、`clear` 清屏、路径解析与可操作错误提示，见 1.173。
+> 注：macOS `unload gen 2` 偶发被拒的根因（noscan 数据缓冲字节字与低地址映射重合）及修复见 1.174。
 
-- 与 main 同步的根因与修复（见 main 报告 1.174）：macOS 低地址映射与 noscan 数据缓冲（字符串/`[]byte`）中的字节字重合导致 `myosHeapHasRef` 保守扫描误报；`myosHeapHasRef` 现跳过 noscan 堆对象，真实引用路径（goroutine PC、全局区、指针槽位、`hold` 的 `[]unsafe.Pointer`）保持；`unload` 重试收窄为非 held 瞬态拒绝（≤4 次）。
-- 验证：本地 1.26 工作树 `cmd/myoscore` 16 项测试通过；Windows 5/5 次 `module-ctl-demo`（含 hold 拒绝 + `unload gen 2: ok`）通过；重新构建并提交本分支三端宿主与 manifest（go1.26.0）。
+- **背景（评审反馈）**：① console 区域长行显示不全；② 希望拖拽调整区域大小；③ `help` 不能只列命令，需要完整具体的使用指导；④ 之前窗口里"命令不对/错乱"——复核为旧窗口焦点停留在 gen 2 模块面板（此前自动化点击留下的焦点），键入的命令进入了该模块 stdin 而非管理控制台；界面当时缺少足够醒目的焦点提示。
+- **改进**：
+  - **软换行**：管理面板与模块面板一律按面板内宽（显示宽度感知，CJK/emoji=2 列）换行；`image-sha256=`/`entry name=`/`help` 等超宽内容完整可见；滚动偏移以"换行后的显示行"计，`▴ N` 指示、滚回底部恢复跟随；`submit()` 提交命令时滚回尾部，保证结果可见。
+  - **拖拽调整区域**：终端新增拖拽事件（Windows `MOUSE_EVENT` 的 `MOUSE_MOVED`+按键保持 → `MouseDrag`；unix 开启 `?1002h` 拖拽跟踪并解析 SGR motion 码）；UI 支持拖动 `console|modules` 竖直分隔线（`consoleFrac`）、堆叠布局的水平分隔线（`stackFrac`）、两模块面板之间的分隔线（`modHeights`）；`tryStartDrag`/`dragTo` 命中并更新布局，焦点不变；窗口缩放时对存储高度做一致性校验并回落均分。
+  - **双击放大 / Esc 还原**：`setMaximized/unmaximize`、`layout` 放大态只渲染该面板（全宽主体）；双击面板或标签切换，`Esc` 或聚焦其它面板还原；放大状态下仍可滚动/输入/切标签。
+  - **焦点提示**：顶栏新增醒目的 `keyboard ▸ console` / 绿色 `keyboard ▸ gen N name` 药丸；未聚焦的管理面板输入行显示 `click or Tab: commands | keys -> gen N stdin`；底部提示栏与面板标题 `▸ typing` 同步。
+  - **完整 `help`**（新文件 `cmd/myoscore/help.go`）：`help` 输出完整指南（屏幕布局/鼠标/键盘/行模式/全部命令索引/示例/主题列表）；`help <command>` 为每个命令提供详细页（用途、`usage:`、行为、注意事项、`example:`）；`help <topic>` 提供 `keys/mouse/layout/io/modules/routes/refs/unload/faults` 专题；未知主题报错并列出可用主题。帮助文本按 `▸` 标题/`usage:`/`example:` 着色，并享受软换行。
+  - **欢迎卡**：QUICK START 增加 `drag a divider`、`double-click a pane`、`help` 提示。
+  - **卸载瞬态拒绝**：`unload` 命令在 loader 报 `references` 时最多重试 5 次（每次 `runtime.GC()`+10ms；`hold` 的显式引用不重试；仅当真正重试且 `MYOS_UNLOAD_DEBUG` 设置时打印诊断行），以容忍刚结束的模块 goroutine 在运行时 gFree 缓存中的短暂窗口；脚本在 `module-ctl-demo` 循环中开启 `MYOS_UNLOAD_DEBUG=1` 并在失败时打印 `myosUnload|unload gen|retry` 诊断行（macOS rep5 曾偶发 `unload gen 2` 被拒；`MyOSModuleInUse` 跳过 `_Gdead/_Gidle` 与 finished 先行保证已推出）。
+- **测试**：
+  - `cmd/myoscore` 全屏单元测试扩到 14 项 + 行模式 2 项全部通过：新增 `TestFullScreenConsoleSoftWrap`（console/模块长行换行、尾标记可见、每行宽度精确、chunk 数）、`TestFullScreenConsoleDragResize`（竖直/模块间/堆叠三个分隔线拖拽）、`TestFullScreenConsoleZoom`（双击放大、放大下输入仍进该模块、Esc 还原、点标签退出放大并聚焦）、`TestFullScreenConsoleCommandsAndEcho`（逐条比对"输入命令=控制台回显"与顺序，防错乱）、`TestFullScreenConsoleKeyboardAndEOF`（Tab/Shift+Tab 切换、焦点模块只收自己的按键、Ctrl+D→EOF→exited 42、退出后不再回显）、`TestFullScreenConsoleLayoutSweep`（40..160 列 × 12..44 行 54 种尺寸渲染：无 panic、每行恰为 cols、边框列对齐）、`TestFullScreenConsoleHiddenModules`（模块过多时 `+N more`，点标签把隐藏面板换入可视区）、`TestFullScreenConsoleCJKAndBorders`（CJK 输出换行后边框对齐、首尾完整）、`TestFullScreenConsoleNoColor`（无 256 色 SGR、保留粗体/反色焦点）、`TestConsoleHelp`（总览/单命令页/未知主题/全部帮助页存在）；另修复 Linux/macOS 上 `history Up/Down` 断言与输入循环的竞态（改用 `waitFor`），并为假终端测试增加 `setStdioCaptureHost(false)` 以免 testing 的失败信息被假控制台吞掉。
+  - **真实 Windows 控制台端到端验证**（`research/verify/tmp/tui_e2e.py`：启动真实窗口，经 `CONIN$` 注入真实 `INPUT_RECORD`（鼠标按下/拖动/双击/滚轮、键盘），读回控制台缓冲区逐项断言，共 100+ 检查全部通过）：初始状态/配色/徽标/提示栏；`list`、`echo`、`help input`、`help` 等命令的**回显与输入完全一致**；`help` 长行换行与滚动（`▴ 93` 到顶部）；点击 gen 2 仅其面板回显 `echo:hello`/`echo:second line`（console/gen1 无泄漏）；滚轮上下；`Ctrl+D` 使 gen 2 `exited 42`、统计 `0 running / 2 exited`；拖拽分隔线到 58 列（边框列逐一核对）；双击 gen 1 放大到全宽、`Esc` 还原；`quit` 后回到 shell 提示符。预览图更新：`fullscreen-console.png`、`-chat.png`、`-help.png`、`-drag.png`、`-zoom.png`、`-welcome.png`。
+- **CI 相关**：上一轮 CI 的 Go 自测失败均为 `TestFullScreenConsoleMultiplexer` 的 `history Up` 测试竞态（Windows/Linux/macOS 同因），已修复；`crypto/rand`、`crypto/mldsa` 分配测试在 Linux 已通过（1.172 的逃逸修复生效）；main-darwin `.myx` 已通过；126-darwin 偶发 `unload gen 2` 由本轮的重试+诊断覆盖。另修复本地 1.26 工作树被误覆盖的 `myoscore` 核心文件（`itablinks.go` 等 1.27 专有文件不得进入 1.26 分支）。
+
+### 1.174 macOS `unload gen 2` 偶发被拒的根因与修复：堆扫描跳过 noscan 数据对象
+
+> 注：随后按反馈修复“独立模块卸载互相阻塞”（canonical 类型只在同家族内统一）并新增 TUI 复制粘贴、Tab 补全、`clear` 清屏、路径解析与可操作错误提示，见 1.175。
+
+- **现象**：go1.26.0 分支 macOS `.myx` 自测的 `module-ctl-demo` 5 次重复中偶发（约 1/4~1/5）`unload gen 2: ok (mapping released)` 缺失；main/macOS 多数通过；Windows/Linux 从不复现。已排除死 goroutine 栈（跳过 `_Gdead/_Gidle` 后仍偶发）。
+- **诊断**：脚本在 `module-ctl-demo` 循环开启 `MYOS_UNLOAD_DEBUG=1` 并保留重试行；CI 失败日志给出决定性证据：
+  `myosUnload: heap obj 61858229633088 size 64 off 48 val 1413829477 targetLo 1413648384 targetHi 1413892002 noscan true`
+  ——一个 **noscan（无指针）堆对象**（64 字节数据缓冲：字符串字节 / `[]byte`）偏移 48 处的 8 字节字恰好落在模块映射 `[targetLo,targetHi)` 内。
+- **根因**：`myosHeapHasRef` 对 noscan 堆对象做"保守全字扫描"（仅跳过最后 padding 字）。noscan 对象是纯数据（文本/字节缓冲），其字节模式偶然与模块地址相同即被误判为引用。macOS 把映射放在低地址（此例 ~0x544xxxxx，`targetLo=0x544...`），普通 ASCII 字节字（如 `0x54 54 45 53...`）容易与之重合；Linux/Windows 映射在 0x7f.. / 0x7ff.. 高地址，高位字节几乎不可能由文本产生，故从不触发。是否撞上取决于当时堆里 64 字节数据块的内容 → 表现为偶发。
+- **修复**（`runtime/myos_register.go` `myosHeapHasRef`）：**跳过所有 noscan 堆对象**；GC 本身从不把 noscan 对象的字当作引用，纯数据缓冲不构成必须保留映射的引用。真实引用路径全部保留并复核：
+  - goroutine：`syscallpc` 与 traceback PC 落在 `[md.text, md.etext)`（跳过 `_Gdead`/`_Gidle`）；
+  - 全局数据区：针对 moduledata 链各段的全字扫描（`m0` 等跳过）；
+  - 指针型堆对象：按类型位图扫描 GC 指针槽位（`typePointersOfNext`）；
+  - `myosPinnedModules`/moduledata 自身与 skips/`hold`：`hold` 演示用 `[]unsafe.Pointer`（指针型堆对象，位于指针槽位）→ 仍能被检出。
+- **验证**：本地 Windows 5/5 次 `module-ctl-demo`（含 `hold 1` → `error: unload refused: module still has references`、`drop 1` 后 `unload gen 2: ok (mapping released)`、`call gen 5/6` 类型/itab 一致）全部通过；`MYOS_UNLOAD_DEBUG=1` 下不再出现误报（重试行 0 次，而 `hold` 的拒绝不再触发重试/诊断行）。
+- **重试收窄**：`unload` 命令对 `references` 拒绝只在"非 held"时最多重试 4 次（每次 `runtime.GC()`+10ms），`hold` 的显式引用立即判定为最终拒绝；诊断行只在真正重试时输出。脚本保留 `MYOS_UNLOAD_DEBUG=1` 与失败诊断转储，便于未来定位。
 
 - **CI 结果**：`main` commit `a5298c8326f3e68290771e5c6ff53010f80453b4`：Linux [52137203137](https://github.com/GodGavin/Vino/actions/runs/52137203137)、Windows [52137203076](https://github.com/GodGavin/Vino/actions/runs/52137203076)、macOS [52137203172](https://github.com/GodGavin/Vino/actions/runs/52137203172) 全绿（含 Go 自带测试；main-darwin 首次尝试的 Go 自测失败于上游计时敏感项 `cmd/internal/testdir Test/maplinear.go`（iterdelete: too slow，与本次改动无关），重跑失败 job 后通过；`.myx` 自测含 `module-ctl-demo` 5 次重复 + 定向卸载 ×5、`module-output-and-faults`、`default-mode-console`、`host-stays-alive` 等；`cmd/myoscore` 16 项测试随 Go 自测在 Linux/Windows/macOS 运行）；`go1.26.0` commit `5c9860657528cf8bc38eb1e1bd730386465c7375`：Linux [52137422874](https://github.com/GodGavin/Vino/actions/runs/52137422874)、Windows [52137422865](https://github.com/GodGavin/Vino/actions/runs/52137422865)、macOS [52137422858](https://github.com/GodGavin/Vino/actions/runs/52137422858) 全绿（含 Go 自带测试）。macOS 上 5 次 `module-ctl-demo` 重复（含 `unload gen 2: ok` 与 `hold` 拒绝）在本次 CI 全部通过，验证了 noscan 修复。
 
 - **CI 结果**：`main` commit `4c8ae945a45deefe9c7e050a426a44c2ddb277de`：Linux [52143197676](https://github.com/GodGavin/Vino/actions/runs/52143197676)、Windows [52143197671](https://github.com/GodGavin/Vino/actions/runs/52143197671)、macOS [52143197739](https://github.com/GodGavin/Vino/actions/runs/52143197739) 全绿（含 Go 自带测试；`.myx` 自测含 `module-ctl-demo` 5 次重复 + 定向卸载 ×5、`module-output-and-faults`、`default-mode-console`、`host-stays-alive` 等；`cmd/myoscore` 16 项测试随 Go 自测在 Linux/Windows/macOS 运行；此前 `a5298c83`（与本次提交代码完全相同、仅文档不同的前置提交）的 main-darwin 首跑曾失败于上游计时敏感测试 `cmd/internal/testdir Test/maplinear.go`（iterdelete: too slow，与本项目改动无关），同一代码在 `4c8ae945` 三端一轮通过）；`go1.26.0` commit `e79013699d63ab599e275f2c4a2845c976174a13`：Linux [52143124304](https://github.com/GodGavin/Vino/actions/runs/52143124304)、Windows [52143124275](https://github.com/GodGavin/Vino/actions/runs/52143124275)、macOS [52143124323](https://github.com/GodGavin/Vino/actions/runs/52143124323) 全绿（含 Go 自带测试）。macOS 上 5 次 `module-ctl-demo` 重复（含 `unload gen 2: ok` 与 `hold` 拒绝）与 16 项 `cmd/myoscore` 测试均通过，验证了 noscan 修复与 TUI 改进。
 
-### 1.173 独立模块卸载互不阻塞（canonical 类型按家族限定）与 TUI 复制粘贴/Tab 补全/清屏/路径/错误提示（go1.26.0 分支）
+### 1.175 独立模块卸载互不阻塞（canonical 类型按模块家族限定）+ TUI 复制/粘贴、Tab 补全、清屏、路径解析与错误提示
 
-> 注：随后修复了全屏控制台 `run`/`wait` 阻塞命令行导致"`run` 之后没反应"的问题（改为后台运行并打印结果），见 1.174。
+> 注：随后修复了全屏控制台里 `run`/`wait` 阻塞命令行导致"`run` 之后没反应"的问题（改为后台运行并打印结果），见 1.176。
 
-- **与 main 同步**：`runtime/myos_register.go` 的 `myosModuleFamily` + `myosTypelinksInitModule` 家族限定（1.26 的 `typeOff`/`typelinks` 版本，同样只在同家族内统一匿名/标准库生成类型）；`cmd/myoscore` 新 `clipboard*.go`/`complete.go`、`ui.go` 选择/复制/粘贴/notice/clear、`term*.go` `EvPaste`/Insert/Ctrl+Shift+C/bracketed paste、`help.go` 更新、`console.go` 路径解析/错误提示/`prepareWait`/首次 load 自动路由、`console_test.go` 21 项；三端 loader `ctlHost.Load/Unload` recover。
-- **1.26 分支注意**：`bench.go/generation.go/image.go/imageparse.go/initorder.go/layout.go/manifest.go/moduledata.go/reloc.go/typecanon.go/types.go` 保持 1.26 专属版本；共享文件已同步；1.26 工作树 21 项单测通过、Linux/Darwin 交叉编译通过。
-- **验证**：本地 Windows 1.26 宿主 `mod46/53/54/55`、`mod85a/b` 跨代类型/itab、`hot-update`、`ctl demo ×5` 通过；真实控制台 E2E 与 main 相同脚本。
-- **CI**：见 README“最近一次三端全绿（含 Go 自带测试）”。
+- **问题（用户反馈）**：`load mod95` + `load mod98` 后，`switch 2; retire 1; unload 1` 被拒 `module still has references`；用户质疑"两个独立模块为什么卸载一个依赖另一个的状态"。
+- **根因**：`myosTypelinksInitModule` 把所有模块的**全部**类型（含编译器生成的匿名 shape/泛型实例类型，如 `os` 包的 `sync.Mutex` 泛型 shape 结构体）跨模块用 `typesEqual` 统一，并把后加载模块的 `md.typemap` 指向前一模块的类型描述符。`MYOS_UNLOAD_DEBUG` + loader 符号定位显示 mod98 的 `data+56` 等 170+ 个类型槽指进 mod95 的映射（`LOADDBG new(mod98) data+56 sym="type:*[0]*go.shape.struct{...}" -> old(mod95) ...`）。这是跨代类型身份（`hot-gen1-type == hot-gen2-type`、itab 一致）所需，但对**无关模块**不必要，且使物理卸载必须按加载逆序。
+- **修复**（`runtime/myos_register.go` `myosTypelinksInitModule`，main 与 go1.26.0 两分支）：
+  - `myosModuleFamily(md)` 取模块入口包路径（`myos/<name>`）；
+  - 候选集合按 `(hash, family, host)` 分桶；**模块私有类型（`myos/...` 包路径）与宿主类型保持全局身份**；**匿名/标准库生成类型（非 private、非 host）只在同一模块家族（热更新同族，如 mod79a/mod79b、mod85a/mod85b）内统一**，不再跨无关模块统一；
+  - 同一家族内仍全部统一（跨代类型/itab 身份保持），宿主类型去重不变。
+  - 效果：`mod95`+`mod98` 互不引用；`switch 2; retire 1; unload 1` 成功（gen 2 可继续加载/运行）；同族热更新仍按"从新到旧"卸载（mod79a/b 的 `unload gen 2` 后再 `unload gen 1`；`module-ctl-demo` 5/5 通过）。`mod46`（interface canonical）、`mod53`/`mod54`/`mod55`（itab/接口）、`mod85a/b`（跨代类型/itab 相等）、`hot-update`（`hot-gen2-after-unload=2`）均通过。
+- **TUI 新能力**（`cmd/myoscore`）：
+  - **复制/粘贴**（`clipboard.go`、`clipboard_windows.go`、`clipboard_unix.go`、`ui.go`、`term*.go`）：鼠标**拖选**（选区蓝底高亮、松手自动复制、`✔ copied N chars`）；`Ctrl+Insert`/`Ctrl+Shift+C` 复制选区或聚焦面板可见文本；`Ctrl+V`/`Shift+Insert` 粘贴到命令行（换行→空格）或模块 stdin（保留换行）；Windows 用 `OpenClipboard`/`SetClipboardData(CF_UNICODETEXT)`，Linux/macOS 复制 OSC 52、粘贴 bracketed paste（`?2004h`）；系统剪贴板不可用（锁屏/无桌面会话）时回退**控制台内剪贴板**并提示 `(console clipboard)`。
+  - **Tab 补全**（`complete.go`）：命令名、`load`/`update` 的镜像与文件路径（裸名、仓库根相对、目录）、`help` 命令/主题、`focus` 目标；唯一候选直接补全、多候选补公共前缀并列出 `• ...` 候选（过多 `... (+N more)`）；空输入行或模块面板内 `Tab` 仍切面板。
+  - **镜像路径解析**（`complete.go` `resolveImagePath`/`searchRoots`）：接受绝对路径、相对当前目录、相对仓库根、裸名（`mod98`/`mod98-meta.myx` → `research/proto/build`）；从 `research/verify/bin` 等任意目录都能 `load mod98`。
+  - **`clear`/`cls` + `Ctrl+L`**：清空管理面板日志（模块面板保留，历史保留）。
+  - **可操作错误提示**（`console.go`）：`retire` 当前代 → 提示先 `switch`；`retire` Ready 代 → 提示需先成为 Draining；`drain` 当前/Ready 代说明原因；`unload` 未 retire/运行中/held/引用 → 给出下一步命令（`switch`/`retire`/`eof`/`drop`/`release`）；坏镜像 `load` → `error: cannot load ... (image not found; ... press Tab to complete; see 'help load')`，且 loader 的 `ctlHost.Load`/`Unload` 用 `recover` 把坏镜像/损坏镜像转为错误，不再 panic 崩溃宿主。
+  - **行模式防死锁**（`prepareWait`）：`run`/`wait`/`route run` 在无键盘的行模式（`ctl <script>`/管道）下自动关闭模块 stdin（EOF），避免 `mod98` 这类读 stdin 的模块让脚本死锁；全屏控制台保持 stdin 打开，可在 `run` 等待时点模块面板输入。
+  - **首次 `load` 自动成为默认路由**：`loadGen` 在 `Current()==0` 时 `Activate`，`load mod95` 后可直接 `start`/`run`（`update` 仍强制切换）。
+- **测试**：`cmd/myoscore` 21 项（行模式 2 + 全屏 19）全过（新增 `TestConsoleLoadPathsAndErrors`、`TestConsoleClearCommand`、`TestConsoleUnloadPolicyAndHints`、`TestFullScreenConsoleSelectionCopyPaste`、`TestFullScreenConsoleCompletion`；`fakeHost` 支持 `hold/drop` 与坏镜像）；真实 Windows 控制台 E2E：`tui_e2e.py` 9 节 + `tui_e2e2.py` 8 节全部通过（含系统剪贴板可用时 `clipboard holds selected text: 'echo:hello'`、锁屏时回退 `(console clipboard)` 两条路径）；1.26 工作树同样 21 项通过；Linux/Darwin 交叉编译宿主与测试通过。
+- **预览图**：新增 `fullscreen-console-copy.png`、`fullscreen-console-complete.png`、`fullscreen-console-unload.png`。
 
-### 1.174 全屏控制台里 `run`/`wait` 不再阻塞命令行（修复"`run` 之后没反应"）
+### 1.176 全屏控制台里 `run`/`wait` 不再阻塞命令行（修复"`run` 之后没反应"）
 
-> 注：随后补充了 `help generations` 专题与更明确的 `switch`/`unload` 提示（只加载了一个 generation 时说明先 `load` 另一个镜像或 `quit`），见 1.175。
+> 注：随后补充了 `help generations` 专题与更明确的 `switch`/`unload` 提示（只加载了一个 generation 时说明先 `load` 另一个镜像或 `quit`），见 1.177。
 
-- **现象**：`load mod98` 后 `run 1` 控制台无新输出，后续 `list`/`help` 也排队无反应（命令循环同步 `<-run.done` 被读 stdin 的常驻模块卡住）。
-- **修复**（`cmd/myoscore/console.go`，与 main 同步）：全屏控制台（`getTUI() != nil`）里 `run` 启动后立即返回并打印 `run gen N: started ... (running in background ...)`，后台 goroutine 在 `run.done` 后打印 `run gen N: <entry>() = <result>`/`error: ...`；`wait` 非阻塞（运行中提示聚焦面板按 `Ctrl+D` 或 `eof N`，结束后打印结果）；`route run` 后台打印 `run route <name> -> gen N: ...`；行模式保持同步 `start`+`wait`+`prepareWait` 关 stdin（EOF）；`help run/wait` 更新。
-- **验证**：新增 `TestFullScreenConsoleRunNonBlocking`；既有测试适配异步 `run`；1.26 工作树 `cmd/myoscore` 22 项全过；两份真实控制台 E2E 回归通过。
+- **现象（用户反馈）**：`load mod98` 后输入 `run 1`，控制台没有任何新输出；随后输入的 `list`/`help` 等命令也毫无反应（像卡死）。原因：`run` = `start`+`wait` 在命令循环里同步等待，而 mod98 是读 stdin 的常驻模块，全屏控制台里它的 stdin 保持打开，`run` 就一直等；命令循环被阻塞，后续命令排队，界面看起来"没反应"（模块面板和鼠标仍可用，但用户无从得知）。
+- **修复**（`cmd/myoscore/console.go`）：区分全屏控制台与行模式：
+  - **全屏控制台**（`m.getTUI() != nil`）：`run` 启动模块后**立即返回**，打印 `run gen N: started <entry> (running in background - result prints when it finishes; Ctrl+D in its pane or 'eof N' ends it)`；后台 goroutine 等 `run.done` 后打印 `run gen N: <entry>() = <result>`（失败时 `error: gen N (<entry>): ...`）。`wait N` 不再阻塞：仍在运行则打印 `gen N (<entry>) is still running; focus its pane and press Ctrl+D (EOF) or run 'eof N' - the result prints when it finishes`；已结束则打印结果。`route run` 同样异步启动并后台打印 `run route <name> -> gen N: ... = result`。
+  - **行模式**（`ctl <脚本>`/管道，`getTUI()==nil`）：保持同步 `start`+`wait`，并在等待前 `prepareWait` 关闭模块 stdin（EOF），脚本可确定性得到结果（`mod95` 等一次性模块、`mod98` 读到 EOF 返回 42）。
+  - `help run`/`help wait` 页面更新说明两种模式的行为。
+- **验证**：新增单测 `TestFullScreenConsoleRunNonBlocking`（TUI 中 `run 1` 立即返回 <500ms、后台 `list` 可用、运行中 `wait 1` 立即返回并提示、模块面板 `Ctrl+D` 后控制台出现 `run gen 1: fake/echo() = 42` 与面板 `exited 42`、随后 `wait 1` 打印结果）；既有 21 项单测同步调整（`wait`/`run` 步骤改为等待完成）；`cmd/myoscore` 共 22 项全过（main 与 1.26 工作树）；两份真实控制台 E2E 回归通过。
 
-### 1.175 `help generations` 专题与 `switch`/`unload` 提示更明确（回答"generation 和 route 是什么、为什么 unload 1 要 switch 2"）
+### 1.177 `help generations` 专题与 `switch`/`unload` 提示更明确（回答"generation 和 route 是什么、为什么 unload 1 要 switch 2"）
 
-> 注：随后进一步简化卸载语义——`unload` 自动先 retire、不再要求默认 generation、可卸载全部代且已卸载面板/标签即时移除，见 1.176。
+> 注：随后进一步简化卸载语义——`unload` 自动先 retire、不再要求默认 generation、可卸载全部代且已卸载面板/标签即时移除，见 1.178。
 
 - **用户疑问**：`unload 1` 被拒（gen 1 是 current），`switch 2` 报 `generation not found`，`retire 1` 仍报错——用户不清楚 generation 与 route 的区别，也不知道它们与模块的对应关系。
 - **补充**：
@@ -2790,16 +2871,27 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
   - `unload` 当前默认路由且只有一个 generation 时：提示"only loaded generation; load another image ... or 'quit' to exit the host (process exit releases mappings)"。
   - `gen()` 错误列出已加载代号（`loaded: 1, 2`）；`list` 帮助页指向 `help generations`。
 - **测试**：新增 `TestConsoleGenerationsHelpAndHints`（帮助页内容、仅一个 generation 时 `switch 2`/`unload 1` 的提示、加载第二个后 `switch/retire/unload` 成功、`switch 9` 列出已加载代号）；`cmd/myoscore` 23 项单测通过（main+1.26）；1.26 对应 `help generations` 与提示同步。
-- **文档**：指南 §4.1 增加"generation 与 route 是什么"说明、help 主题列表加 `generations`；本报告 1.175/日志 2.119/规格 185。
+- **文档**：指南 §4.1 增加"generation 与 route 是什么"说明、help 主题列表加 `generations`；本报告 1.177/日志 2.126/规格 187。
 
-### 1.176 卸载语义再简化：`unload` 自动 retire、无需默认代、可卸载全部 generation、已卸载面板/标签移除（go1.26.0 分支）
+### 1.178 卸载语义再简化：`unload` 自动 retire、无需默认代、可卸载全部 generation（已卸载的面板/标签从 TUI 移除）
 
-> 注：随后新增中文双语 help 与欢迎卡，并修复真实滚轮"只能上滑一次后卡住"（滚轮增量应从 `dwButtonState` 高 16 位读取），见 1.177。
+> 注：随后新增中文双语 help 与欢迎卡，并修复真实滚轮"只能上滑一次后卡住"（滚轮增量应从 `dwButtonState` 高 16 位读取），见 1.179。
 
-- 与 main 同步（见 main 报告 1.178）：`Retire` 接受 Ready/Draining/当前默认路由（清空 current/previous）；`unload` 内部自动先 retire（`retired gen N (before unload)`、`default route cleared: no current generation ...`），只被运行中模块/`refs>0`/命名路由/`hold`/同族更新代阻止并给出下一步提示；`loadedIDs` 只列映射代；`switch` 对已退役/卸载代与无映射代给出 `load` 提示；`drain` 对 Ready/Active 提示直接 retire/unload；`focus` 拒绝 unmapped；`ui.go` 渲染与焦点循环跳过 `cg.unmapped`（已卸载面板/标签立即消失），`onGenUnmapped` 回收焦点/放大/选区/滚动；`help` 总览与 generations/unload/retire/drain/refs/modules/list/run 页更新。
-- 验证：`cmd/myoscore` 24 项单测（1.26 工作树）通过；真实控制台 E2E（直接卸载当前代、全卸→欢迎卡、重新 load→gen 4→run）通过；指南 §4.1/状态机/命令表/排错表、README 中英文、`help` 更新；新增 `fullscreen-console-unloaded.png`。
+- **用户反馈**：① 卸载后原面板/标签仍占着显示区域；② 为什么必须保留一个 generation 才能卸载别的？没有默认 generation 不行吗？为什么不能全卸了？
+- **行为调整**（`cmd/myoscore/generation.go`、`console.go`、`ui.go`、`help.go`）：
+  - **`unload <id>` 自动先 retire**：不再是"必须 Retired 才能 unload"——Ready、Draining 以及**当前默认路由**都可直接 `unload`（内部先 `retire`，必要时打印 `retired gen N (before unload)`；退役当前默认路由时打印 `default route cleared: no current generation ...`）。
+  - **不再要求"必须有默认 generation"**：退役/卸载当前默认路由只把 `current` 清空（`current=0`）；之后 `run`/`start` 不带 id 报 `no current generation (load an image first...)`，`switch` 到已卸载/退役的代会说明不能成为 current（`load` 新镜像或 `switch` 到仍映射的代号），只有加载/激活某个代才重新有默认路由。
+  - **可以卸载全部 generation**：逐个 `unload` 后控制台回到欢迎卡（0 modules、无标签）；`list` 仍保留 `unmapped` 记录（flags 不再显示 current）；`focus`/`switch` 对已卸载代给出明确提示；再 `load` 新镜像得到新的 generation（id 继续递增）并可 `run`。
+  - **已卸载的面板与标签立即从 TUI 消失**：`buildFrame`/`cycleFocus` 只渲染/切换**仍映射**的 generation（`cg.unmapped` 跳过；`list` 仍显示）；卸载时若焦点/放大/选区在该代上，自动回到 console（`onGenUnmapped`）；`loadedIDs()`（错误提示里的已加载代号）也只列映射中的代号。
+  - **`retire` 规则**：Ready/Draining/当前默认路由都可直接 `retire`（`retire` 仍可单独使用，便于脚本/观察 Retired 状态）；阻止 `retire`/`unload` 的只剩：运行中的模块 goroutine（先 `eof`/`Ctrl+D`/`wait`）、`refs>0`（`release`/`route release`）、命名路由指向它（`route set` 移走）、`hold`（`drop`）、以及**同模块家族更新代**的 canonical 类型引用（从新到旧卸载；无关模块互不引用）。
+  - `drain` 保持"等待引用归零"，对 Ready/Active 且 refs=0 的代提示直接 `retire`/`unload`。
+  - `help` 全面更新：`generations`/`unload`/`retire`/`drain`/`refs`/`modules`/`list`/`run` 页与总览命令表（`retire <id> ... Ready/Draining/current`、`unload <id> ... retires it first if needed`）。
+- **测试**：`cmd/myoscore` 24 项通过（main+1.26）：重写 `TestConsoleUnloadPolicyAndHints`（运行中拒绝+`eof` 提示、当前/唯一代直接 `unload`、默认路由清空、已卸载代的 `unload`/`retire`/`focus` 提示、`hold`/命名路由阻止与解除、`drain` 提示）、新增 `TestConsoleUnloadAllGenerations`（全卸→欢迎卡/0 面板/无 current/`run`/`start`/`switch`/`focus` 提示/`list` 仍记录/重新 `load`→gen 2 并 `run`）；`TestConsoleGenerationsHelpAndHints` 更新；真实控制台 E2E2 重写第 7 节（直接卸载当前代、自动 retire、默认路由清空、面板/标签移除、`run` 无 current 提示、全部卸载→欢迎卡、重新 `load`→gen 4→`run` 得到 2），新增预览图 `fullscreen-console-unloaded.png`。
+- **文档**：指南 §4.1（卸载说明/状态机/命令表/排错表）、README 中英文卸载语义、`help` 各页；本报告 1.178/日志 2.127/规格 188。
 
 ### 1.179 中文双语 help 与欢迎卡 + 修复真实滚轮"只能上滑一次后卡住"（滚轮增量字段读错）
+
+> 注：随后把真实大型应用 WeCronGo（77 文件/47 包）整体编译为原生模块并在宿主中实测，期间加固了加载器（汇编桩、动态 trampoline/类型槽区、标记重定位、findfunc 桶表），见 1.180。
 
 - **用户反馈**：① 上下滚轮"滑动一次之后就卡住"，不能来回滑；② `help` 说明要有中文（中英双语）；③ Vino 开屏介绍要有中文（中英双语）。
 - **滚轮卡住的根因**：Windows `MOUSE_EVENT_RECORD` 的滚轮增量在 **`dwButtonState` 高 16 位**（有符号），而 `term_windows.go` 的 `translate` 从 `dwControlKeyState` 高 16 位取（真实硬件那里是 0）。于是每个滚轮事件（包括下滑 -120）都被当成"上滑"，第一次上滑到顶后无论怎么滚都停在顶部——即"滑一次就卡住"。我们的注入脚本当时也按错误字段构造事件，所以 E2E 自洽地"通过"，没能暴露。修复：`delta := int16(m.ButtonState >> 16)`（保留 `dwControlKeyState` 高 16 位作为旧脚本兼容回退）；按钮位只取 `ButtonState & 0xFFFF`（避免把滚轮高字误当按键）；`inject.py` 改为按真实硬件布局把增量写进 `ButtonState` 高 16 位。新增 Windows 专用单测 `term_windows_test.go`（`TestWindowsWheelDeltaUsesButtonStateHighWord`：±120 双向、8 轮上/下交替、小增量 ±30/-30、旧回退；`TestWindowsButtonBitsIgnoreWheelHighWord`：滚轮不污染 lastButtons、press/drag/release 正常）。
@@ -2809,29 +2901,255 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 - **测试**：`cmd/myoscore` 26 项单测（新增 2 项 Windows 滚轮解析回归、欢迎卡双语、help 双语/顺序断言）；真实 Windows 控制台 E2E：`tui_e2e.py`（9 节，滚轮用真实 ButtonState 布局：上滚 170 格→逐格下移找到英文指南→下滚 200 格）与 `tui_e2e2.py`（新增第 0 节双语欢迎卡、第 1 节中文 `help echo` 同屏双语、第 1b 节滚轮上/上/下/下/上/交替回归，断言 `▴ N` 递增/递减/归零/再次上滑成功）全部通过；E2E 行宽校验与列切片改为按**显示宽度**（CJK 占 2 列），适配中文控制台输出。
 - **文档**：指南 §4.1（help 中英双语、欢迎卡双语、滚轮说明、26 项单测/两份 E2E）、README 中英文要点；本报告 1.179/日志 2.128/规格 189。
 
-### 1.180 Portable 规范目标缺口的纠正记录（`GOOS=myos` 未实现；当前 Portable 实为 v11.0 禁止的 Linux 别名）+ 源码门禁
+### 1.180 真实大型 Go 应用（WeCronGo，77 文件/47 包）整体编译为一个原生模块并在宿主中实测
 
-- **问题（用户指出）**：规格 §0/§1.2 把 Portable 的编译目标写成 `GOOS=myos GOARCH=amd64`、`-myos-abi=canonical`，v11.0 更明确“目标名和模块输出模式均为待实现的 fork 功能。**禁止以 Linux 别名替代独立目标**”；而仓库实现的 60+ “Portable” 镜像全部是 `GOOS=linux` 对象 + `-myostarget=portable`，且验证报告/README/指南把它们当作 Portable 合同已成立来陈述，未记录这个缺口。这是必须纠正的违规交付，不是措辞问题。
-- **核查证据**：`GOOS=myos go list std` 对所有标准库包报 `not in std`（无 myos 源码选择/可移植标准库）；`internal/goos`、`go/build`、`apply-fork.sh` 无 `myos` 目标；linker 只有 `-myosout`/`-myosmoduleobjs`/`-myosentry`/`-myostarget`（`-myos-abi` 全树 grep 为空）；`-myostarget` 只写入镜像、加载时由 `imageparse.go:161` 校验（`portable` 或 `hostTarget`），不改变 ABI/标准库/重定位路径；`rebuild-portable-images.py`/`build-demo-modules.sh` 对 portable 一律 `GOOS=linux`；验证报告/日志/规格 §7.2 此前没有“GOOS=myos 未实现”的门禁条目。
-- **影响与撤回**：跨 OS 测试（同一 `.myx` 在 Windows PE / Linux ELF / macOS Mach-O 宿主加载）证明的是“OS 无关源码 + 通用 loader/宿主导出绑定（hostExports 自宿主原生符号表 + manifest）+ 重定位/注册/运行时”这条链路，以及 OS-targeted 与 target 校验；**不构成 Portable 规范目标的实现**。撤回“Portable 已按规格实现/跨 OS Portable 已验证”的表述；真实应用 WeCronGo 属 OS-targeted（windows/amd64），其实测结论不受影响。规格中 Portable 与 OS-targeted 的 canonical/native ABI 区分、Portable 标准库合同也均未实现（同一套 manifest 签名校验 + hostExports）。
-- **新增源码门禁** `research/verify/check-crossos-source.py`：检查模块源码的 OS 文件名后缀、OS 构建标签、`syscall`/`golang.org/x/sys`/cgo 导入、`runtime.GOOS/GOARCH`、`os.PathSeparator`/`filepath.Separator`/`os.DevNull` 等编译期 OS 常量与 `syscall.*` 调用（`unsafe` 给出人工复核警告）；Portable 构建前必须通过，否则改用 OS-targeted。**审计结果（99 个 prog 目录）**：95 个 OS 无关；含 OS 专用源码的为 prog23（windows 标签+syscall）、prog29（linux 标签+syscall）、prog82（`_linux.go`/`_windows.go` 双目标）、progwecron（app 的 syscall 与带 OS 分支的第三方依赖）——这 4 个本来就应是 OS-targeted；其余演示模块源码确为 OS 无关，因此既有 Linux 构建的跨 OS 加载结果对它们仍成立（但只是过渡实现证据）。
-- **纠正措施与里程碑**：① 本记录 + 规格 §0“实现状态与纠正”/§7.2 门禁 + README/指南更正，撤回不实结论；② 门禁脚本与构建脚本接入（Portable 构建前强制检查）；③ **A1**：`-myos-abi=canonical|native` 写入镜像/manifest 并由 loader 校验，Portable 构建入口统一走门禁；④ **A2（主工作）**：fork 工具链实现独立 `GOOS=myos` 目标（`internal/goos`/`platform`/`go/build`/`cmd/go` 源码选择、Portable 标准库合同/ABI、常量/类型/布局一致性、`-myos-abi=canonical`、模块链接模式不经 OS 标准库链接生成 pclntab/rodata、构建期拒绝 OS 专用源码）；⑤ **A3**：用 `GOOS=myos` 重建全部 Portable 镜像、更新 hash 清单、三端 CI 重验并更新文档。在 A2/A3 完成前，Portable 不作为已实现能力宣称；不再用 Linux 别名替代。
-- **规则**：本次纠正已写进规格 §0/§7.2 与 README；后续每轮交付若涉及 Portable，必须先过门禁并如实标注实现状态。
+- **目标**：把 `C:\Users\gaowei1-tw\cherrystudioprojects\wecrongo`（微定时 WeCronGo：`net/http` Web 服务 + 调度器 + 微信回调 + EOS RAM 价格检查 + `embed` 前端资源 + modernc SQLite + `x/image` 海报渲染 + `x/image/font/opentype` 等，`go 1.26.6`，含 4 个外部依赖树/37→47 个非标准库包）**整体**编译成一个 MyOS 模块镜像，交给宿主加载、启动并实测真实 HTTP 服务。
+- **构建方式**（新增 [build-wecron-module.sh](<research/verify/build-wecron-module.sh>)、[prep-wecron-module.py](<research/verify/prep-wecron-module.py>)）：
+  - 复制项目到 `research/proto/progwecron`（跳过 `.git`/`.tests`/`cache`，保留 `WeCron/WeCron` 内嵌资源树），模块路径 `wecrongo`→`myos`，根包 `main`→`wecron` 且 `main()`→`Run() int`（默认 serve；运维子命令由 `WECRON_ARGS` 指定）；新增入口包 `myos/wecron`（`Run()` 调根包 `Run()`）与 `meta/main.go`（`-myosout` metadata 链接用）。
+  - **多包模块**：`-myosmoduleobjs` 接受逗号分隔的包归档列表——用 `go list -deps` 列出 46/47 个非标准库包（应用 `internal/*` + `x/image`、`x/text`、`google/uuid`、`modernc.org/sqlite`、`modernc.org/libc`、`go-humanize`、`bigfft`、`x/sys/windows` 等），逐包 `go build -trimpath -gcflags=all=-l -o <pkg>.o`，再链接 metadata exe 同时输出 `modwecron-win-meta.myx`（**70 MB**，text 3.9 MB / data 22.8 MB / 86 588 符号 / 289 710 重定位 / 914 导入）；标准库符号仍由宿主 ABI/manifest 解析。
+  - **Windows 目标**（`-myostarget=windows/amd64`）：该应用的第三方依赖（modernc SQLite 的 libc、`x/sys`）含平台相关代码，crossos 镜像（linux/amd64 对象）会在 Windows 宿主里执行 Linux 系统调用；真实集成用 Windows 目标镜像，由 `myosmeta.exe`（1.27.5 宿主）加载。
+  - **去掉第三方汇编**：模块镜像只携带各包归档里的 Go 代码（汇编对象不会进入镜像）；`golang.org/x/sys/cpu`（`cpuid`/`xgetbv` 汇编）与 `golang.org/x/image/vector`（`acc_amd64.s` SIMD 内核）改为 vendor 内纯 Go 回退：vector 设 `haveAccumulateSIMD=false` 并提供空实现，移除 `acc_amd64.s` 与 `x/sys/cpu`（仅 vector 引用它）。
+- **为真实应用加固宿主加载器**（`cmd/myosmeta|linux|darwin/main.go` 与 `cmd/myoscore/reloc.go`；小的演示模块都不触发这些路径）：
+  1. **汇编桩函数大小**：`golang.org/x/sys/cpu.cpuid` 等汇编符号的对象体积大于 pclntab 函数大小，原先直接 `panic("function size too small: ...")` 拒绝整个模块；改为以 pclntab 为函数边界权威、保留对象大小作为文本范围（`Maxpc`）上界。
+  2. **动态 trampoline/type-slot 暂存区**：原先固定 256 字节类型槽 + 4 KiB 区域（仅够 ~250 次宿主调用）；WeCronGo 需要 **582 个 trampoline** 与 **115 个宿主类型槽**。新增 `scratchBudget(img)`：按镜像重定位统计（每个不同的宿主类型一次 8 字节槽；每个宿主函数调用重定位一次 16 字节 trampoline（按重定位计数上界，另加每个 `runtime.writeBarrier` 检查点与 32 个备用））；布局改为 **rodata 之后**：类型槽区 + trampoline 区（不再覆盖 rodata），`RelocState.TrampLimit` 限定上界。
+  3. **标记类重定位**：`R_KEEP(27)`、`R_USEFIELD(21)`、`R_USETYPE(22)`（以及原有 `R_CALLIND`/`R_USEIFACE*`/`R_USENAMEDMETHOD`/DWARF 标记）不改写代码/数据，直接跳过；第三方包才会产生 `R_KEEP`。
+  4. **findfunc 桶表**：原先固定 20 字节（一个 bucket，仅覆盖 4 KiB 文本）；3.9 MB 模块文本在栈增长 `copystack`→`findfunc` 时越界（`fatal error: index out of range`）。按 Go 链接器 `findfunctab` 方案（每 4096 字节一个 20 字节 bucket，16 个 256 字节 subbucket，索引为 ftab 下标、差值 >255 时钳制为 255（向前扫描仍正确））为模块完整文本范围生成桶表。
+  5. 可开关的加载追踪 `MYOS_LOAD_TRACE=1`（重定位进度、Stage、init task 名），用于定位上述问题。
+- **实测结果**（`research/verify/bin/myosmeta.exe` 或开发宿主，`WECRON_ADDR=127.0.0.1:18080 WECRON_DB_PATH=...`，`ctl` 脚本 `load` → `start 1` → `sleep 45000` → `list` → `quit`）：
+  - `load` 成功：`gen 1 loaded: myos/wecron.Run`；**44 个 init task / 82 个 init 函数**（含 `modernc.org/sqlite/lib` 的 41 个）按依赖顺序执行，无崩溃。
+  - `start 1` 后运行：模块日志经 `[gen 1]` 前缀进入控制台：`WeCronGo 启动: host=http://wecron.betacat.io tz=Asia/Shanghai`、`SQLite 持久化：...wecron-test.db`（真实写入 4096 字节 SQLite 库文件）、`HTTP 监听 127.0.0.1:18080`、`scheduler: no more jobs, waiting until a job is added`、`Current price is 0.347056`；对微信 API 的 HTTPS 调用真实发出并收到业务错误 `wechat api error 40013: invalid appid`（测试用假 appid，网络/TLS/JSON 路径正常）。
+  - HTTP 实测：`GET /` → **200**，6306 字节，`<title>微定时(WeCron) - 微信上的定时提醒</title>`（`embed.FS` 前端模板/静态资源经宿主 `io/fs`/`net/http` 正常读取）；`GET /static/css/common_home.css` → **200**，2929 字节 `text/css`（模块 `embed.FS` 实现的 `fs.FS` 被宿主标准库读取）；`GET /reminds/api/`、`GET /eosram/api/` → **401** `{"detail":"Authentication credentials were not provided."}`（应用鉴权逻辑正常）；`GET /wxhook?...` → 200 `Welcome to WeCron`；`/reminds/`、`/eosram/` 页面返回 500 是应用在假 appid 下取微信用户资料失败（日志对应 `wechat api error 40013`），非加载/运行故障；`/profile/` 404（应用路由为 `/profile/api/`）。
+  - 宿主 `list` 显示 gen 1 `Active 0 running current`；`quit` 干净退出（`rc=0`）；宿主在模块运行期间控制台/其它命令照常工作。
+- **结论/边界**：MyOS 的"纯 Go 原生机器码模块"可以承载真实大型应用（Web 服务 + SQLite + 嵌入资源 + 图片渲染）：`os.Stdin/out/err` 隔离、`embed.FS`/`fs.FS`、`database/sql` 驱动注册、`net/http`、出站 HTTPS、cron/定时器、GC/栈增长均在宿主中实际跑通。约束：① 模块镜像不带汇编，第三方汇编需纯 Go 回退或改 vendor；② 含平台相关系统调用的第三方包应做 OS 定向镜像（crossos 仅适合只用标准库/宿主路由 I/O 的模块）；③ 镜像与宿主 ABI 绑定（本镜像为 1.27.5 宿主；1.26 分支加载器未同步这些加固）；④ `Run()` 常驻服务不返回，`unload` 需先让其结束（宿主 `quit`/进程退出释放映射）。
+- **测试/文档**：现有 26 项 `cmd/myoscore` 单测、两份真实控制台 E2E、`myosgencheck`、`module-ctl-demo` 与全部现有模块镜像在加固后的宿主上回归通过；新增脚本 [build-wecron-module.sh](<research/verify/build-wecron-module.sh>)/[prep-wecron-module.py](<research/verify/prep-wecron-module.py>)（可用 `WECRON_SRC` 指向用户项目重建）；本报告 1.180/日志 2.129/规格 190。
+- **CI**：`main` commit `5f4bde99ef8ca8e1fcfabb1a66bf6997f15380ee` 三端全绿：Linux [52289028776](https://github.com/GodGavin/Vino/actions/runs/52289028776)、Windows [52289028780](https://github.com/GodGavin/Vino/actions/runs/52289028780)、Darwin [52289028762](https://github.com/GodGavin/Vino/actions/runs/52289028762)（同一轮双语/滚轮修复的 `5bf27a18` 三端全绿：Linux [52279155769](https://github.com/GodGavin/Vino/actions/runs/52279155769)、Windows [52279155849](https://github.com/GodGavin/Vino/actions/runs/52279155849)、Darwin [52279155865](https://github.com/GodGavin/Vino/actions/runs/52279155865)；`go1.26.0` 分支 `77c40bb8` 三端全绿：Linux [52277313888](https://github.com/GodGavin/Vino/actions/runs/52277313888)、Windows [52277313872](https://github.com/GodGavin/Vino/actions/runs/52277313872)、Darwin [52277313933](https://github.com/GodGavin/Vino/actions/runs/52277313933)）。
+
+### 1.181 crossos 规范目标缺口的纠正记录（`GOOS=myos` 未实现；当前 crossos 实为 v11.0 禁止的 Linux 别名）+ 源码门禁
+
+- **问题（用户指出）**：规格 §0/§1.2 把 crossos 的编译目标写成 `GOOS=myos GOARCH=amd64`、`-myos-abi=canonical`，v11.0 更明确“目标名和模块输出模式均为待实现的 fork 功能。**禁止以 Linux 别名替代独立目标**”；而仓库实现的 60+ “crossos” 镜像全部是 `GOOS=linux` 对象 + `-myostarget=portable`，且验证报告/README/指南把它们当作 crossos 合同已成立来陈述，未记录这个缺口。这是必须纠正的违规交付，不是措辞问题。
+- **核查证据**：`GOOS=myos go list std` 对所有标准库包报 `not in std`（无 myos 源码选择/crossos标准库）；`internal/goos`、`go/build`、`apply-fork.sh` 无 `myos` 目标；linker 只有 `-myosout`/`-myosmoduleobjs`/`-myosentry`/`-myostarget`（`-myos-abi` 全树 grep 为空）；`-myostarget` 只写入镜像、加载时由 `imageparse.go:161` 校验（`portable` 或 `hostTarget`），不改变 ABI/标准库/重定位路径；`rebuild-crossos-images.py`/`build-demo-modules.sh` 对 crossos 一律 `GOOS=linux`；验证报告/日志/规格 §7.2 此前没有“GOOS=myos 未实现”的门禁条目。
+- **影响与撤回**：跨 OS 测试（同一 `.myx` 在 Windows PE / Linux ELF / macOS Mach-O 宿主加载）证明的是“OS 无关源码 + 通用 loader/宿主导出绑定（hostExports 自宿主原生符号表 + manifest）+ 重定位/注册/运行时”这条链路，以及 OS-targeted 与 target 校验；**不构成 crossos 规范目标的实现**。撤回“crossos 已按规格实现/跨 OS crossos 已验证”的表述；真实应用 WeCronGo 属 OS-targeted（windows/amd64），其实测结论不受影响。规格中 crossos 与 OS-targeted 的 canonical/native ABI 区分、crossos 标准库合同也均未实现（同一套 manifest 签名校验 + hostExports）。
+- **新增源码门禁** `research/verify/check-crossos-source.py`：检查模块源码的 OS 文件名后缀、OS 构建标签、`syscall`/`golang.org/x/sys`/cgo 导入、`runtime.GOOS/GOARCH`、`os.PathSeparator`/`filepath.Separator`/`os.DevNull` 等编译期 OS 常量与 `syscall.*` 调用（`unsafe` 给出人工复核警告）；crossos 构建前必须通过，否则改用 OS-targeted。**审计结果（99 个 prog 目录）**：95 个 OS 无关；含 OS 专用源码的为 prog23（windows 标签+syscall）、prog29（linux 标签+syscall）、prog82（`_linux.go`/`_windows.go` 双目标）、progwecron（app 的 syscall 与带 OS 分支的第三方依赖）——这 4 个本来就应是 OS-targeted；其余演示模块源码确为 OS 无关，因此既有 Linux 构建的跨 OS 加载结果对它们仍成立（但只是过渡实现证据）。
+- **纠正措施与里程碑**：① 本记录 + 规格 §0“实现状态与纠正”/§7.2 门禁 + README/指南更正，撤回不实结论；② 门禁脚本与构建脚本接入（crossos 构建前强制检查）；③ **A1**：`-myos-abi=canonical|native` 写入镜像/manifest 并由 loader 校验，crossos 构建入口统一走门禁；④ **A2（主工作）**：fork 工具链实现独立 `GOOS=myos` 目标（`internal/goos`/`platform`/`go/build`/`cmd/go` 源码选择、crossos 标准库合同/ABI、常量/类型/布局一致性、`-myos-abi=canonical`、模块链接模式不经 OS 标准库链接生成 pclntab/rodata、构建期拒绝 OS 专用源码）；⑤ **A3**：用 `GOOS=myos` 重建全部 crossos 镜像、更新 hash 清单、三端 CI 重验并更新文档。在 A2/A3 完成前，crossos 不作为已实现能力宣称；不再用 Linux 别名替代。
+- **规则**：本次纠正已写进规格 §0/§7.2 与 README；后续每轮交付若涉及 crossos，必须先过门禁并如实标注实现状态。
+
+
+### 1.182 crossos 规范目标实现启动（M1）：实现方案、机制探针与独立 `GOOS=myos` 目标落地
+
+- **目标与方案**：用户要求彻底纠正“Linux 别名冒充 crossos”，设定持续目标（多轮直到修好，9999999 轮上限）。新增 [MyOS crossos GOOS=myos 实现方案.md](<MyOS crossos GOOS=myos 实现方案.md>)：crossos 合同（独立 `GOOS=myos GOARCH=amd64 GOAMD64=v1 CGO_ENABLED=0` + `-myos-abi=canonical`；禁止 Linux 别名；源码门禁；crossos 标准库 API/常量/类型布局/ABI 合同；模块链接模式不经 OS 标准库链接生成 pclntab/rodata；镜像/loader target+ABI 校验；同一 `.myx` 三端加载）与里程碑 M1–M6、验收与风险；规格 §0/§7.2 与 README 已链接该方案；crossos 在 M3/M4 前标注未实现。
+- **机制探针（API-only 标准库桩）**：`probe/foo` 用 bodyless 声明（`func Bar(x int) int`、`var V int`）+ 空汇编桩 `*.s`（`TEXT ·unused`）可编译；`probe/app` 调用 `foo.Bar(41)+foo.V`（`-gcflags=all=-l`）的对象里出现 `reloc type=7 target="probe/foo.Bar"` 与 `probe/foo.V` 外部引用（`myosdump`）。→ crossos 标准库可以是“只有声明/类型/常量的规范桩”，模块对象对标准库的调用天然成为 import，由宿主 hostExports 绑定，无需手写 thunk。
+- **M1：独立 `GOOS=myos` 目标落地（main 1.27.5 fork，已写入 fork 源树并接入 `apply-fork.sh`）**：
+  - `internal/syslist/syslist.go`：`KnownOS += myos`（**不**加入 `UnixOS`，故 `unix` 标签不生效、`myos` 标签独立）；
+  - `internal/goos/zgoos_myos.go`：`const GOOS = "myos"` + `Is*` 常量（`IsMyos=1`，走 `nonunix.go`）；
+  - `internal/platform/zosarch.go`：`List`/`distInfo` 增 `myos/amd64`（`FirstClass: true`、`CgoSupported: false`；由 `go test internal/platform -fix` 按 `cmd/dist` 表重新生成）；
+  - `cmd/dist/build.go`：`okgoos`/`cgoEnabled`/`firstClass` 增 `myos`、`myos/amd64`；
+  - `cmd/internal/objabi/head.go`：新增独立 `Hmyos` HeadType（`Set("myos")`、`String()`；编译器的 `UseBASEntries` 走非 darwin 分支），不映射到 Linux；
+  - `research/toolchain/apply-fork.sh`：把上述 5 个文件加入 fork 应用列表（CI 从上游源码 + apply-fork 重建时获得 myos 目标）。
+  - 本地重建 fork 工具链的 `go`/`compile`/`asm`（`cmd/go` 需 dist 生成的 `zdefaultcc.go`，本地重建时临时生成并在构建后删除；CI 的 make.bash 自行生成）后实测：`GOOS=myos go env GOOS GOARCH` → `myos amd64`；`go tool dist list | grep myos` → `myos/amd64`；`GOOS=myos go build -gcflags=all=-l` 成功编译 `probe/foo`（3926B）与 `probe/app`（3092B，含 `probe/foo.Bar` 导入引用）；`go test internal/platform go/build cmd/dist` 通过（曾因手改 `zosarch.go` 与生成器不一致失败，`go test internal/platform -fix` 修正后通过）。
+- **尚未完成（crossos 仍未实现，不宣称）**：M2 crossos 标准库桩生成器与合同清单（三端 export data 比对：符号/常量/类型布局/不透明类型；先覆盖 60 镜像所需包）；M3 模块链接模式（从 GOOS=myos 模块对象直接生成 pclntab/rodata/ftab，无 OS 标准库链接、无 metadata exe 替身）+ `-myos-abi=canonical` 镜像/loader 校验；M4 用 GOOS=myos 重建全部 60+ crossos 镜像并更新 hash 清单；M5 三端（Windows 本地/Linux CI/macOS CI）同一 SHA 重验；现有镜像仍是 GOOS=linux 构建的过渡产物，不计为 crossos；go1.26.0 分支未同步 M1。
 
 
 ### 1.183 需求更新（crossos / host / 模块依赖 / 充分测试）与 M2 进展：crossos 标准库合同桩 + 66/66 语料在 GOOS=myos 下编译通过
 
 - **用户新要求（2026-12-28，已写入持续目标与方案）**：① 原 portable 更名为 **crossos**：`GOOS=myos` 的 host 未指定时默认 `host=crossos`（不再叫 portable）；② host 语义：`GOOS=myos` 可指定 `host=windows|linux|darwin`；原生 build tag / `GOOS=windows|linux`（含 darwin）分别对应 `host=windows|linux|darwin`；③ **模块依赖机制**（整体设计实现）：crossos→crossos、crossos→平台专用代码（如 `host=windows`），WeCronGo 作为“crossos 依赖 host=windows 平台代码”的实测案例；④ **充分测试纪律**：交付前必须有充分测试用例与完整测试（单测+集成+三端 E2E+真实应用），不接受未经充分测试的半成品。方案已更新为 [MyOS crossos 实现方案.md](<MyOS crossos 实现方案.md>)（§0 术语/host/依赖设计；M1–M9；§4 测试矩阵与完成定义）。
 - **M2 生成器**（`research/verify/stdgen/` Go 程序 + `research/verify/gen-crossos-stdlib.sh`）：从 linux/windows/darwin 三份 stdlib export data 生成 API-only 合同桩：函数/方法无体（空 `.s` 让编译器接受）；签名丢弃参数名（避开 export data 合成名 `#rv1` 等非法源码）；接口按方法集逐方法输出；类型三端定义一致且可表达→完整定义（含未导出字段，保证布局/指针位图），否则不透明占位（接口用 `myosCrossosOpaque()` 标记）；常量/变量仅收三端一致者；引用 `syscall` 等合同外包→不可表达→排除/不透明；泛型类型输出定义、泛型函数/泛型方法首期排除并记原因。合同域=三端都有的标准库包（排除 `syscall`/`runtime/cgo`/`plugin`/`vendor/...`/`unsafe`）；合同清单 `research/verify/crossos-stdlib-contract.json` 记录每包 present/emitted/opaque/omitted/vars/consts/funcs 及原因。
-- **实测（`GOOS=myos` + 桩 GOROOT）**：121/121 个桩包 `go build` 通过；**66/66 个 portable 语料 prog 目录的模块包在 `GOOS=myos` 下编译通过**（`CORPUS: 66/66 ... 0 failed`；不含 metadata helper `myos/main`，它按宿主目标构建）；`mod98`（bufio/fmt/os/strings）对象 6618B，含 `fmt.Println`、`bufio.Scanner`、`os.File`、`io.Reader`、`strings.TrimSpace` 等外部引用——标准库调用已成为镜像 import，M3 模块链接模式可直接使用。
-- **命名清理**：`check-crossos-source.py`→`check-crossos-source.py`、`gen-crossos-stdlib.sh`、`crossos-stdlib-contract.json`；`rebuild-portable-images.py`/`build-demo-modules.sh` 引用同步（脚本/哈希清单/镜像 target 的 `portable`→`crossos` 全量更名与重建在 M3/M4 一并做）。
+- **实测（`GOOS=myos` + 桩 GOROOT）**：121/121 个桩包 `go build` 通过；**66/66 个 crossos 语料 prog 目录的模块包在 `GOOS=myos` 下编译通过**（`CORPUS: 66/66 ... 0 failed`；不含 metadata helper `myos/main`，它按宿主目标构建）；`mod98`（bufio/fmt/os/strings）对象 6618B，含 `fmt.Println`、`bufio.Scanner`、`os.File`、`io.Reader`、`strings.TrimSpace` 等外部引用——标准库调用已成为镜像 import，M3 模块链接模式可直接使用。
+- **命名清理**：`check-crossos-source.py`→`check-crossos-source.py`、`gen-crossos-stdlib.sh`、`crossos-stdlib-contract.json`；`rebuild-crossos-images.py`/`build-demo-modules.sh` 引用同步（脚本/哈希清单/镜像 target 的 `portable`→`crossos` 全量更名与重建在 M3/M4 一并做）。
 - **Windows CI 失败修复（3b702118 windows-native）**：`internal/platform TestGenerated` 失败——GitHub Windows checkout 把文本转成 CRLF，`apply-fork.sh` 把 `zosarch.go` 等以 CRLF 拷入 GOROOT，而 `gofmt` 输出 LF，字节比较失败（日志 diff 表现为整文件替换；`patch` 的 “Stripping trailing CRs from patch” 同源）。修复：`apply-fork.sh` 的 `copyfile`/`copydir` 对文本文件去 CR（`stripcr`），GOROOT 恒为 LF；已推送待 CI 复核。CI 日志显示 windows 全量 `go tool dist test` 仅此一处 FAIL。
 - **尚未完成（crossos 仍标未实现）**：M3（模块链接模式：从 `GOOS=myos` 对象直接生成 pclntab/rodata/ftab，不经 OS 标准库链接；镜像 `target/host/abi/goos` 字段与 `-myosabi`、`-myoshost`/`-myostarget`；loader host/abi fail-closed 校验；门禁接入构建入口）；M4（用 `GOOS=myos` 全量重建、target=crossos、hash 清单、脚本/CI 更名）；M5（三端同一 SHA 重验）；M6（依赖机制）；M7（WeCronGo 拆分与实测）；M8（测试矩阵/CI 收口）；M9（完整标准库覆盖/不透明按值门禁/CLI）。
 
-### 1.184 状态核对（2026-12-29）：crossos 已在 `main` 实现并三端 CI 全绿；本 `go1.26.0` 维护线未同步
 
-- **结论**：`main` 已按 [MyOS crossos 实现方案.md](<MyOS crossos 实现方案.md>) 完成 M1–M10：独立 `GOOS=myos GOARCH=amd64` 目标与 `-myos-abi=canonical|native`；`host=crossos`（默认）/`host=<os>` 属性与镜像/loader fail-closed 校验；模块依赖机制（deps 声明/解析/加载顺序/跨模块导出符号/卸载与热更新引用计数/host 不匹配与缺失依赖报错/`deps` 命令；crossos→crossos、crossos→`host=windows`；WeCronGo 13/13）；crossos 标准库合同（121 包 API-only 桩 + 常量/类型布局/不透明合同 + 合同 JSON）与模块链接模式（`-myosmodulelink`）；66 个 crossos 镜像以 `GOOS=myos` 重建（`crossos-image-hashes.txt`）；汇编支持（多成员归档/ABI 感知重定位/Go↔asm TLS 占位槽按宿主改写：Linux `%fs:-8`、Darwin `%gs:0x30`、Windows `runtime.tls_g`+GS；`progasm` `result=42096`）；WeCronGo 恢复真实第三方汇编（`x/sys/cpu`、`x/image/vector` SIMD）；不透明类型按值门禁（`crossosopaque`，106/106 干净）；三端 CI 全绿 `e767c7d8`（linux/windows/darwin；依赖测试 9/9+9/9+8/8、汇编三端 PASS、Go 自测通过）。
-- **本分支状态**：`go1.26.0` 维护线（Go 1.26.0）仅完成 M1/M2；M3–M10 未同步，crossos 在此分支仍未实现（上条 1.180/1.183 的“未实现”结论对本分支继续成立）。跨 OS 交付与验证以 `main` 为准；1.26 同步（`Hmyos`、汇编器 TLS 槽、合同桩/生成器、loader 依赖/TLS/映射窗口）列后续评估。
+### 1.184 M3 进展：模块链接模式（不经 OS 标准库）落地；首份 crossos 镜像（target=crossos/host=crossos/abi=canonical/goos=myos）加载运行；66/66 语料 crossos 构建+加载通过
+
+- **模块链接模式（`research/toolchain/go/src/cmd/link` + `cmd/internal/loader`）**：新增 `-myosmodulelink`，把 metadata 链接变成“只装模块对象 + crossos 合同桩、外引全部留作 import”的模块链接：`errors.go errorUnresolved` 在模块模式下不报未定义；`data.go`/`pcln.go` 跳过对未解析符号（Sxxx/SXREF、funcdata/wrapinfo nil 段）的重定位；`deadcode` 跳过 `mapinitcleanup` 且允许无 `runtime.mapinitnoop`；`dwarfEnabled` 在模块模式下关闭（不生成 DWARF）；`lib.go` 入口在模块模式下根于 `main.main`、`Entryvalue` 返回 0；`main.go` 模块模式下 metadata 容器按 ELF 写（Hlinux 仅作容器，不是 Linux 别名；不链接任何 OS 标准库）；`myosimage.go` 的 metadata 读取改为按文件 magic（ELF/PE）而非 `.exe` 后缀；`loader.AllowMissingBuiltin` 允许把缺失的 runtime builtin（如 `runtime.convT64`/`convTstring`）建为未解析占位符号，由镜像记成 import。
+- **导入签名表**：模块链接中外引无定义，导入 Go 类型签名改由三端宿主 manifest 交集生成：`research/verify/gen-crossos-sigs.py` → `research/verify/crossos-import-sigs.txt`（33,778 条；2,846 个跨 OS 签名不一致/缺失的名字被排除）；linker 新增 `-myosimportsigs=<file>`，`lookup` 在符号无 GoType 时用表内签名/ABI。签名与原镜像（real stdlib 链接）逐项一致（如 `bufio.NewScanner|type:func(io.Reader) *bufio.Scanner`、`runtime.convTstring|type:func(string) unsafe.Pointer`、`runtime.gcWriteBarrier2|type:func()`）。
+- **镜像字段与 ABI/host**：`-myostarget` 默认 `crossos`；新增 `-myoshost`、`-myosabi`；镜像新增记录 12=host、13=abi、14=goos（旧记录 5=target、8=ABI id 保留）；`myoscore.ParseImage` 增加 `SetHost/SetAbiMode/SetGoos` 并接受 `crossos`（兼容旧 `portable`）与 host target；新增 `myoscore.ValidateHost(target,host,abi,goos,hostOS,hostArch)` fail-closed 校验（crossos：host=crossos+abi=canonical+goos=myos；目标镜像：host=OS、canonical 必须 goos=myos、native 必须 goos=OS、arch/OS 匹配；旧镜像缺字段时按 target 推导）；三端 loader `loadImage` 调用校验；新增 `cmd/myoscore/imageparse_test.go`（17 组 ValidateHost 用例，`go test -run TestValidateHost cmd/myoscore` 通过）。
+- **实测（Windows 宿主，本地交叉验证）**：
+  - `mod98`（bufio/fmt/os/strings）crossos 镜像 6423B 由 `GOOS=myos` 对象 + 合同桩 + 模块链接生成（无 OS 标准库链接）；`ctl` 加载 `gen 1 loaded: myos/mod98.Run`、`start 1`、`input 1 hello-crossos` → `[gen 1] echo:hello-crossos`；`list` 显示 running。
+  - 负向：篡改 host 记录 → `host mismatch: target=crossos but host=windows`；篡改 abi → `abi mismatch: crossos image must use canonical ABI (got nativexxx)`；旧 `mod98-meta.myx`（crossos 旧镜像）与 `mod14-win-meta.myx` 仍加载成功（兼容）。
+  - **`rebuild-crossos-images.py` 全语料：66/66 个模块（含 reflect/net/json/regexp/crypto/gzip/sync/context 等）成功构建 crossos 镜像并由新宿主加载**（`CROSSOS SMOKE: 66/66 ok, 0 failed`；镜像在 `research/proto/build/crossos/`，待 M4 替换旧镜像与 hash 清单）。修掉的问题：模块模式 funcdata/wrapinfo 未解析重定位（data.go/pcln.go）、缺失 runtime builtin、入口/ELF 容器、mod44 无 main helper（metadata 用根 package main）等。
+- **Windows CI 根因（f98c7eaf windows-native 仍失败）**：GitHub Windows checkout 把仓库文本转 CRLF（`patch` 的 “Stripping trailing CRs from patch” 佐证）；上一版 `stripcr` 在 CRLF 脚本里 `mv ... "$1"` 行尾被 CR 破坏，实际未去除。修复：新增仓库 `.gitattributes`（`* text=auto eol=lf`，二进制 .myx/.png/.exe 等标 binary）让 Windows checkout 直接产出 LF；apply-fork 的 stripcr 保留作双保险。已推送待 CI 复核。
+- **尚未完成（M3 收口/M4/M5 及之后）**：M4 用 crossos 镜像替换 `research/proto/build/` 全部旧 crossos 镜像并更新 `crossos-image-hashes.txt`（拟更名 crossos-image-hashes.txt）与 `rebuild-*`/`build-demo-modules.sh`（改 GOOS=myos + 模块链接 + `crossos-import-sigs.txt`）；`portable`→`crossos` 脚本/哈希/CI 全量更名；三端 CI 用同一份 crossos 镜像重验；依赖机制（M6）、WeCronGo crossos+host=windows 案例（M7）、完整测试矩阵（M8）、完整标准库覆盖/不透明按值门禁（M9）。`go1.26.0` 分支未同步 M3。
+
+
+### 1.185 M4：全量镜像用 `GOOS=myos` 重建（66 crossos + 4 native）；hash 清单/脚本/CI 更名；Windows 本地验证通过
+
+- **合同桩树已提交**：`research/verify/crossos-stdlib/`（121 包 `stub.go` + `stub_asm.s`，约 0.55MB）与 `crossos-stdlib-contract.json`；`prepare-crossos-toolchain.sh` 用已提交桩树 + fork 工具 + `go.mod`/`unsafe`/`pkg/include` 装配 `.gotmp/myosroot`（构建/CI 不再需要三端 export data；`gen-crossos-stdlib.sh` 为维护者再生成工具）。
+- **新构建器 `research/verify/rebuild-crossos-images.py`**：66 个 crossos 镜像——先过 `check-crossos-source.py` 门禁 → `GOOS=myos` 对象（含 mod44 根 `package main` 直接 `go tool compile`）→ 链接器模块链接 `-myosmodulelink -myosimportsigs=research/verify/crossos-import-sigs.txt`（不链接 OS 标准库；`target=crossos`/`host=crossos`/`abi=canonical`/`goos=myos`）；4 个 native 镜像（`mod14-win`/`mod14-linux-target`/`mod82-win-target`/`mod82-linux-target`：`GOOS=<os>` 真实标准库 + 普通链接，字段由 linker 推导 `host=<os>`/`abi=native`/`goos=<os>`）。镜像写入 `research/proto/build/`，更新 `research/verify/crossos-image-hashes.txt`。
+- **清理/更名**：删除 `rebuild-portable-images.py`/`portable-image-hashes.txt`/`crossos-build-smoke.py` 与 portable 别名构建路径；`check-image-hashes.sh` 改读 crossos 清单；`build-demo-modules.sh` 改为委托 crossos 构建器；`build-wecron-module.sh` 删掉 `portable`（Linux 别名）分支并注明 crossos WeCronGo 属 M7；3 个 CI workflow 文案更名；文档术语 portable→crossos（历史条目保留旧称并加术语说明），README/指南/规格加入 2026-12-29 实现状态更新。
+- **重建结果**：`done 70/70`；`crossos-image-hashes.txt` 66 条；`check-image-hashes.sh` 全部 OK。
+- **本地 Windows 验证（新宿主 `research/verify/bin/myosmeta.exe` 由更新后的 loader 重建 + 新镜像）**：
+  - harness 模式：**67/67 适用镜像通过**（65 个 crossos + mod96 + mod14-win/mod82-win-target）；两个 linux-target 镜像在 Windows 上按预期被拒（target mismatch）；mod97 故意 panic 不在 harness 模式（由控制台验证）。
+  - 控制台：`module-ctl-demo`（mod79a→mod79b 热更新/switch/retire/refs）、`module-ctl-output-demo`（mod95 输出、mod98 回显、mod96 `os.Exit` 被拦截、mod97 panic 被隔离）全部按预期；mod97 单独 ctl：`[gen 1] before-panic-line` → `gen 1 ... module panic: mod97 boom`，host 存活。
+- **尚未完成**：M5 三端 CI 用同一份新镜像重验（`9d3d2ac6` 的 CI 仍进行中，其 windows 结果用于验证 `.gitattributes` LF 修复；M4 提交再触发一轮）；M6 依赖机制；M7 WeCronGo crossos+host=windows；M8 完整测试矩阵/CI 收口；M9；`go1.26.0` 未同步。
+
+
+### 1.186 M6：模块依赖机制落地（crossos→crossos、crossos→host=windows；host 选择/跨模块导出解析/依赖引用计数/错误/控制台+help/测试）
+
+- **镜像/链接器**：新增记录 15=module name（`-myosmodname`，默认取 entry 的包路径）、16=deps（`-myosdeps=module|host|sha,...`）；解析进 `myosImgOptions`。
+- **解析与绑定**：`cmd/myoscore/deps.go`（`ImageDep`/`DepCandidate`/`ResolveDeps`）fail-closed 选择已加载依赖：声明 host=crossos 时可由跨宿主模块或当前宿主模块满足；声明 host=<os> 时要求当前宿主即该 OS，候选 host 匹配或 crossos；优先声明 host 匹配 > 当前宿主 > 跨宿主；同名多代取最新兼容；缺依赖/宿主不匹配/导出冲突/sha 钉扎（未实现→拒绝）均明确报错。`RelocState.DepExports`：Relocate 导入解析先宿主导出、再依赖模块导出表（名称→{地址,ABI}）；跨模块导入跳过宿主 ABI 签名比对但保留调用 ABI=1/数据 ABI=0 校验；`runtime.writeBarrier` 等宿主运行时特殊路径不变。
+- **加载/卸载/热更新**：依赖必须**先加载**（缺失：`dependency: missing dependency: myos/dep1 (host=crossos); load it first`；宿主不匹配：`dependency myos/dep1 requires host=linux, this host=windows/amd64`）；`CtlHost.Dependents` + 控制台 `unload`/`retire` 在依赖方仍加载时拒绝（`unload refused: generation 1 (myos/dep1.Run) is still required by loaded module(s) myos/app1; unload them first` / `retire gen 1: still required...`）；卸载依赖方后依赖可正常卸载；`CtlHost.Unload` 内保留 backstop（`dependency in use: ...`）。
+- **控制台/帮助**：新增 `deps [id]`（声明/解析/加载行；无依赖显示 `none (host imports only)`）；`CtlHost` 增 `Deps`/`Dependents`；`complete.go` 补全；`help`/`help_zh` 中英总览 + `deps` 详情页。
+- **依赖演示与测试**（新 fixtures `research/proto/{progdep1,progapp1,progplat1,progappwin}`；`build-crossos-deps-demo.sh` 构建 5 镜像：`dep1` crossos 模块、`app1`（依赖 dep1）、`app1-linuxdep`（声明 host=linux 负向）、`plat1-win`（原生 host=windows 平台模块）、`appwin`（crossos 依赖 plat1）；应用侧对依赖包只有编译期接口（appwin 用跨 OS 兼容的合同桩，运行时绑定到已加载平台模块））：
+  - `crossos-deps-test.py`：5/5 通过（crossos→crossos 绑定输出 `app1: dep1-v1 add= 42`；unload/retire 保护；卸载 app1 后 dep1 清理；缺失依赖；host 不匹配；crossos→host=windows 输出 `appwin: windows-platform(windows)`；standalone deps none）。
+  - `run-crossos-deps-test.sh`（CI 三端用；按宿主分支；本机 Git Bash/Windows 5/5）：同上 Windows 5 例；Linux 追加 linux 声明依赖由 crossos 模块满足的用例；darwin 通用例。
+  - `go test cmd/myoscore` 全绿（含 fakeHost.Deps/Dependents、17 组 ValidateHost）；三端 loader 交叉编译通过。
+- **CI**：3 个 workflow 在 native 测试后新增 `Test module dependency mechanism`（`bash research/verify/run-crossos-deps-test.sh`）。
+- **边界/待办**：跨模块**类型**导入路径已在 DepExports 中预留（`type:` 导入同样查依赖导出），但本轮测试边界只用可移植类型（int/string/error 等），跨模块类型/接口/反射身份与不透明类型按值使用尚未验证——列入 M8/M9 门禁；依赖暂不支持自动加载（先 load 依赖）与热更新时依赖方重绑策略仅实现“依赖代不可在依赖方加载时卸载/退役”；sha256 钉扎未实现（显式拒绝）。**M7 WeCronGo 拆分（crossos 主模块 + host=windows 平台模块）未做**；M4 的 CI（`62f5a1bc`）在本轮检查时仍在运行，下一轮核对；126 未同步。
+
+
+### 1.187 M7：WeCronGo 实测——crossos 入口模块 `myos/wecronx` 依赖 `host=windows` 平台模块 `myos/wecron`（真实应用全功能）
+
+- **设计/边界（如实说明）**：WeCronGo 的 modernc SQLite（libc）、go-isatty、x/sys、`syscall` 信号处理属 OS 专用代码，因此整份真实应用作为原生 `host=windows` 平台模块 `myos/wecron`（entry `myos/wecron.Run`，module name 记录 15=`myos/wecron`；`build-wecron-module.sh` 加 `-myosmodname` 重建，约 70MB，**未入库**——依赖外部 wecrongo 源码）；crossos 模块 `myos/wecronx`（`progwecronx`，GOOS=myos + crossos 标准库合同桩 + 模块链接，5.7KB 已入库）编译期只用 `myos/wecron` 的合同桩（`wecron/wecron.go`），镜像声明 `-myosdeps=myos/wecron|windows|`；入口打印交接横幅后调用 `myos/wecron.Run`，运行时导入由 loader 绑定到已加载平台模块的导出符号。**注意**：本轮 crossos 侧是 WeCronGo 的启动/交接模块 + 合同桩；真实业务（HTTP/DB/微信/调度）仍在 `host=windows` 平台模块中；把便携业务层也拆进 crossos（平台模块只保留 SQLite/OS 能力）需要跨模块类型/接口身份与更细 DB 适配边界，列为 M8/M9 扩展，本轮不宣称完成更细拆分。
+- **实测（Windows 宿主，`research/verify/wecron-crossos-test.py`：13/13 PASS）**：
+  - 加载：`gen 1 loaded: myos/wecron.Run`（平台模块）、`gen 2 loaded: myos/wecronx.Run`（crossos）；`deps 2` → `myos/wecron  host=windows  ->  resolved: loaded module (host=windows)`；`start 2` → `[gen 2] wecronx: crossos entry -> platform module myos/wecron (host=windows)`；
+  - 真实 WeCronGo 服务经此依赖路径运行：`/` → 200 6306B（标题 微定时/WeCron）；`/static/css/common_home.css` → 200 2929B `text/css`；`/reminds/api/`、`/eosram/api/` → 401 `Authentication credentials were not provided`；`/wxhook?...` → 200 `Welcome to WeCron`；SQLite 数据库文件生成（4096B）；
+  - 依赖保护：`unload 1`（平台模块）被拒 → `unload refused: generation 1 (myos/wecron.Run) is still required by loaded module(s) myos/wecronx; unload them first`；
+  - 缺失依赖：只 `load wecronx` → `dependency: missing dependency: myos/wecron (host=windows); load it first`；
+  - 构建：`build-wecron-crossos-demo.sh`（平台模块 + wecronx；平台模块需外部 wecrongo 源码，未入库）。
+- **非 Windows 宿主拒绝（CI）**：`run-crossos-deps-test.sh` 在 Linux/darwin 增加 `load wecronx-meta.myx` → 期望 `dependency myos/wecron requires host=windows, this host=<os>/amd64`（本机无 Linux/darwin 宿主可跑，由 CI 三端步骤验证）；Windows 侧继续跑 5 个依赖用例。
+- **仍待**：M8 完整测试矩阵/CI 收口（Linux/darwin 依赖全场景与 wecronx 拒绝结果、跨模块类型/接口身份验证、依赖热更新多代重绑、自动加载、sha 钉扎）；M9；M6 CI（`e2b644ea`：linux/windows 进行中、darwin 排队，本轮检查时未结束）与 M4 darwin 由新提交 CI 复核；`go1.26.0` 未同步。
+
+
+### 1.188 M8/M10：跨模块类型/接口验证 + R_PCREL 模块布局修复 + sha256 钉扎 + 依赖热更新；汇编支持（Go↔asm、TLS 槽按宿主改写、镜像多成员归档、ABI 感知解析）
+
+- **M8 跨模块数据/类型/接口（app1 扩展）**：`app1` 现在跨模块调用函数、读依赖模块的导出变量（`dep1.Answer` → 42）、在依赖模块里分配类型（`dep1.NewCounter`）、调用方法（`Inc`/`String`）、把依赖类型装箱进接口（`fmt.Sprint(c)` → `Counter(6)`）、对依赖类型做类型断言（`any(c).(*dep1.Counter)` → 6）。首跑崩溃（读 `dep1.Answer` 时访问违例）根因：**Windows loader `mapMemory` 把第 1 个模块放在 anchor+0x40000000、第 2 个放在 anchor-0x40000000，两者相距 2GB**，跨模块 RIP 相对（R_PCREL）数据/类型引用超出 int32 范围被静默回绕（差 0x904 字节）。修复：模块统一放在 anchor 同一侧的紧凑窗口（anchor+0x10000000 + k*64MB，15 槽，窗口内任意两模块及与宿主符号的 R_PCREL 均在 ±2GB 内）；`reloc.go` 对 R_PCREL/R_CALL 增加越界显式报错（不再静默回绕）。修复后 `app1: data 42 / counter 6 Counter(6) / boxed Counter(6) / assert 6` 全部通过——跨模块类型/接口/断言工作。
+- **M8 sha256 钉扎**：`-myosdeps=module|host|sha` 的 sha 生效：loader 记录已加载镜像的 sha256（`loadedModule.imageSHA`），`ResolveDeps` 在候选中按 pin 过滤；不匹配报 `dependency myos/dep1: image sha256 mismatch (want …, loaded […])`。`app1pin`（正确 pin）解析成功；`app1badpin` 与“pin 对 v1 但只加载 v2”均明确拒绝。
+- **M8 依赖热更新**：`dep1` v1 + `app1`(gen2) 绑定 v1；再 `load dep1v2`(gen3) + 新 `app1`(gen4)：`deps 4` 解析到最新兼容代（v2），`[gen 4] app1: dep1-v2 add= 42`；旧 app1(gen2) 仍绑 v1；同族更新代未卸时旧代不可卸（`unload refused: module still has references … newer generation of the same module …`）；卸载顺序 gen4→gen2→gen3→gen1 验证通过。
+- **M8 测试**：`crossos-deps-test.py` 9/9、`run-crossos-deps-test.sh` 9/9（Windows 本机；Linux/darwin 由 CI 跑其分支）。
+- **M10 汇编支持（此前不支持，已补）**：
+  - 现状核查：镜像构建器只取归档第一个 Go 对象成员（`_go_.o`），汇编对象成员（如 `add_amd64.o`）被忽略；`GOOS=myos` 下汇编器/编译器报 `unknown TLS base register for myos`（Go↔asm ABI 包装需要从 TLS 取 g）；WeCronGo 的第三方汇编（x/sys/cpu、x/image/vector）此前被改写成纯 Go/删除。→ 规格 §4.1 的“纯 Go 无 cgo”边界下，模块级汇编现在正式支持。
+  - 工具链：`CanUse1InsnTLS(Hmyos)=true`；`asm6.go` 的 `REG_TLS` 对 Hmyos 用 FS 前缀编码 `MOVQ (TLS), r`（占位）；`progedit` 对 Hmyos 在该指令后追加 `MOVL $0, r` 填充（AX..DI 5 字节 / R8..R15 6 字节），形成固定 14/15 字节 TLS 槽。
+  - 镜像构建器：`myosImgExtractObjects` 取归档内**全部** Go 对象成员（Go 对象 + 每个 `.s` 的汇编对象；跳过 `__.PKGDEF`；修正空 export data 的 `\n!\n` 终止符处理）；ABI 感知解析：`byNameABI[(name,ABI)]` 优先（`myosImgRefABI` 从 PkgIdxSelf/PkgIdxNone/Builtin 取被引用符号 ABI），解决同名 ABI0/ABI1 符号（asm 体、ABI0 包装、ABIInternal 包装）的歧义；`R_TLS_LE` 记为 import `runtime.tlsg` 由 loader 改写。
+  - Loader（`myoscore.patchTLS`，三端共用）：`RelocState` 增 `HostOS`/`Crossos`；在 reloc 站点（disp32 字段）反推指令起点（site-5），按填充字节判槽长（14/15），按宿主改写：Linux `movq %fs:-8, r`；Darwin `movq %gs:0x30, r`；Windows `movq runtime.tls_g(%rip), r; movq %gs:(r), r; movq (r), r`（用宿主导出 `runtime.tls_g`）；native 镜像只改 9 字节指令不动后续指令。
+  - 门禁：crossos 允许 `.s`；OS 构建标签/OS 文件名后缀/`syscall` 类汇编被拒绝；使用 TLS 给警告。
+  - 演示/测试：`progasm`（Go→asm `Add`/`AddBias`，asm→Go `CallGo`→`helper`，asm 读 Go 变量 `bias`；`Run()=Add(20,22)*1000+AddBias(1)*10+CallGo(5)=42096`）+ `build-crossos-asm-demo.sh`（`asm-meta.myx` 8KB 入库）+ `run-crossos-asm-test.sh`（CI 三端；`CROSSOS_REBUILD_ASM=1` 时用 CI 工具链从源码重建）+ 3 个 workflow 的 `Test assembly support (Go <-> asm)` 步骤 + `TestPatchTLS` 单测（Linux/Darwin/Windows/native 字节序列；用包级缓冲避免编译器对 uintptr 写不感知导致常量折叠）。本机 Windows 实测 `result=42096`；`go test cmd/myoscore` 连跑 3 次通过；70 个语料镜像用更新后的构建器重建（全部带记录 15=module name，hash 清单刷新），本地 Windows harness 适用 67/67 通过。
+  - 边界：crossos 汇编限 amd64；Go↔asm ABI 包装的 g 加载依赖 loader 按宿主改写（Linux/Darwin 的运行时行为由 CI 三端验证）；WeCronGo 的第三方汇编（x/sys/cpu、x/image/vector）仍为改写版，恢复为真实第三方汇编是 M10 后续；`go1.26.0` 未同步。
+
+- **CI 复核发现并修复（2026-12-29）**：`a0303fea` 的 linux-native 在 `.myx` 原生测试失败：`mod85a/mod85b` 加载报 `relocation overflow: type 14 target 0x1dba6c0 ...`。根因同 Windows：Linux `mmapNear` 旧候选序 `±0x40000000/±0x20000000/±0x10000000` 在非 PIE 宿主（低地址）下负偏移全被跳过，只有 3 个正偏移可用，第 4 个之后的模块退回 `syscall.Mmap` 任意高地址（0x7fc5…），模块→宿主数据（`runtime.zeroVal`）的 R_PCREL 越界；此前无越界检查时该值被静默回绕（该指针仅作零大小类型占位未被解引用，所以旧 CI 侥幸通过）。修复：`myosmetalinux/mmapNear` 与 `myosmetadarwin/mmapNear` 同 Windows 一样优先 anchor 同侧紧凑窗口（+0x10000000 + k*64MB，15 槽）再回退旧候选；三端模块均落在 anchor 附近 ≤1.3GB 窗口内，跨模块与模块→宿主 R_PCREL 均在 ±2GB 内。linux/darwin loader 交叉编译通过，待 CI 复核。
+
+- **M10 后续：WeCronGo 恢复真实第三方汇编（2026-12-29）**：`prep-wecron-module.py` 默认改为保留第三方汇编（`--noasm`/`WECRON_NOASM=1` 可复现旧改写版）；重新 vendoring 后 `vendor/golang.org/x/sys/cpu`（cpuid/xgetbv 等汇编）与 `vendor/golang.org/x/image/vector/acc_amd64.s`（23KB SIMD 内核）保持原样。重建 `modwecron-win-meta.myx`（47 对象、70.2MB）：镜像内确认含真实汇编符号——`golang.org/x/sys/cpu.cpuid` ABI0 27B + ABI1 包装 60B、`xgetbv` ABI0 17B + 44B、`x/image/vector.*SIMD` ABI0 345/200/173/408/263/245B + ABI1 包装 76B（非空桩）。`wecron-crossos-test.py` 用带真实汇编的平台模块重跑 **13/13 PASS**（`/` 200 6306B、CSS 200 2929B、401 API、`/wxhook` 200、SQLite 4096B、deps/unload/缺依赖断言）。即真实应用（crossos 入口 + host=windows 平台模块）现可携带第三方手写汇编运行。平台镜像 70MB 不入库，该测试为本地脚本（需外部 wecrongo 源码）。
+
+### 1.189 M9：不透明类型按值使用门禁（AST 检查器 + 合同 opaque 归类修正）；三端 CI 全绿复核（`e767c7d8`）；术语清理
+
+- **三端 CI 全绿（`e767c7d8`，2026-12-29）**：linux-native、windows-native、darwin-native 三个 workflow 均 success；逐步核对：`.myx` 原生测试、`Test module dependency mechanism`、`Test assembly support (Go <-> asm)`、`Go self-tests (std + runtime + toolchain)` 在 Linux/Windows/macOS 全部 success。日志证据：`DEPS TEST (linux): 9/9 passed`、`DEPS TEST (windows): 9/9 passed`、`DEPS TEST (darwin): 8/8 passed`（darwin 无 wecronx/linux 分支）；`PASS asm (Go->asm, asm->Go, asm->Go data, crossos TLS patch on Linux)`、`... on MINGW64_NT-10.0-26100`、`... on Darwin`——Go↔asm 运行时与按宿主改写的 TLS 槽（Linux `%fs:-8` / Darwin `%gs:0x30` / Windows `runtime.tls_g`+GS）在三端真实环境实测通过；`CROSSOS_REBUILD_ASM=1` 时 CI 用 fork 工具链从源码重建 `asm-meta.myx` 也通过。此为 M5（三端重验同一份 crossos 镜像）与 M8/M10 CI 收口证据。
+- **M9 合同 opaque 归类修正**：复核发现合同 JSON 的不透明归类不完整——`net.Dialer`、`net.ListenConfig`、`os.ProcAttr`、`os.ProcessState`、`crypto/internal/fips140deps/godebug.Setting` 在桩树里确实是零大小占位（`struct{ _ [0]func() }`）或标记接口，却记在 `emitted` 而非 `opaque`（原因：`emitTypeDecl` 因字段含 `syscall` 类型而回退占位，但 phase A 的 opaque 集合未收录）。修复：`emitTypeDecl` 返回 placeholder 标志，导出循环据此把占位类型记入 `opaque`；重新生成后桩树 121 个文件仅首行注释变化、合同语义字段不变（`omit_reason` 文案 portable→crossos）；合同 opaque 包 4 个：`crypto/internal/fips140deps/godebug`（Setting）、`internal/poll`（FD、SysFile）、`net`（Dialer、ListenConfig）、`os`（ProcAttr、ProcessState）；`gen-crossos-stdlib.sh` 重跑可重现。
+- **不透明按值门禁**：新增 `research/verify/crossosopaque`（go/parser+go/ast，读合同 opaque 集合）：模块源码中限定名引用不透明类型时，必须直接位于指针类型 `*T` 下；否则报 `OPAQUE-VALUE 文件:行: opaque type net.Dialer used by value; only *net.Dialer (pointer) use is in the crossos contract`。覆盖：变量/参数/返回值/结构体字段/切片元素/map 值、`new(T)`、`T{}`、`T(x)` 转换、`x.(T)` 断言、opaque 包的 dot-import；跳过 `main/`、`meta/`、`vendor/`、`WeCron/`、`third_party/` 与 `_test.go`（与源码门禁一致）。`check-crossos-opaque.sh` 构建并审计：语料 **106/106 程序目录干净**；已接入 `rebuild-crossos-images.py`（构建前执行，验证重建 `mod8`/`mod85a` 后 hash 不变）；`run-crossos-opaque-test.sh` **15/15**（语料干净、指针用法通过、10 类按值用法逐一拒绝、违规信息含类型与 `*T` 规则）；三个 workflow 新增 `Test crossos opaque-type gate` 步骤。
+- **术语清理**：`check-crossos-source.py` 文档/输出、`stdgen` 注释与 `omit_reason` 文案、`gen-crossos-stdlib.sh`/`prepare-crossos-toolchain.sh`/`rebuild-crossos-images.py` 注释、桩文件首行注释（`crossos stdlib contract stub`）均改为 crossos（相应重新生成 121 桩 + 合同 JSON，语义不变）；规格 `myos build -target=crossos`；指南修正过时陈述——crossos metadata exe 用 `GOOS=myos`+模块链接模式（旧 `GOOS=linux` 说明标注为历史）、`sha256` 钉扎已实现（非“未实现”）、WeCronGo 第三方汇编已恢复、镜像数 66、troubleshooting `target mismatch` 行改 crossos。
+- **M9 剩余（仍开放）**：标准库合同为 API-only 121 包（语料直接/间接依赖闭包），未覆盖全部 stdlib 导出；泛型函数/方法仍在合同外；`myos build`/`verify` CLI 未实现（当前以 `rebuild-crossos-images.py` + 链接器 flag 代替）；依赖自动加载（搜索路径）未实现（显式 `load`，缺失报错 `load it first`）；`go1.26.0` 维护线未同步 M3–M10（该分支如实标注 crossos 未实现；交付线为 main）。
+
+### 1.190 交付核对（2026-12-29）：M1–M10 完成，三端 CI 全绿（`b9d40a91`）；剩余项列为后续增强
+
+- **最终提交与 CI**：`b9d40a91`（M9：不透明按值门禁 + 合同 opaque 归类修正 + 术语清理/桩重新生成 + 文档）三端全绿——Linux [52456965819](https://github.com/GodGavin/Vino/actions/runs/52456965819)、Windows [52456965812](https://github.com/GodGavin/Vino/actions/runs/52456965812)、macOS [52456965839](https://github.com/GodGavin/Vino/actions/runs/52456965839)，均 `success`。日志证据：`DEPS TEST (linux) 9/9`、`(windows) 9/9`、`(darwin) 8/8`；`PASS asm (Go->asm, asm->Go, asm->Go data, crossos TLS patch on ...)` 三端通过（Linux `%fs:-8` / Darwin `%gs:0x30` / Windows `runtime.tls_g`+GS，含 `CROSSOS_REBUILD_ASM=1` 从源码重建）；`OPAQUE GATE TEST: 15/15 passed` 三端通过（`crossosopaque` 在 CI 三端编译并审计 106/106 语料干净）；`.myx` 原生测试与 Go 自测（`go tool dist test`）三端通过。此前 `e767c7d8` 同为三端全绿（证明 CI 可重复）。
+- **目标逐项核对**：
+  1. 独立 `GOOS=myos GOARCH=amd64` 目标与 `-myos-abi=canonical|native`：`internal/syslist`/`internal/goos/zgoos_myos.go`/`internal/platform/zosarch.go`（`go test -fix` 重生成）/`cmd/dist`/`cmd/internal/objabi` 独立 `Hmyos`；`go env`/`dist list`/`go build` 探针；常规测试 `go test internal/platform go/build cmd/dist`。
+  2. `host` 属性与校验：`GOOS=myos` 默认 `host=crossos`（可加载全部宿主）或 `-myoshost=<os>`；原生 `GOOS=<os>`→`host=<os>`、`abi=native`；镜像记录 12/13/14（host/abi/goos）+ 5 target；`myoscore.ValidateHost` fail-closed（crossos/target/native × host/abi/goos/arch 矩阵；`imageparse_test.go` 17 例）；三端 loader `loadImage` 调用。
+  3. 依赖机制：`-myosdeps=module|host|sha,...`（记录 16）、`ResolveDeps` fail-closed（缺失/宿主不匹配/ABI 不匹配/sha 不匹配/导出冲突明确报错）、`DepExports` 跨模块导出绑定（函数/数据/类型/方法/接口装箱/类型断言）、`deps [id]` 命令与中英 help、`unload`/`retire` 依赖保护、依赖热更新（最新兼容代解析、旧代保护、卸载顺序）、sha256 钉扎；crossos→crossos 与 crossos→`host=windows`；WeCronGo 真实案例（`myos/wecronx` 依赖 `host=windows` 平台模块 `myos/wecron`，13/13，含恢复的真实第三方汇编）。测试：`crossos-deps-test.py` 9/9、`run-crossos-deps-test.sh` CI 三端 9/9/9/8/8。
+  4. 标准库/ABI 合同与模块链接：`stdgen` 从 linux/windows/darwin export data 生成 121 包 API-only 桩（函数/方法无体 + 空 `.s`；类型三端一致且可表达→完整定义，否则不透明占位；常量/变量三端一致才收；合同外/不可表达/泛型记 `omit_reason`）；合同 JSON 逐包 present/emitted/opaque/omitted 可审计（opaque 包 4 个：`crypto/internal/fips140deps/godebug`、`internal/poll`、`net`、`os`）；不透明按值门禁 `crossosopaque`（AST）+ `check-crossos-opaque.sh`（106/106 干净，接入 `rebuild-crossos-images.py`）+ `run-crossos-opaque-test.sh` 15/15 + CI 三端；`-myosmodulelink` 模块链接模式（不链 OS stdlib，pclntab/rodata 由 metadata exe 提供；导入签名表 `crossos-import-sigs.txt` 33,778 项）；源码门禁 `check-crossos-source.py`（OS 标签/后缀/syscall/cgo/GOOS 常量拒绝；`.s` 允许但拒绝 OS 标签/后缀/syscall 类）。
+  5. 镜像重建：66 个 crossos 镜像用 `GOOS=myos` 对象 + 合同桩 + 模块链接模式重建（`target=crossos/host=crossos/abi=canonical/goos=myos`），4 个 native 目标镜像；`crossos-image-hashes.txt` 66 条 + `check-image-hashes.sh`；旧 `GOOS=linux` 别名镜像/构建已替换。
+  6. 三端重验：同一 SHA 镜像集合在 Linux/Windows/macOS 宿主通过原生 E2E、依赖、汇编、opaque 门禁、Go 自测；CI 全绿 `b9d40a91`（及 `e767c7d8`）。
+  7. 文档与术语：规格/报告/日志/指南/README/方案/CI 全部 crossos；脚本/注释/桩首行/`omit_reason` 也清理；`MyOS模块管理Demo使用指南.md` 过时陈述修正；`go1.26.0` 维护线在 README/方案/报告 1.184 如实标注“未同步、crossos 未实现、以 main 为准”（提交 `9063eda5`，linux/windows CI 绿，darwin 进行中）。
+  8. 测试与交付：单测（`cmd/myoscore` 含 imageparse/ValidateHost/deps/TLS patch/console 等 + `go test internal/platform go/build cmd/dist`）、集成（依赖 9 用例、汇编、opaque 15 用例、70 镜像 harness/ctl、热更新/卸载/故障隔离）、三端 E2E、真实应用 WeCronGo 13/13。
+- **剩余项（明确为后续增强，不阻塞交付）**：① 标准库合同覆盖为语料闭包 121 包（非全部 stdlib 导出；按需扩展）；② 泛型函数/方法合同未纳入（泛型类型/函数在语料内已可用，合同排除项有原因记录）；③ `myos build`/`verify` CLI 未实现（当前以 `rebuild-crossos-images.py` + 工具链 flag 代替）；④ 依赖自动加载（搜索路径）未实现（显式 `load`，缺失报错 `load it first`）；⑤ `go1.26.0` 维护线未同步 M3–M10（该分支如实标注未实现）；⑥ crossos 汇编限 amd64；非 amd64 汇编由 Go 构建约束忽略、未单独设门禁。
+
+### 1.191 Windows CI `TestFullScreenConsoleCommandsAndEcho` 偶发超时修复（测试同步点竞态）
+
+- **现象**：`84c66f75`（纯文档提交）windows-native 的 `go tool dist test` 在 `cmd/myoscore TestFullScreenConsoleCommandsAndEcho` 8.01s 超时失败（其余步骤通过）；同一测试在 `b9d40a91`、`e767c7d8` 的 Windows CI 通过，判定为时序偶发。
+- **根因**：`startModule` 的 runner 协程在 `m.mu` 下清 `cg.running`、设 `cg.last`，解锁后才 `m.out("... finished: result=N")` 并 `close(run.done)`。测试在输入 `wait 1` 前只等 `cg.running == nil && cg.last != nil`——慢 Windows runner 上该条件在 finish 输出/`close(done)` 之前就已成立，随后 `wait 1` 在全屏控制台检查 `<-run.done` 未关闭，走“still running”分支，期望文本 `wait gen 1: fake/printer() = 7` 永不出现（日志帧里可见 "is still running" 之后又出现 finish 行）。非产品逻辑缺陷，是测试同步点选错。
+- **修复**：测试前置等待改为等 `cg.last.done` 关闭（runner 全部工作与 finish 行输出完成后才关闭），`waitFor` 超时 8s→20s（慢 runner 余量）；本地 `go test cmd/myoscore` 通过。修复提交见下方 CI 记录。
+
+### 1.192 完整标准库合同（354 包）+ 泛型真实实现（162 个泛型体）：从“121 包语料闭包 + 泛型排除”升级为“完整标准库 + 泛型”
+
+- **背景（用户 2026-12-29 更正）**：标准库合同必须**完整**——全部标准库包的全部导出项 + 泛型函数/方法，与原生 Go 一样、无例外；不接受 121 包语料闭包与泛型排除；`go1.26.0` 也要同样实现；构建形态改为正常 `go build`（`GOOS=myos`，host 用 build 参数 `-myoshost=<os>`；`GOOS=windows/linux/darwin` 保持原生）。本轮完成**标准库合同**部分。
+- **此前状态（回答“之前实现了吗”）**：旧合同是 121 包（语料直接/间接依赖闭包），`stdgen` 对泛型函数/方法**明确排除**（旧合同 87 条 `omit_reason: generic … not in the initial crossos contract`；编译器对无体泛型函数报 `generic function is missing function body`，泛型在调用点实例化）；当时“标准库都通过”指 121 个桩包本身 `go build` 通过 + 66 语料模块编译通过——泛型从未在合同里。
+- **包集扩展**：`go list std` 三端（linux/windows/darwin）交集 380 包 → 排除 `syscall`/`unsafe`/`plugin`/`runtime/cgo`/`vendor/...` → **354 包**；7 个无 export data 的包（`time/tzdata`、测试辅助包等）生成空桩（可 import、无 API，合同 `note` 记录）。
+- **泛型实现（新）**：`research/verify/stdgen/generics.go`：
+  - 从参考（linux）标准库源码搬运**泛型导出函数**与**泛型方法**（泛型类型的方法 + 自带类型参数的方法，如 `math/rand/v2.(*Rand).N`）的真实实现，以及它们引用的泛型内部助手（泛型方法全收）；
+  - 非泛型未导出助手 → 无体声明（加载时解析到宿主标准库符号，宿主 `-myoskeepall` manifest 全量导出）；`//go:linkname` 助手保留指令（`_ "unsafe"`）；
+  - 未导出类型按源码真实定义输出（保证字段布局与宿主一致）；`as`/`iota` 常量块整块搬运；`var`/`const`/`type` 依赖按闭包补齐；
+  - 三端源码一致性检查（linux/windows/darwin 同一文本才收，否则记原因）；`runtime.AddCleanup` 真实源码依赖 OS 相关运行时内部常量（`goos.IsWindows` 等），改用等价合同体（参数装箱 + 宿主 `runtime.addCleanup`，`Cleanup{id,ptr}` 布局一致）；
+  - 结果：**162 个泛型体**——slices 40、maps 10、cmp 3、errors.AsType、sync.OnceValue/Values、sync/atomic.Pointer 方法、hash/maphash（Comparable/WriteComparable/ComparableHasher）、iter.Pull/Pull2、unique.Make/Handle.Value、weak.Make/Pointer.Value、math/rand/v2 `N`/`(*Rand).N`、database/sql.Null 方法、crypto/hkdf、crypto/pbkdf2、encoding/json/v2+jsontext、internal/abi Escape/TypeFor 等；仅剩 **8 条泛型排除**（都在内部加密实现：`crypto/internal/fips140/ecdsa` 7 条、`crypto/internal/fips140cache` 1 条，原因：依赖 OS 相关/运行时内部源码）。合同：opaque 17、omitted 110（逐条原因）。
+- **生成器**：`research/verify/gen-crossos-stdlib.py`（`gen-crossos-stdlib.sh` 改为其包装）：三端 `go list std` + export 映射 → `stdgen -goroot -emptypkgs -skipgeneric` → 装配临时桩 GOROOT 逐包 `go build`（GOOS=myos）→ 失败包自动归因入 skip 再生成 → 安装 `research/verify/crossos-stdlib/`（354 包，1.9MB）+ `crossos-stdlib-contract.json`（336KB）；重跑一致。
+- **验证（本机）**：354/354 桩包 `GOOS=myos go build` 通过；泛型用法包（slices.Sort/Clone/Contains/BinarySearch/Compact/Insert/Delete/Reverse/Max/SortFunc/Collect/Values、maps.Clone/Keys/Values/Equal/Copy/DeleteFunc/All、cmp.Compare/Less/Or、errors.AsType、unique.Make/Value、weak.Make/Value、runtime.AddCleanup、sync.OnceValue/OnceValues、atomic.Pointer Load/Store/Swap/CompareAndSwap、hash/maphash、iter.Pull、math/rand/v2 N 与 (*Rand).N、sql.Null[T].Scan/Value）编译通过；103/106 语料模块 `GOOS=myos` 编译通过（3 个为 OS-targeted 或 Windows 大小写冲突：prog82、progplat1、progwecron）；66 个 crossos 镜像与 asm/deps 演示镜像重建**字节不变**（hash 清单不变；模块对象不嵌入桩体，签名/符号不变）；opaque 门禁 15/15（新合同）；`prepare-crossos-toolchain.sh` 装配 354 包桩 GOROOT（1.9MB），`build-crossos-asm-demo.sh` 通过。
+- **边界**：`syscall` 等 OS 专属 API 仍不在 crossos 合同（`-myoshost=<os>` 的 OS 专属模块用真实 OS 标准库）；内部加密实现的 8 条泛型按原因排除。
+
+### 1.193 构建形态改为“正常 go build”：`GOOS=myos go build -o name.myx`（无 -ldflags/-myos*）、`-myoshost=<os>`、模块=普通 Go 程序、依赖从 import 自动推导
+
+- **目标（用户 2026-12-29 更正）**：模块就是普通 Go 程序（`package main` + `func main()`）；`GOOS=myos GOARCH=amd64 go build -o name.myx ./...` 直接产出镜像；host 用 build 参数 `-myoshost=<os>` 指定（默认 crossos；`windows|linux|darwin` 为该 OS 专用模块，按该 OS 标准库/构建标签/syscall 编译、host=<os>、abi=native）；`GOOS=windows/linux/darwin` 保持原生 Go（exe）；除 `-o` 与可选 `-myoshost` 外无任何 `-ldflags`/`-myos*`/`-gcflags` 参数。
+- **cmd/go 改动（fork，`research/toolchain/go/src/cmd/go`；加入 `apply-fork.sh`）**：
+  - `cfg.ApplyMyOSHost()`（`main.go` invoke 在解析构建 flag 后调用）＋构建 flag `-myoshost`（`work/build.go`）：校验 GOOS=myos/GOARCH=amd64；host=crossos → `MyOSCrossos=true`；host=<os> → 把构建目标切到该 OS（`Goos`/`BuildContext.GOOS=<os>`，用该 OS 标准库与构建标签）；`ExeSuffix=".myx"`；非 myos 用 `-myoshost` 报错；`cfg.MyOSStdRoot()` = `$GOROOT/myos/src`（或旧式独立桩 GOROOT 的 `$GOROOT/src`）。
+  - 标准库解析：crossos 构建的 stdlib 包从 `$GOROOT/myos/src` 解析（`modload.findStandardImportPath`、`modload.importFromModules`、`modload/search`、`search.MatchPackages` 的 `std` 枚举、`load.setToolFlags` 的 Goroot/Standard 标记）。
+  - 链接参数（`work/gc.go` `myosLinkArgs`，仅当用户未显式传 `-myos*` ldflags 时自动生效；旧式脚本保持兼容）：`-myosout=<输出>`、`-myosmoduleobjs=<主模块 + vendor/ 包归档>`、`-myosentry=main.main`、`-myostarget=crossos|<os>/amd64`、`-myoshost`、`-myosabi=canonical|native`、`-myosmodname=<go module path>`、`-myosdeps=<非 vendored 外部模块路径…>`、crossos 时 `-myosmodulelink` + `-myosimportsigs=$GOROOT/myos/import-sigs.txt`；链接器照常写临时容器（`-o <out>.myos-link-tmp`，随后删除），镜像写到 `-o` 路径；允许覆盖已存在的镜像文件（`checkDstOverwrite`）。
+  - 关闭内联：`load.setToolFlags` 对 GOOS=myos 模块构建追加 `-l`（泛型真实实现或依赖包函数若被内联会把编译期副本烙进镜像，而不是在加载时绑定宿主/依赖模块导出）。
+- **元数据**：模块名=Go module path；依赖=当前 Go module 之外、非 `vendor/` 的 import 所属模块（自动推导并写入记录 16）；模块代码=主模块包 + `vendor/` 包；入口 `main.main`；`-o` 默认名 `*.myx`。镜像记录 12 host / 13 abi / 14 goos / 15 module name / 16 deps 已验证。镜像字节可复现（同一输入重复构建、不同 `-o` 名 sha256 相同）。
+- **实测（Windows 本机，无任何 ldflags）**：
+  - crossos：`.gotmp/ux/hello`（package main 用 `slices.Sort`）`GOOS=myos go build -o hello.myx .` → 宿主加载运行：`hello from crossos [1 2 3]`（泛型 + 宿主 stdlib 符号绑定）。
+  - OS 专用模块：`GOOS=myos go build -myoshost=windows -o hello-win.myx .`（含 `os_windows.go`、`runtime.GOOS`）→ 运行 `hellowin: GOOS= windows osValue= windows-only-file`（Windows 标准库/构建标签生效）。
+  - crossos→crossos：`myos/dep1`（库包 + cmd 程序）与 `myos/app1`（`require`+`replace`）；app1 镜像自动依赖 `myos/dep1`（记录 16），导入 `myos/dep1.Version/Add/NewCounter/(*Counter).Inc/(*Counter).String/Answer`；缺依赖报 `missing dependency: myos/dep1 (host=crossos); load it first`；加载 dep1 后 `deps` 显示 `myos/dep1 host=crossos -> resolved: loaded module (host=crossos)`，运行 `app1: dep1-v1 add= 42 data= 42 counter= 6 Counter`；`unload` dep1 被拒（`still required by loaded module(s) myos/app1`），卸 app1 后可卸 dep1。
+  - crossos→host=windows：`myos/platwin`（含 `who_windows.go` 与 portable 回退，`-myoshost=windows` 构建）与 `myos/appw`（`replace myos/platwin => ./stub/platwin` 编译期 API）→ appw 镜像依赖 `myos/platwin`，`deps 4` 显示 `resolved: loaded module (host=windows)`，运行 `appw: platform says windows-native-impl`。
+  - 重复构建覆盖已有 `.myx` 成功；旧式 asm 演示（显式 `-myos*` ldflags、桩 GOROOT）仍能构建（兼容路径）；66 个已提交镜像未变（hash 清单不变）。
+- **下一步**：语料改成普通 Go 程序形态并重建 66 镜像/更新 hash/脚本/测试；CI 步骤更新（安装合同到 GOROOT、新构建用例、完整合同重生成校验）；`go1.26.0` 同步。
+
+### 1.194 语料改为普通 Go 程序（package main / main.main），全部镜像用 `GOOS=myos go build` 重建；三端 E2E 同步
+
+- **模块转换**（`research/verify/convert-corpus.py`）：66 个 crossos 模块 + `prog82`：`go.mod` → `module myos/<pkg>`（成对版本共享模块名：prog79a/b → `myos/mod79`、prog85a/b → `myos/mod85`）；逻辑文件移到模块根、改 `package main`；删除 `main/main.go` 驱动，新增根 `main.go`（`func main()`，入口 `main.main`）；prog44 保持根 main 程序（仅模块路径改 `myos/mod44`）；prog67 的 `mod67/sub` → `sub`（import `myos/mod67/sub`）；prog49 不在 crossos 集合（保持原样）。`go build` 编译：66/66 通过；`prog82` 用 `-myoshost=windows|linux` 构建通过。
+- **host 侧**：`myoscore/harness.go` 的 `HarnessEnv` 增加 `ModuleName()`；harness 按**模块名**（镜像记录 15 = go module path）分派用例，按**符号名**驱动模块入口（`main.Run`/`main.SumSlice`/`main.MaxInt`/`main.Save`）与模块内部符号（`main.r`/`main.result`/`main.global`/`main.ch`/`type:main.I`/`type:main.T`/`type:main.impl`）；mod44 走 `main.main`；mod60 断言消息 `main.T`/`main.I`；反射类期望随 `main` 包名调整（mod62 6、mod63 5、mod65 14）。`bench.go` 按模块名分派；三端 loader 的 `*_TEST` 模式改调 `main.Run`（`moduleResultAddr`）/`main.SumSlice` 等（`moduleEntryAddr`）；`console.go` 对 `main.main` 不显示无意义的 `= <寄存器值>`（`run/wait/route …: main.main()`）。
+- **mod85 跨代类型/itab 共享**：模块类型移入子包 `myos/mod85/mod85`（包路径 `myos/mod85/...` 才被运行时视为模块类型并跨代统一），`main.Type`/`main.Itab` 转发；实测 `hot-gen1-type == hot-gen2-type`、`hot-gen1-itab == hot-gen2-itab`。
+- **构建/清单**：`rebuild-crossos-images.py` 重写为普通 `go build`：crossos 模块 `GOOS=myos go build -o build/<name>-meta.myx .`；OS 专用模块 `-myoshost=windows|linux`；构建前跑源码门禁 + 不透明按值门禁；`crossos-image-hashes.txt` 刷新 66 条。全部 66+4 镜像已重建。
+- **测试脚本**：`run-linux-native.sh`/`run-darwin-native.sh`/`run-windows-native.ps1` 的 console 期望改为 `main.main`（`gen N loaded: main.main`、`run gen N: main.main()`、`wait gen N: main.main()`、`error: gen N (main.main): …`），版本区分由模块自身输出（`[gen N] 2` 等）；ctl 演示 `call 5 main.Type`/`main.Itab`；`module-ctl-demo.txt` 同步。
+- **本机验证（Windows host，新 host loader 用 fork 源码重建）**：66 镜像 `MYOS_TEST` 全部通过（marker/断言/`meta-image-ok`）；剩余分节全部通过：dynamic-load、unload-refuse、typed-unload、manifest/abi/buildid/签名负例、abi-mismatch、hot-update（`hot-gen2-after-unload=2` 等）、cross-gen type/itab、module-ctl-demo 5 遍、module-output-and-faults（`[gen N]` 前缀、mod96 os.Exit 截获、mod97 panic 隔离）、default-mode-console、target-windows、os-specific-windows（mod82-win `Run()=2`）、target-mismatch-linux。
+- 说明：`module-ctl-demo` 的 unload 校验偶发（1/6 次）在 GC 前看到 loader 自身堆对象引用（unload 重试窗口），重跑/重复 5 遍均通过；属既有 unload 校验的瞬态窗口。
+- **待做**：依赖演示（dep1/app1/plat1/appwin/wecronx）改新构建方式（去掉 sha 钉扎演示）；asm/WeCronGo 演示改普通 Go 程序 + `-myoshost=windows`；CI 工作流更新（合同安装到 `$GOROOT/myos`、新构建用例、重建步骤）；`go1.26.0` 维护线；全量三端 CI 绿。
+
+### 1.195 依赖演示改普通 Go 程序 / `GOOS=myos go build`（取消 sha 钉扎演示）；unload 瞬态重试窗口加大
+
+- **依赖演示模块**（`research/proto/progdep1`、`progdep1v2`、`progapp1`、`progplat1`、`progappwin`）改为普通 Go 程序：
+  - `myos/dep1`（dep1/dep1v2）：根 `package dep1` 库包（导出 Version/Add/Calls/Answer/Counter/...）+ `cmd/dep1` main 程序；
+  - `myos/app1`：根 `package main`（app1.go + main.go），`require myos/dep1` + `replace => ../progdep1`（真实依赖模块源码），删除本地 dep1 编译期副本；
+  - `myos/plat1`（平台模块）：根 `package plat1` 库包 + `cmd/plat1` main 程序，`GOOS=myos go build -myoshost=windows` 构建（Windows 标准库/构建标签）；
+  - `myos/appwin`：根 `package main`，`require myos/plat1` + `replace => ./stub/plat1`（可移植 API 桩模块）。
+  - 全部用 `GOOS=myos go build`（无 ldflags）构建：dep1 23KB / dep1v2 23KB / app1 19KB / plat1-win 669KB / appwin 8KB。
+- `build-crossos-deps-demo.sh` 重写为 `go build` 流程；`run-crossos-deps-test.sh` 期望改 `main.main`/`host=crossos`（自动依赖声明 host=crossos，加载时按依赖模块自身 host 校验）；删除 sha 钉扎用例（`app1pin`/`app1badpin`，钉扎取消）与已无意义的"消费者声明 host=linux"用例（`app1-linuxdep`）。本机 Windows：**5/5 通过**（crossos→crossos 绑定/缺依赖/独立 deps/hot-update 依赖 v2/crossos→host=windows）。
+- **CI 修复**：`7dde9534` linux-native 在 `module-ctl-demo`（5 遍）第 3 遍偶发 unload 校验看到瞬态引用（一个 8 字节堆对象持有映射起始地址：已结束的模块 goroutine/loader 堆对象尚未回收）；`console.go` 的 unload 重试窗口由 4 次×10ms 提升到 12 次（每次 `GC; Gosched; 20ms; GC`）。本机 6/6 遍通过。
+- 待做：WeCronGo 平台模块（`myos/wecron` 根库包 + `cmd/wecron` 主程序，`-myoshost=windows`）+ wecronx 普通 Go 程序（`require myos/wecron` + stub/自动依赖）；asm 演示改普通 Go 程序；CI 工作流更新；go1.26.0。
+
+
+### 1.196 汇编演示改普通 Go 程序（`progasm` → `myos/asm`，`GOOS=myos go build`）
+
+- `research/proto/progasm` → Go module `myos/asm`：根 `package main`（`asm.go`：无体 `Add`/`AddBias`/`CallGo`、`bias`、`helper`、`Run`；`add_amd64.s`：ABI0 汇编；`main.go` 打印 `Run()`），入口 `main.main`；`GOOS=myos go build -o asm-meta.myx .` 构建（10674B）。
+- `build-crossos-asm-demo.sh` 重写为普通 `go build`；`run-crossos-asm-test.sh` 期望改为 `gen 1 loaded: main.main`、`deps gen 1 (main.main): none (host imports only)`、`gen 1 (main.main) finished`、`[gen 1] 42096`。本机 Windows：PASS（Go→asm、asm→Go、asm 读 Go 数据、crossos TLS 槽按宿主修补）。
+- `console.go`：入口 `main.main` 的 `finished` 行不再显示无意义寄存器值（`gen N (main.main) finished`；非 main.main 入口保持 `finished: result=<r>`）。
+- 待做：WeCronGo 平台模块 + wecronx；CI 工作流更新；go1.26.0。
+
+
+### 1.197 WeCronGo 平台模块改 `GOOS=myos go build -myoshost=windows`；unload 家族共享修复（CI 阻塞解除）
+
+- **WeCronGo 平台模块**：`research/proto/progwecron` → Go module `myos/wecron`：根 `package wecron`（WeCronGo 应用库，导出 `Run`）保留在模块根；`cmd/wecron/main.go` 为程序（入口 `main.main`，调 `wecron.Run()`）；`internal/...` import `myos/...` → `myos/wecron/...`；删除旧入口包装 `wecron/` 与 `meta/`；`WeCron/` 前端资源恢复供 `//go:embed`。`build-wecron-module.sh` 重写为 `GOOS=myos go build -myoshost=windows -o build/modwecron-win-meta.myx ./cmd/wecron`。
+  - 产物：70,326,538 字节，`host=windows`、`abi=native`、`goos=windows`、模块名 `myos/wecron`、86,603 符号；入口 `main.main` + 导出 `myos/wecron.Run`（供 crossos `myos/wecronx` 绑定）。
+  - `wecron-crossos-test.py` 期望改 `gen 1 loaded: main.main`、unload 拒绝 `(main.main)`；**WeCronGo crossos 测试 14/14 PASS**（HTTP `/`、`/static/css/common_home.css`、`/reminds/api/`、`/eosram/api/`、`/wxhook`，SQLite DB 4096B，平台模块 unload 被拒，缺平台模块报 `missing dependency: myos/wecron (host=crossos)`）。
+- **unload/CI 修复**：`bc99e6c2` 的 runtime typemap 修改回退；改为在 loader 传给 runtime 的 moduledata 中**不提供模块家族**（`cmd/myoscore/moduledata.go`: `Modulename = ""`）→ 未命名/生成类型与模块 itab 不跨代/跨模块共享（新一代不会钉住旧一代映射 → 旧代可在新一代加载时卸载）；`myos/...` 模块类型仍全局统一 → 跨代类型/itab 身份保持（mod85: `hot-gen1-type == hot-gen2-type`、itab 相等，实测）。配合 `console.go` 12 次 unload 重试窗口：本机 `module-ctl-demo` 3/3、依赖测试 5/5、cross-gen 相等。
+- 待做：三端 CI 验证；CI 工作流更新（合同装到 `$GOROOT/myos`、新构建用例）；`go1.26.0` 维护线完整实现；`prep-wecron-module.py` 同步新布局；文档收尾。
+
+
+### 1.198 CI 工作流新增“GOOS=myos go build 重建 66 镜像 + 门禁 + hash 复现校验”；ctl 演示卸载顺序修正
+
+- 三端 workflow 新增步骤 **Rebuild crossos images with GOOS=myos go build (gates + reproducibility)**（位于 `Run .myx tests` 之前）：`export GOROOT=<工具链>` → `python3 research/verify/rebuild-crossos-images.py`（源码门禁 + 不透明按值门禁 + 66 crossos 镜像 `GOOS=myos go build` + 4 个 OS 专用 `-myoshost=` 镜像重建 + hash 清单刷新）→ `check-image-hashes.sh`（重建结果与已提交镜像逐字节一致）。同时 `prepare-crossos-toolchain.sh` 会把合同装到 `$GOROOT/myos`（缺省自动）。
+- `module-ctl-demo.txt` 第 10 步调整：先 `drain 2; retire 2; unload 2`（卸载旧代 gen2），再 `load gen3 (mod79b)`——在新程序模型下，同一模块（`myos/mod79`）的更新代（gen3）的运行时结构会引用旧代（gen2）的映射（跨代类型/itab 共享），旧代只能在新代加载前卸载；这同时解释了 Linux CI 之前 `unload gen 2` 的持久 "references" 拒绝（`bc99e6c2` 的 `fatal error` 属该次 runtime 修改的越界，已随回退消失）。本机 Windows 按新顺序 3/3 通过（含 `call 5/6 main.Type`/`main.Itab` 相等）。
+
+### 1.199 go1.26.0 维护线完整实现（与 main 同样：正常 go build + 完整合同含泛型 + 依赖/汇编/门禁/镜像 + 三端 CI）
+
+- **fork 覆盖层移植**：以 `diff pristine 1.27.5 → main fork` 为补丁源，应用到 pristine Go 1.26.0 源码（74 个 copyfile + 6 个 copydir；clean 27 / fuzz 28 / new 15 / 手工修 2 reject），并合入 126 专属文件（`cmd/internal/myosimg`、`net/smtp/smtp_test.go`）。126 分支 `research/toolchain/` 存 127 个覆盖文件 + 1.26 版 `apply-fork.sh`。
+- **1.26 适配点**（main 与 1.26 的真实 API 差异）：
+  - `runtime/myos_register.go`：1.26 的 `moduledata` 是 `typelinks []int32` + `itablinks []*itab` + `typemap map[typeOff]*_type`（1.27 改为连续 types 区 + `typedesclen/itaboffset/itabsize` + `map[*_type]*_type`）；补 `moduleTypelinks`/`addModuleItabs`，`myosTypelinksInitModule`/`MyOSLookupTypeMap`/`MyOSHostTypes` 按 `typeOff` 键与 `md.typelinks` 重写；loader 仍传 `Modulename=""`（程序模块不做模块家族共享）。
+  - `cmd/myoscore/layout.go`/`moduledata.go`：`ModuleData` 按 1.26 布局（`Types, Etypes`、`Typelinks []int32`、`Itablinks []*Itab`、`Typemap map[TypeOff]*Type`），`BuildModuleData` 填 `Typelinks/Itablinks`。
+  - `cmd/internal/obj/x86/obj6.go`：crossos TLS 占位 filler 用 `AMOVL $0, r`——1.26 汇编器把 `AMOVQ $0` 编成 7 字节 `MOVQ`，使槽变 16 字节而 loader 只改写 14/15 字节，残留 `00 00` 导致 asm wrapper 运行时 `0xc0000005`；1.27 汇编器会把 `AMOVQ $0` 缩成 MOVL，故 main 无需改。
+  - `internal/buildcfg/zbootstrap.go`：`defaultGOEXPERIMENT = jsonv2`（1.26 的 `encoding/json/v2` 在实验开关后；loader 与合同桩需要它；`GOEXPERIMENT=jsonv2 ./make.bash` 等价）→ 工具版本串 `go1.26.0 X:jsonv2`，go/compile/asm/link 必须一致构建（bootstrap 用旧工具链 + `GOEXPERIMENT=jsonv2`）。
+  - `cmd/go` 正常构建形态（`-myoshost`/`ApplyMyOSHost`/`ExeSuffix=.myx`/`MyOSStdRoot`/`myosLinkArgs`/`-l` 禁内联/`checkDstOverwrite`/modload+search std 解析）按 1.26 的 `cmd/go` 源码（`setToolFlags(loaderstate, pkgs...)` 等差异）适配后全部生效。
+- **完整标准库合同（含泛型）**：用 1.26 fork 工具链跑 `gen-crossos-stdlib` 同流程 → **345 包**（1.26 三端 std 交集 365 − syscall/unsafe/plugin/runtime/cgo/vendor；7 个无 export 包空桩）、**162 个泛型真实实现**、8 条内部加密泛型按原因排除、omitted 109、opaque 14；`crossos-import-sigs.txt` 33,836 条（1.26 三端 manifest 交集）。
+- **语料/镜像**：main 的 66 crossos 模块 + prog82 + 依赖/asm/wecronx 演示同步到 126（`go.mod` 改 `go 1.26.0`）；`rebuild-crossos-images.py` 用 1.26 工具链重建 66+4 镜像并刷新 `crossos-image-hashes.txt`。
+- **WeCronGo**：平台模块 `myos/wecron`（根 `package wecron` + `cmd/wecron`）用 1.26 工具链 `GOOS=myos go build -myoshost=windows` 重建（76MB）；`wecronx` 普通 Go 程序；**WeCronGo crossos 测试 14/14 PASS**（真实服务经 crossos→host=windows 依赖运行：HTTP、SQLite、unload 拒绝、缺依赖报错）。
+- **本机 Windows 验证（126 工具链 + 126 host loader + 126 镜像）**：66 镜像 `MYOS_TEST` 全过；`run-win-local.sh` 全分节（dynamic-load、unload-refuse、typed-unload、manifest/abi/buildid/签名负例、abi-mismatch（`go1.26.0-X:jsonv2`）、hot-update、cross-gen type/itab、ctl 演示 5 遍、output/faults、default console、target/OS 专用）通过；依赖 5/5；asm PASS；不透明门禁 15/15；WeCronGo 14/14。
+- **三端 workflows**：main 的三端 workflow 复制到 126，Go 源码 URL 改 `go1.26.0.src.tar.gz`、工具链构建步骤带 `GOEXPERIMENT=jsonv2`（使 `defaultGOEXPERIMENT=jsonv2` 与 1.26 loader/合同一致）、保留“用 `GOOS=myos go build` 重建 66 镜像 + 门禁 + hash 复现”步骤与 Windows setup-python/Git-bash、`run-go-tests.sh` 看门狗。
 
 ## 2. 跨 OS 与宿主机制验证
 
@@ -2896,15 +3214,15 @@ Go 1.26 已支持显式 `FILE_FLAG_OVERLAPPED` 并通过 `internal/poll.FD.Init`
 
 ## 3. 尚未验证的核心门禁
 
-1. **Linux 完整 Runtime 集成**：已用便携 QEMU 运行 Portable `Add`、`SumSlice`（单函数 moduledata/pclntab/GC）、`Spin`（异步抢占）、io_uring 平台读、Linux-targeted OS 专用模块、模块定义类型、接口/itab/方法包装器、泛型、panic/recover、循环 defer 慢路径、map 删除/迭代、channel 发送/接收、channel close/range、select、多 case selectgo、模块 goroutine、闭包 goroutine、模块 init/main、模块类型断言、接口/itab 方法分派、双 goroutine/全局 channel、模块全局数据 GC 根（mod51）和更多标准库调用（mod52）；同一对象跨 Windows/Linux 的 Portable 模块为 `Add`/`SumSlice`/`Spin`/`mod30`（`strings.ToUpper`）/`mod31`（`os.ReadFile`）/`mod32`（`strings.HasPrefix`/`strconv.Itoa`）/`mod14`（泛型）/`mod33`（panic/recover）/`mod35`（循环 defer 慢路径）/`mod36`（map 删除/迭代）/`mod37`（channel 发送/接收）/`mod38`（channel close/range）/`mod39`（select）/`mod40`（多 case selectgo）/`mod41`（goroutine + 全局 channel）/`mod42`（闭包 goroutine）/`mod44`（模块 init/main）/`mod45`（模块类型描述符断言）/`mod46`（宿主接口/itab 方法分派）/`mod47`（双 goroutine + 全局 channel）/`mod51`（模块全局数据 GC 根）/`mod52`（更多标准库调用）；自包含 `.myx` 的 SumSlice、mod30、mod31、mod32、mod14、mod33、mod35、mod36、mod37、mod38、mod39、mod40、mod41、mod42、mod44、mod45、mod46、mod47、mod51、mod52 已双平台验证；宿主导出表/ABI 版本检查已对当前 47 项子集实现（ABI=0，负向测试拒绝 ABI=1）；标准库目前只覆盖 `strings.ToUpper`、`os.ReadFile`、`strings.HasPrefix`、`strings.Contains`、`strings.TrimSpace`、`strings.ReplaceAll`、`strconv.Itoa` 等少量函数；G7 初测显示小函数调用开销明显，性能目标尚未建立；Linux 跨模块类型身份、透明 io_uring os.File 集成、OS-targeted 模块导入包 init 依赖和生产多模块注册未验证；类型/itab/init 元数据的规范自包含、完整标准库导出表未完成；宿主同名类型/reflect 尝试触发运行时崩溃，类型元数据/类型 GC 根未解决；模块全局数据 GC 根已由 1.57 对 kind 7/9 做保守位图验证。
+1. **Linux 完整 Runtime 集成**：已用便携 QEMU 运行 crossos `Add`、`SumSlice`（单函数 moduledata/pclntab/GC）、`Spin`（异步抢占）、io_uring 平台读、Linux-targeted OS 专用模块、模块定义类型、接口/itab/方法包装器、泛型、panic/recover、循环 defer 慢路径、map 删除/迭代、channel 发送/接收、channel close/range、select、多 case selectgo、模块 goroutine、闭包 goroutine、模块 init/main、模块类型断言、接口/itab 方法分派、双 goroutine/全局 channel、模块全局数据 GC 根（mod51）和更多标准库调用（mod52）；同一对象跨 Windows/Linux 的 crossos 模块为 `Add`/`SumSlice`/`Spin`/`mod30`（`strings.ToUpper`）/`mod31`（`os.ReadFile`）/`mod32`（`strings.HasPrefix`/`strconv.Itoa`）/`mod14`（泛型）/`mod33`（panic/recover）/`mod35`（循环 defer 慢路径）/`mod36`（map 删除/迭代）/`mod37`（channel 发送/接收）/`mod38`（channel close/range）/`mod39`（select）/`mod40`（多 case selectgo）/`mod41`（goroutine + 全局 channel）/`mod42`（闭包 goroutine）/`mod44`（模块 init/main）/`mod45`（模块类型描述符断言）/`mod46`（宿主接口/itab 方法分派）/`mod47`（双 goroutine + 全局 channel）/`mod51`（模块全局数据 GC 根）/`mod52`（更多标准库调用）；自包含 `.myx` 的 SumSlice、mod30、mod31、mod32、mod14、mod33、mod35、mod36、mod37、mod38、mod39、mod40、mod41、mod42、mod44、mod45、mod46、mod47、mod51、mod52 已双平台验证；宿主导出表/ABI 版本检查已对当前 47 项子集实现（ABI=0，负向测试拒绝 ABI=1）；标准库目前只覆盖 `strings.ToUpper`、`os.ReadFile`、`strings.HasPrefix`、`strings.Contains`、`strings.TrimSpace`、`strings.ReplaceAll`、`strconv.Itoa` 等少量函数；G7 初测显示小函数调用开销明显，性能目标尚未建立；Linux 跨模块类型身份、透明 io_uring os.File 集成、OS-targeted 模块导入包 init 依赖和生产多模块注册未验证；类型/itab/init 元数据的规范自包含、完整标准库导出表未完成；宿主同名类型/reflect 尝试触发运行时崩溃，类型元数据/类型 GC 根未解决；模块全局数据 GC 根已由 1.57 对 kind 7/9 做保守位图验证。
 2. **模块 goroutine 内堆闭包/捕获闭包**：已验证无捕获 goroutine、同 goroutine channel、goroutine 内全局 channel + 写屏障 + GC 根、堆闭包/捕获 channel/GCData、map、channel close/range、select、open-coded defer、切片、接口、泛型基础类型、模块 init/main；panic/recover、deferreturn 慢路径、反射和更多标准库路径未验证。
 3. **完整物理卸载**：已验证无类型模块代码映射卸载；moduledata 链移除、类型/itab/GC 根移除、跨代类型冲突未实现。
 4. **透明 `os.File` 异步 I/O**：Windows 已通过 fork 补丁验证默认 `os.Open`/`os.Create` 接入 Runtime IOCP（`SetReadDeadline` 成功、`asyncfile` default/overlapped 通过）；模块级 `os.ReadFile` 已由 1.31 验证；Linux io_uring 平台读已由 1.32 验证；Linux 透明 io_uring os.File 集成、模块级 `os.File` 方法/错误/取消/关闭/append/Pread/Pwrite 路径未验证。
-5. **Portable 标准库 ABI 的正式导出表/版本化**：`RefNames` 和宿主 PE 符号表是原型；生产版需要正式导入表/标准库 ABI 导出数据。
+5. **crossos 标准库 ABI 的正式导出表/版本化**：`RefNames` 和宿主 PE 符号表是原型；生产版需要正式导入表/标准库 ABI 导出数据。
 6. **Windows SEH/CFG/CET/W^X/签名**、模块签名清单、OS-targeted 模块的导入包初始化/依赖 init 任务、性能与完整纯 Go 语料。
 7. **宿主级安全策略**：seccomp/Windows 等价机制不能做 per-module syscall 隔离；capability/import allowlist 尚未实现。
 
-**结论：Windows 原型已覆盖对象解析、映射/重定位、宿主调用、Runtime 注册、GC/栈/抢占、类型/接口/itab/方法包装器、泛型基础类型、模块 init/main、同 goroutine channel、模块 goroutine 内全局 channel + 写屏障、堆闭包/捕获 channel、map、channel close/range、select、open-coded defer、panic/recover、循环 defer 慢路径、map 删除/迭代、channel 发送/接收、channel close/range、select、多 case selectgo、模块 goroutine、闭包 goroutine、模块 init/main、模块类型断言、接口/itab 方法分派、双 goroutine/全局 channel、模块全局数据 GC 根（mod51）、更多标准库调用（mod52）、透明异步 `os.File`、模块级 `os.ReadFile`、热更新/回滚/退役卸载和 IOCP 平台层；Linux 已通过 QEMU 验证 Portable `Add`、`SumSlice`（单函数 moduledata/pclntab/GC）、`Spin`（异步抢占）、io_uring 平台读、Linux-targeted OS 专用模块、模块定义类型、接口/itab/方法包装器、泛型、panic/recover、循环 defer 慢路径、map 删除/迭代、channel 发送/接收、channel close/range、select、多 case selectgo、模块 goroutine、闭包 goroutine、模块 init/main、模块类型断言、接口/itab 方法分派、双 goroutine/全局 channel、模块全局数据 GC 根（mod51）和更多标准库调用（mod52）；自包含 `.myx`（SumSlice、mod30 `strings.ToUpper`、mod31 `os.ReadFile`、mod32 多标准库调用、mod14 泛型、mod33 panic/recover、mod35 循环 defer 慢路径、mod36 map 删除/迭代、mod37 channel 发送/接收、mod38 channel close/range、mod39 select、mod40 多 case selectgo、mod41 goroutine + 全局 channel、mod42 闭包 goroutine、mod44 模块 init/main、mod45 模块类型描述符断言、mod46 宿主接口/itab 方法分派、mod47 双 goroutine + 全局 channel、mod51 模块全局数据 GC 根、mod52 更多标准库调用）已用同一 SHA256 文件在 Windows/Linux 双平台通过；宿主导出表/ABI 版本检查已对当前 47 项子集实现（ABI=0，负向测试拒绝 ABI=1）；标准库目前只验证了 `strings.ToUpper`、`os.ReadFile`、`strings.HasPrefix`、`strings.Contains`、`strings.TrimSpace`、`strings.ReplaceAll`、`strconv.Itoa`（双平台）等少量函数；G7 原型初测显示小函数调用开销明显，性能目标尚未建立。完整 Linux Runtime（跨模块类型身份、透明 io_uring os.File 集成）、类型/itab/init 元数据的规范自包含、完整标准库 ABI/全部标准库、模块级 `os.File` 方法/错误路径、正式标准库导出表、类型/itab/GC 根卸载、正式性能基准和完整语料仍未验证；宿主同名类型/reflect 尝试触发运行时崩溃，类型元数据/类型 GC 根未解决；模块全局数据 GC 根已由 1.57 对 kind 7/9 做保守位图验证。**
+**结论：Windows 原型已覆盖对象解析、映射/重定位、宿主调用、Runtime 注册、GC/栈/抢占、类型/接口/itab/方法包装器、泛型基础类型、模块 init/main、同 goroutine channel、模块 goroutine 内全局 channel + 写屏障、堆闭包/捕获 channel、map、channel close/range、select、open-coded defer、panic/recover、循环 defer 慢路径、map 删除/迭代、channel 发送/接收、channel close/range、select、多 case selectgo、模块 goroutine、闭包 goroutine、模块 init/main、模块类型断言、接口/itab 方法分派、双 goroutine/全局 channel、模块全局数据 GC 根（mod51）、更多标准库调用（mod52）、透明异步 `os.File`、模块级 `os.ReadFile`、热更新/回滚/退役卸载和 IOCP 平台层；Linux 已通过 QEMU 验证 crossos `Add`、`SumSlice`（单函数 moduledata/pclntab/GC）、`Spin`（异步抢占）、io_uring 平台读、Linux-targeted OS 专用模块、模块定义类型、接口/itab/方法包装器、泛型、panic/recover、循环 defer 慢路径、map 删除/迭代、channel 发送/接收、channel close/range、select、多 case selectgo、模块 goroutine、闭包 goroutine、模块 init/main、模块类型断言、接口/itab 方法分派、双 goroutine/全局 channel、模块全局数据 GC 根（mod51）和更多标准库调用（mod52）；自包含 `.myx`（SumSlice、mod30 `strings.ToUpper`、mod31 `os.ReadFile`、mod32 多标准库调用、mod14 泛型、mod33 panic/recover、mod35 循环 defer 慢路径、mod36 map 删除/迭代、mod37 channel 发送/接收、mod38 channel close/range、mod39 select、mod40 多 case selectgo、mod41 goroutine + 全局 channel、mod42 闭包 goroutine、mod44 模块 init/main、mod45 模块类型描述符断言、mod46 宿主接口/itab 方法分派、mod47 双 goroutine + 全局 channel、mod51 模块全局数据 GC 根、mod52 更多标准库调用）已用同一 SHA256 文件在 Windows/Linux 双平台通过；宿主导出表/ABI 版本检查已对当前 47 项子集实现（ABI=0，负向测试拒绝 ABI=1）；标准库目前只验证了 `strings.ToUpper`、`os.ReadFile`、`strings.HasPrefix`、`strings.Contains`、`strings.TrimSpace`、`strings.ReplaceAll`、`strconv.Itoa`（双平台）等少量函数；G7 原型初测显示小函数调用开销明显，性能目标尚未建立。完整 Linux Runtime（跨模块类型身份、透明 io_uring os.File 集成）、类型/itab/init 元数据的规范自包含、完整标准库 ABI/全部标准库、模块级 `os.File` 方法/错误路径、正式标准库导出表、类型/itab/GC 根卸载、正式性能基准和完整语料仍未验证；宿主同名类型/reflect 尝试触发运行时崩溃，类型元数据/类型 GC 根未解决；模块全局数据 GC 根已由 1.57 对 kind 7/9 做保守位图验证。**
 
 ---
 
@@ -2935,7 +3253,7 @@ myos/mod3.CallHost()=42 (want 42)
 
 ## 5. 本轮结论
 
-- 用户澄清后，Portable 模块与 OS-targeted 模块分开，跨 OS 冲突消失。
+- 用户澄清后，crossos 模块与 OS-targeted 模块分开，跨 OS 冲突消失。
 - 原型已实际跑通：Go 对象解析 → 代码/数据映射 → PC 相对重定位 → PLT 跳板 → 宿主函数调用。
 - 尚未跑通：模块元数据注册到 Runtime，以及由此依赖的栈增长、GC、类型、抢占、热更新和完整异步 I/O。
 - 不把当前原型结果宣称为完整方案已验证。

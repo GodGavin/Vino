@@ -88,6 +88,12 @@ func (h *fakeHost) Call(addr uintptr, a, b int) int {
 
 func (h *fakeHost) Sym(token any, name string) (uintptr, bool) { return 0, false }
 
+// Deps reports no dependencies: the fake host loads standalone single modules.
+func (h *fakeHost) Deps(token any) []string { return nil }
+
+// Dependents reports no dependent modules for the same reason.
+func (h *fakeHost) Dependents(token any) []string { return nil }
+
 func (h *fakeHost) Unload(token any) error {
 	name, _ := token.(string)
 	h.mu.Lock()
@@ -408,7 +414,7 @@ func framePlainText(rows []string) string { return strings.Join(plainRows(rows),
 
 func waitFor(t *testing.T, what string, cond func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(8 * time.Second)
+	deadline := time.Now().Add(20 * time.Second)
 	for time.Now().Before(deadline) {
 		if cond() {
 			return
@@ -1202,14 +1208,27 @@ func TestFullScreenConsoleCommandsAndEcho(t *testing.T) {
 		if st.cmd == "wait 1" {
 			// `wait` in the full-screen console never blocks: wait until the
 			// started run has finished, then `wait 1` reports its result.
+			// The finish line is printed and run.done closed only after
+			// running is cleared and last is set, so wait for done itself:
+			// checking running==nil/last!=nil alone can race with the finish
+			// output on a slow runner and make `wait 1` report "still running".
 			waitFor(t, "gen 1 run finished before wait", func() bool {
 				cg, err := m.gen(1)
 				if err != nil {
 					return false
 				}
 				m.mu.Lock()
-				defer m.mu.Unlock()
-				return cg.running == nil && cg.last != nil
+				run := cg.last
+				m.mu.Unlock()
+				if run == nil {
+					return false
+				}
+				select {
+				case <-run.done:
+					return true
+				default:
+					return false
+				}
 			})
 		}
 		term.typeText(st.cmd + "\n")

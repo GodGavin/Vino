@@ -6,6 +6,7 @@ package myoscore
 
 import (
 	"fmt"
+	"os"
 	"strings"
 	"unsafe"
 )
@@ -48,15 +49,19 @@ type RelocState struct {
 	Imports        []RelocImport
 	Relocs         []Reloc
 	Exports        map[string]HostExport
+	DepExports     map[string]HostExport // exports of declared dependency modules (cross-module imports)
 	HostSigs       map[string]string
 	SigAware       bool
 	TypesBase      uintptr
 	TypesLimit     uintptr
+	HostOS         string // runtime.GOOS of the loading host
+	Crossos        bool   // image built with GOOS=myos (16-byte TLS placeholder)
 
-	NextTypeSlot uintptr
-	NextTramp    uintptr
-	TypeSlots    map[string]uintptr
-	Tramps       map[string]uintptr
+	NextTypeSlot  uintptr
+	NextTramp     uintptr
+	TrampLimit    uintptr // end of the call-trampoline area (0 = legacy fixed gap)
+	TypeSlots     map[string]uintptr
+	Tramps        map[string]uintptr
 	CanonicalOffs map[int32]uintptr
 }
 
@@ -80,12 +85,91 @@ func (s *RelocState) rewriteType(site uintptr, name string, exp HostExport) {
 }
 
 func (s *RelocState) allocTramp() uintptr {
-	if s.NextTramp+16 > s.Base+s.TextSize+s.DataSize+4096 {
+	limit := s.TrampLimit
+	if limit == 0 {
+		limit = s.Base + s.TextSize + s.DataSize + 4096
+	}
+	if s.NextTramp+16 > limit {
 		panic("trampoline area full")
 	}
 	t := s.NextTramp
 	s.NextTramp += 16
 	return t
+}
+
+// patchTLS rewrites a crossos TLS placeholder into the running host's
+// g-from-TLS sequence. GOOS=myos code cannot know the host's TLS convention
+// (Linux: FS:-8; Darwin: GS:0x30; Windows: runtime.tls_g + GS indirection +
+// dereference), so the compiler/assembler emit a fixed slot
+//
+//	MOVQ (TLS), r   ; 64 <rex> 8b <modrm> 25 <disp32>   (9 bytes, R_TLS_LE at disp32)
+//	MOVL $0, r      ; filler (5 bytes for AX..DI, 6 bytes for R8..R15)
+//
+// and the relocation site points at the disp32 field (instruction start = site-5).
+// The slot is 14 or 15 bytes depending on the destination register's filler
+// encoding; the loader overwrites the whole slot (Windows needs 14 bytes:
+// MOVQ runtime.tls_g(IP), r; MOVQ GS:0(r), r; MOVQ 0(r), r). Native OS-targeted
+// images carry only the 9-byte instruction, so only that much is patched.
+func (s *RelocState) patchTLS(site uintptr) {
+	start := site - 5
+	b := unsafe.Slice((*byte)(unsafe.Pointer(start)), 15)
+	if b[0] != 0x64 || b[2] != 0x8b || b[4] != 0x25 {
+		panic("unexpected TLS placeholder instruction")
+	}
+	reg := int((b[1]>>2)&1)<<3 | int((b[3]>>3)&7)
+	slot := 14
+	if b[9] == 0x41 { // REX.B: filler is 41 BE imm32 (6 bytes)
+		slot = 15
+	}
+	if !s.Crossos {
+		slot = 9
+	}
+	out := make([]byte, slot)
+	for i := range out {
+		out[i] = 0x90
+	}
+	rexW := byte(0x48) | byte((reg>>3)<<2)
+	switch s.HostOS {
+	case "windows":
+		tg, ok := s.Exports["runtime.tls_g"]
+		if !ok {
+			panic("crossos TLS: host export runtime.tls_g not found")
+		}
+		// MOVQ runtime.tls_g(IP), reg   (7 bytes)
+		out[0] = rexW
+		out[1] = 0x8b
+		out[2] = 0x05 | byte((reg&7)<<3)
+		*(*int32)(unsafe.Pointer(&out[3])) = int32(int64(tg.Addr) - int64(start+7))
+		if os.Getenv("MYOS_LOAD_TRACE") != "" {
+			fmt.Fprintf(os.Stderr, "trace: tls patch start=%#x reg=%d slot=%d tls_g=%#x tls_g_val=%#x\n", start, reg, slot, tg.Addr, *(*uint64)(unsafe.Pointer(tg.Addr)))
+		}
+		// MOVQ GS:0(reg), reg           (4 bytes)
+		out[7] = 0x65
+		out[8] = rexW | byte(reg>>3)
+		out[9] = 0x8b
+		out[10] = byte((reg&7)<<3) | byte(reg&7)
+		// MOVQ 0(reg), reg              (3 bytes)
+		out[11] = rexW | byte(reg>>3)
+		out[12] = 0x8b
+		out[13] = byte((reg&7)<<3) | byte(reg&7)
+	case "darwin":
+		// MOVQ GS:0x30, reg
+		out[0] = 0x65
+		out[1] = rexW
+		out[2] = 0x8b
+		out[3] = 0x04 | byte((reg&7)<<3)
+		out[4] = 0x25
+		*(*int32)(unsafe.Pointer(&out[5])) = 0x30
+	default:
+		// Linux and other ELF hosts: MOVQ FS:-8, reg
+		out[0] = 0x64
+		out[1] = rexW
+		out[2] = 0x8b
+		out[3] = 0x04 | byte((reg&7)<<3)
+		out[4] = 0x25
+		*(*int32)(unsafe.Pointer(&out[5])) = -8
+	}
+	copy(b[:slot], out)
 }
 
 // Relocate applies all module relocations. It is shared by the Linux and
@@ -100,7 +184,11 @@ func Relocate(s *RelocState) {
 	if s.CanonicalOffs == nil {
 		s.CanonicalOffs = map[int32]uintptr{}
 	}
-	for _, r := range s.Relocs {
+	trace := os.Getenv("MYOS_LOAD_TRACE") != ""
+	for ri, r := range s.Relocs {
+		if trace && ri%20000 == 0 {
+			fmt.Fprintf(os.Stderr, "reloc %d/%d typ=%d sec=%d off=%d\n", ri, len(s.Relocs), r.Typ, r.Section, r.Offset)
+		}
 		site := s.Base + uintptr(r.Offset)
 		if r.Section == 1 {
 			site = s.DataBase + uintptr(r.Offset)
@@ -108,7 +196,13 @@ func Relocate(s *RelocState) {
 		var target uintptr
 		var hostTypeAddr uintptr
 		typ := r.Typ & 0x7fff
-		if typ == 23 || typ == 24 || typ == 10 || typ == 99 || typ == 25 {
+		// Marker / reachability relocations carry no code or data to patch:
+		// R_CALLIND (10), R_USEFIELD (21), R_USETYPE (22), R_USEIFACE (23),
+		// R_USEIFACEMETHOD (24), R_USENAMEDMETHOD (25), R_KEEP (27) and the
+		// DWARF/PE markers (99, 102). Real applications built from many
+		// third-party packages carry R_KEEP/R_USETYPE relocations that the tiny
+		// demo modules never produced.
+		if typ == 10 || typ == 21 || typ == 22 || typ == 23 || typ == 24 || typ == 25 || typ == 27 || typ == 99 || typ == 102 {
 			continue
 		}
 		if r.SymIndex != 0xffffffff && int(r.SymIndex) < len(s.SymAddr) {
@@ -150,7 +244,7 @@ func Relocate(s *RelocState) {
 			name := imp.Name
 			if name == "runtime.writeBarrier" {
 				start := site - 2
-				if *(*byte)(unsafe.Pointer(start)) != 0x83 || *(*byte)(unsafe.Pointer(start+1)) != 0x3d {
+				if *(*byte)(unsafe.Pointer(start)) != 0x83 || *(*byte)(unsafe.Pointer(start + 1)) != 0x3d {
 					panic("unexpected writeBarrier instruction")
 				}
 				exp, ok := s.Exports[name]
@@ -176,11 +270,20 @@ func Relocate(s *RelocState) {
 			if typ == 23 {
 				continue
 			}
+			if typ == 15 { // R_TLS_LE: crossos placeholder / native TLS instruction
+				s.patchTLS(site)
+				continue
+			}
 			exp, ok := s.Exports[name]
+			fromDep := false
+			if !ok {
+				exp, ok = s.DepExports[name]
+				fromDep = ok
+			}
 			if !ok {
 				panic("unresolved host export: " + name)
 			}
-			if s.SigAware {
+			if s.SigAware && !fromDep {
 				if hsig, ok := s.HostSigs[name]; ok && hsig != "" {
 					if imp.Sig == "" {
 						panic("missing ABI signature for " + name)
@@ -216,9 +319,16 @@ func Relocate(s *RelocState) {
 				target = tramp
 			}
 		}
+		if trace && r.SymIndex != 0xffffffff && int(r.SymIndex) < len(s.Syms) && strings.HasPrefix(s.Syms[r.SymIndex].Name, "myos/asm") {
+			fmt.Fprintf(os.Stderr, "trace: reloc site=%#x typ=%d target=%#x name=%s\n", site, typ, target, s.Syms[r.SymIndex].Name)
+		}
 		switch typ {
 		case 7, 14:
-			*(*int32)(unsafe.Pointer(site)) = int32(int64(target) + r.Addend - int64(site+4))
+			delta := int64(target) + r.Addend - int64(site+4)
+			if delta < -(1<<31) || delta > (1<<31)-1 {
+				panic(fmt.Sprintf("relocation overflow: type %d target %#x site %#x delta %d (modules must stay within +/-2GB for RIP-relative references)", typ, target, site, delta))
+			}
+			*(*int32)(unsafe.Pointer(site)) = int32(delta)
 		case 1:
 			*(*uint64)(unsafe.Pointer(site)) = uint64(target) + uint64(r.Addend)
 		case 5, 26:

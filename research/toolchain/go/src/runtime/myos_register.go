@@ -53,6 +53,42 @@ var MyOSDebugItab bool
 // MyOSSetDebugItab toggles the itab diagnostic output.
 func MyOSSetDebugItab(v bool) { MyOSDebugItab = v }
 
+// moduleToTypelinks maps from moduledata to the type descriptors named by its
+// typelinks. Go 1.27 has this upstream; the Go 1.26 runtime's typelinks are
+// []int32 offsets from md.types, so the MyOS 1.26 fork provides the same
+// helper here (used by the module type canonicalization below).
+var (
+	moduleToTypelinks     map[*moduledata][]*_type
+	moduleToTypelinksLock mutex
+)
+
+func moduleTypelinks(md *moduledata) []*_type {
+	lock(&moduleToTypelinksLock)
+	if typelinks, ok := moduleToTypelinks[md]; ok {
+		unlock(&moduleToTypelinksLock)
+		return typelinks
+	}
+	ret := make([]*_type, 0, len(md.typelinks))
+	for _, tl := range md.typelinks {
+		ret = append(ret, (*_type)(unsafe.Pointer(md.types+uintptr(tl))))
+	}
+	if moduleToTypelinks == nil {
+		moduleToTypelinks = make(map[*moduledata][]*_type)
+	}
+	moduleToTypelinks[md] = ret
+	unlock(&moduleToTypelinksLock)
+	return ret
+}
+
+// addModuleItabs adds the pre-compiled itabs from md to the itab hash table.
+// Go 1.27 reads them from the linker-emitted itab region (itaboffset/itabsize);
+// the Go 1.26 moduledata carries them as md.itablinks.
+func addModuleItabs(md *moduledata) {
+	for _, i := range md.itablinks {
+		itabAdd(i)
+	}
+}
+
 // MyOSRegisterModule is a prototype fork hook. It links a module's
 // moduledata into the runtime chain and publishes its metadata.
 // The production version must run under the appropriate world stop and
@@ -76,9 +112,7 @@ func MyOSRegisterModule(p unsafe.Pointer) {
 	pluginftabverify(md)
 	moduledataverify1(md)
 	lock(&itabLock)
-	for _, i := range md.itablinks {
-		itabAdd(i)
-	}
+	addModuleItabs(md)
 	unlock(&itabLock)
 	startTheWorld(w)
 }
@@ -355,6 +389,21 @@ func MyOSModuleInUse(p unsafe.Pointer, base, size uintptr, skips []uintptr) bool
 	return inUse
 }
 
+// myosDropModuleTypelinks removes the runtime's per-module typelink cache entry
+// for md and clears its pointer slots so the module's type descriptors are not
+// retained by runtime caches during a restricted unload. The cache is rebuilt
+// lazily (and by MyOSRestoreModuleUnload on refusal).
+func myosDropModuleTypelinks(md *moduledata) {
+	lock(&moduleToTypelinksLock)
+	if sl, ok := moduleToTypelinks[md]; ok {
+		for i := range sl {
+			sl[i] = nil
+		}
+		delete(moduleToTypelinks, md)
+	}
+	unlock(&moduleToTypelinksLock)
+}
+
 func myosDropTypemap(md *moduledata) {
 	if md.typemap == nil {
 		return
@@ -475,6 +524,7 @@ func MyOSPrepareModuleUnload(p unsafe.Pointer) unsafe.Pointer {
 	removed := myosRemoveModuleItabs(md)
 	had := md.typemap != nil
 	myosDropTypemap(md)
+	myosDropModuleTypelinks(md)
 	tok := (*myosPreparedUnload)(persistentalloc(unsafe.Sizeof(myosPreparedUnload{}), unsafe.Sizeof(uintptr(0)), &memstats.other_sys))
 	tok.md = md
 	tok.prev, tok.next = myosUnlinkModuleLocked(md)
@@ -573,6 +623,7 @@ func MyOSUnregisterModule(p unsafe.Pointer) {
 	w := stopTheWorld(stwUnknown)
 	md := (*moduledata)(p)
 	myosDropTypemap(md)
+	myosDropModuleTypelinks(md)
 	myosUnlinkModuleLocked(md)
 	myosUnpinModule(md)
 	startTheWorld(w)
@@ -636,14 +687,11 @@ func myosTypelinksInitModule(md *moduledata) {
 		fam := myosModuleFamily(prev)
 		isHost := prev == &firstmoduledata
 		for _, tl := range prev.typelinks {
-			var t *_type
-			if prev.typemap == nil {
-				t = (*_type)(unsafe.Pointer(prev.types + uintptr(tl)))
-			} else {
-				t = prev.typemap[typeOff(tl)]
-			}
-			if t == nil {
-				continue
+			t := (*_type)(unsafe.Pointer(prev.types + uintptr(tl)))
+			if prev.typemap != nil {
+				if ct := prev.typemap[typeOff(tl)]; ct != nil {
+					t = ct
+				}
 			}
 			found := false
 			for _, c := range typehash[t.Hash] {
@@ -658,16 +706,17 @@ func myosTypelinksInitModule(md *moduledata) {
 		}
 	}
 	family := myosModuleFamily(md)
+	mdTypelinks := md.typelinks
 	if md.typemap == nil {
-		tm := make(map[typeOff]*_type, len(md.typelinks))
+		tm := make(map[typeOff]*_type, len(mdTypelinks))
 		pinnedTypemaps = append(pinnedTypemaps, tm)
 		pinnedTypemapOwners = append(pinnedTypemapOwners, md)
 		md.typemap = tm
 	}
-	for _, tl := range md.typelinks {
+	for _, tl := range mdTypelinks {
 		t := (*_type)(unsafe.Pointer(md.types + uintptr(tl)))
-		private := myosIsModulePrivate(t)
 		set := t
+		private := myosIsModulePrivate(t)
 		for _, c := range typehash[t.Hash] {
 			// Unnamed / stdlib-generated types only unify inside the same
 			// module family or with the host; module-private types and
@@ -719,11 +768,11 @@ func MyOSHostTypes() []unsafe.Pointer {
 	seen := make(map[*_type]bool)
 	for _, md := range activeModules() {
 		for _, tl := range md.typelinks {
-			var t *_type
-			if md.typemap == nil {
-				t = (*_type)(unsafe.Pointer(md.types + uintptr(tl)))
-			} else {
-				t = md.typemap[typeOff(tl)]
+			t := (*_type)(unsafe.Pointer(md.types + uintptr(tl)))
+			if md.typemap != nil {
+				if ct := md.typemap[typeOff(tl)]; ct != nil {
+					t = ct
+				}
 			}
 			if t == nil || seen[t] {
 				continue

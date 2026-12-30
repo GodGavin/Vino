@@ -38,6 +38,7 @@ import (
 	"cmd/internal/sys"
 	"cmd/internal/telemetry/counter"
 	"cmd/link/internal/benchmark"
+	"cmd/link/internal/loader"
 	"flag"
 	"internal/buildcfg"
 	"log"
@@ -214,6 +215,7 @@ func Main(arch *sys.Arch, theArch Arch) {
 	objabi.Flagfn1("importcfg", "read import configuration from `file`", ctxt.readImportCfg)
 
 	objabi.Flagparse(usage)
+	loader.AllowMissingBuiltin = *flagMyOSModuleLink
 	counter.CountFlags("link/flag:", *flag.CommandLine)
 
 	if ctxt.Debugvlog > 0 {
@@ -242,6 +244,13 @@ func Main(arch *sys.Arch, theArch Arch) {
 	}
 	if ctxt.HeadType == objabi.Hunknown {
 		ctxt.HeadType.Set(buildcfg.GOOS)
+	}
+	if *flagMyOSModuleLink && ctxt.HeadType == objabi.Hmyos {
+		// Module link mode links module objects against the crossos contract
+		// stubs (all stdlib/runtime references stay unresolved imports). The
+		// metadata executable is only a container used to extract pclntab and
+		// rodata; write it as ELF, no OS stdlib code is linked in.
+		ctxt.HeadType = objabi.Hlinux
 	}
 
 	if !*flagAslr && ctxt.BuildMode != BuildModeCShared {

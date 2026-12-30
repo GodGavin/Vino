@@ -254,16 +254,7 @@ func (fd *FD) writeUnlock() {
 // readWriteLock adds a reference to fd and locks fd for reading and writing.
 // It returns an error when fd cannot be used for reading and writing.
 func (fd *FD) readWriteLock() error {
-	if !fd.fdmu.rwlock(true) {
-		return errClosing(fd.isFile)
-	}
-	if !fd.fdmu.rwlock(false) {
-		// The fd was closed while we were waiting for the write lock. Drop
-		// the read lock/ref taken above; otherwise Close waits forever on
-		// csema for a reference that no goroutine will ever release.
-		if fd.fdmu.rwunlock(true) {
-			fd.destroy()
-		}
+	if !fd.fdmu.rwlock(true) || !fd.fdmu.rwlock(false) {
 		return errClosing(fd.isFile)
 	}
 	return nil

@@ -1,20 +1,20 @@
 # MyOS 模块语料清单（Module Corpus）
 
-本文档列出仓库中已构建并验证的可移植 `.myx` 镜像及逐项验证点；README 只保留摘要与入口。
+本文档列出仓库中已构建并验证的crossos `.myx` 镜像及逐项验证点；README 只保留摘要与入口。
 
-- 镜像目录：`research/proto/build/`；全部 60 个可移植镜像已在 Linux、Windows、macOS（darwin/amd64，`darwin-native` run 51833942697）三端验证（Linux/Windows 标记 `meta-image-linux-ok`/`meta-image-ok`，macOS 标记 `meta-image-darwin-ok`）；**示例模块源码**：`research/proto/prog*`（90+ 模块，293 个 `.go`/`go.mod`；`progN` 对应 `modN`）
-- 从源码重建全部镜像：[research/verify/rebuild-portable-images.py](<research/verify/rebuild-portable-images.py>)；重建 demo 4 镜像：[research/verify/build-demo-modules.sh](<research/verify/build-demo-modules.sh>)
-- 哈希清单：[research/verify/portable-image-hashes.txt](<research/verify/portable-image-hashes.txt>)（62 个镜像；`bash research/verify/check-image-hashes.sh` 校验）
+- 镜像目录：`research/proto/build/`（Go 1.27.5 fork 重建）；全部 60 个crossos镜像已在 Linux、Windows、macOS（darwin/amd64，`darwin-native` run 51833942697）三端验证（Linux/Windows 标记 `meta-image-linux-ok`/`meta-image-ok`，macOS 标记 `meta-image-darwin-ok`）；**示例模块源码**：`research/proto/prog*`（90+ 模块，293 个 `.go`/`go.mod`；`progN` 对应 `modN`）
+- 从源码重建全部镜像：[research/verify/rebuild-crossos-images.py](<research/verify/rebuild-crossos-images.py>)；重建 demo 4 镜像：[research/verify/build-demo-modules.sh](<research/verify/build-demo-modules.sh>)
+- 哈希清单：[research/verify/crossos-image-hashes.txt](<research/verify/crossos-image-hashes.txt>)（62 个镜像；`bash research/verify/check-image-hashes.sh` 校验）
 - 逐项验证脚本：[research/verify/run-linux-native.sh](<research/verify/run-linux-native.sh>)、[research/verify/run-windows-native.ps1](<research/verify/run-windows-native.ps1>)
 - 完整验证记录：[MyOS原生模块原型验证报告.md](<MyOS原生模块原型验证报告.md>)
 - 模块管理 demo 新语料：`mod95`（模块 stdout/stderr/log 输出）、`mod96`（模块 `os.Exit(7)` 被宿主拦截）、`mod97`（模块 panic 被宿主隔离）、`mod98`（读自己 stdin 行并回显，测试每模块独立 stdin/stdout）；`research/verify/module-ctl-output-demo.txt` 演示行模式下 `[gen N] ` 前缀输出隔离、`input`/`eof` 喂 stdin、`os.Exit`/panic 隔离；`research/verify/module-ctl-demo.txt` 演示 15 步管理命令；`cmd/myoscore` 单元测试用假终端验证全屏多路复用控制台与管理/模块 I/O 分离；旧 `mod95-97` 与 live/HTTP 演示已随设计调整移除。
-- Go 自带测试套件（与上面的 `.myx` 语料是两套测试）：由 [research/verify/run-go-tests.sh](<research/verify/run-go-tests.sh>) 运行 `go tool dist test`（std + runtime + cmd + 特殊测试），三端 CI 在 `.myx` 测试后执行；见 README “Go 自带测试（上游测试套件）” 与验证报告 1.166。
+- Go 自带测试套件（与上面的 `.myx` 语料是两套测试）：由 [research/verify/run-go-tests.sh](<research/verify/run-go-tests.sh>) 运行 `go tool dist test`（std + runtime + cmd + 特殊测试），三端 CI 在 `.myx` 测试后执行；见 README “Go 自带测试（上游测试套件）” 与验证报告 1.168。
 
 ## 镜像列表
 
 `mod8 mod30 mod31 mod32 mod14 mod33 mod35 mod36 mod37 mod38 mod39 mod40 mod41 mod42 mod44 mod45 mod46 mod47 mod51 mod52 mod53 mod54 mod55 mod56 mod57 mod58 mod59 mod60 mod61 mod62 mod63 mod64 mod65 mod66 mod67 mod68 mod69 mod70 mod71 mod72 mod73 mod74 mod75 mod76 mod77 mod78 mod79a mod79b mod80 mod81 mod84 mod86 mod87 mod88 mod89 mod90 mod91 mod92 mod93 mod94 mod85a mod85b`
 
-> `mod85a`/`mod85b` 是跨代类型/itab 身份验证对；其余 60 个为可移植语料。`mod79a`/`mod79b` 同时用于热更新、路由、引用、排空、退役、卸载和 `ctl` demo。
+> `mod85a`/`mod85b` 是跨代类型/itab 身份验证对；其余 60 个为crossos语料。`mod79a`/`mod79b` 同时用于热更新、路由、引用、排空、退役、卸载和 `ctl` demo。
 
 ## 逐项验证点（英文原文，与代码/CI 输出一致）
 
@@ -50,10 +50,10 @@
 ## 运行方式
 
 ```bash
-# Linux：逐个运行 60 个可移植镜像 + 专项检查
+# Linux：逐个运行 60 个crossos镜像 + 专项检查
 bash research/verify/run-linux-native.sh
 
-# Windows：逐个运行 60 个可移植镜像 + 专项检查
+# Windows：逐个运行 60 个crossos镜像 + 专项检查
 pwsh -File research/verify/run-windows-native.ps1
 ```
 

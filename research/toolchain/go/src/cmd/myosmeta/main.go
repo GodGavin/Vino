@@ -7,35 +7,36 @@
 package main
 
 import (
-	_ "compress/gzip"
-	_ "context"
-	_ "crypto/rand"
-	_ "crypto/sha256"
-	_ "encoding/base64"
-	_ "encoding/hex"
-	"encoding/json"
-	_ "io"
-	_ "net"
-	_ "regexp"
-	_ "sort"
-	_ "sync/atomic"
 	"bytes"
 	"cmd/myoscore"
 	"cmd/myosmeta/mod46"
+	_ "compress/gzip"
+	_ "context"
+	_ "crypto/rand"
 	"crypto/sha256"
+	_ "crypto/sha256"
 	"debug/pe"
+	_ "encoding/base64"
 	"encoding/binary"
+	_ "encoding/hex"
+	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"fmt"
 	"internal/abi"
 	"internal/poll"
+	_ "io"
+	_ "net"
 	"os"
 	"reflect"
+	_ "regexp"
 	"runtime"
 	"runtime/debug"
 	"sort"
+	_ "sort"
 	"strings"
-	"time"
+	_ "sync/atomic"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -53,13 +54,12 @@ func hostManifestPath() string {
 	return "/init.myosmanifest"
 }
 
-
 //go:linkname runtimeGetItab runtime.getitab
 func runtimeGetItab(inter *abi.InterfaceType, typ *abi.Type, canfail bool) *abi.ITab
 
 type typeAssertionErrorMirror struct {
 	iface, concrete, asserted unsafe.Pointer
-	missingMethod           string
+	missingMethod             string
 }
 
 func tryGetItab(inter *abi.InterfaceType, typ *abi.Type) (it *abi.ITab, msg string) {
@@ -85,6 +85,7 @@ func hostEqualFunc(t reflect.Type) uintptr {
 	at := (*abi.Type)(unsafe.Pointer(hostTypePtr(t)))
 	return *(*uintptr)(unsafe.Pointer(&at.Equal))
 }
+
 var hostMemequal0Func = hostMemequal0
 
 func hostMemequal0Funcval() uintptr {
@@ -93,12 +94,11 @@ func hostMemequal0Funcval() uintptr {
 
 type hostExport = myoscore.HostExport
 
-
 func hostExports(syms map[string]uintptr, hostBase uintptr, manifest *myoscore.Manifest) map[string]hostExport {
 	manual := map[string]hostExport{
-		"runtime.memequal0·f":      {ABI: 0, Addr: hostMemequal0Funcval()},
-		"runtime.memequal64·f":     {ABI: 0, Addr: hostEqualFunc(reflect.TypeOf(0))},
-		"runtime.interequal·f":     {ABI: 0, Addr: hostEqualFunc(reflect.TypeOf((*any)(nil)).Elem())},
+		"runtime.memequal0·f":  {ABI: 0, Addr: hostMemequal0Funcval()},
+		"runtime.memequal64·f": {ABI: 0, Addr: hostEqualFunc(reflect.TypeOf(0))},
+		"runtime.interequal·f": {ABI: 0, Addr: hostEqualFunc(reflect.TypeOf((*any)(nil)).Elem())},
 	}
 	return myoscore.BuildHostExports(syms, hostBase, manifest, manual)
 }
@@ -174,6 +174,7 @@ var hostGCBits02 = [8]byte{0x02}
 var hostGCBits04 = [8]byte{0x04}
 var hostGCBits0f06 = [8]byte{0x0f, 0x06}
 var hostI mod46.I = mod46.MakeI()
+
 func forceInterface() int {
 	return hostI.M()
 }
@@ -258,7 +259,28 @@ func mapMemory(size uintptr, anchor uintptr) (uintptr, syscall.Handle, error) {
 	if err != nil {
 		return 0, 0, err
 	}
+	// Modules reference each other's data with 32-bit RIP-relative (R_PCREL)
+	// relocations, so every module must stay within +/-2GB of every other
+	// module AND of the host symbols it imports directly (host data/types).
+	// Place modules in a compact window on one side of the anchor: anchor +
+	// 0x10000000 + k*0x4000000 (64MB stride). The first ~15 modules then live
+	// in a 1GB window within 1.3GB of the anchor, so cross-module and
+	// module->host R_PCREL offsets always fit in int32. (Earlier code tried
+	// +/-0x40000000 first: with two modules the second landed 2GB away from
+	// the first and cross-module data reads silently overflowed.)
+	const (
+		winBase  = 0x10000000
+		winStep  = 0x04000000
+		winSlots = 15
+	)
+	var cands []int64
+	for k := 0; k < winSlots; k++ {
+		cands = append(cands, winBase+int64(k)*winStep)
+	}
 	for _, delta := range []int64{0x40000000, -0x40000000, 0x20000000, -0x20000000, 0x10000000, -0x10000000} {
+		cands = append(cands, delta)
+	}
+	for _, delta := range cands {
 		c := int64(anchor) + delta
 		if c < 0x10000 || c > 0x7fff00000000 {
 			continue
@@ -283,7 +305,6 @@ func mapMemory(size uintptr, anchor uintptr) (uintptr, syscall.Handle, error) {
 	}
 	return addr, h, nil
 }
-func alignUp(x, a uintptr) uintptr { return (x + a - 1) &^ (a - 1) }
 
 type pcHeader = myoscore.PCHeader
 type functab = myoscore.Functab
@@ -297,15 +318,49 @@ type itab = myoscore.Itab
 type _type = myoscore.Type
 type moduledata = myoscore.ModuleData
 
-
 var (
-	gcDummy       byte
-	moduleGCMasks [][]byte
-	loadedModules []*loadedModule
-	unloadTestRef uintptr
+	gcDummy           byte
+	moduleGCMasks     [][]byte
+	loadedModules     []*loadedModule
+	unloadTestRef     uintptr
 	unloadTestClosure func()
-	unloadTestSlice []unsafe.Pointer
+	unloadTestSlice   []unsafe.Pointer
 )
+
+func alignUp(x, a uintptr) uintptr { return (x + a - 1) &^ (a - 1) }
+
+func scratchBudget(img myImage) (typeSlotBytes, trampBytes uintptr) {
+	nTypes, nTramps := 0, 0
+	seenTypes := map[string]bool{}
+	for _, r := range img.relocs {
+		typ := r.typ & 0x7fff
+		name := ""
+		if r.symIndex != 0xffffffff && int(r.symIndex) < len(img.syms) {
+			name = img.syms[r.symIndex].name
+		} else if r.importIdx != 0xffffffff && int(r.importIdx) < len(img.imports) {
+			name = img.imports[r.importIdx].name
+		}
+		if typ == 14 && strings.HasPrefix(name, "type:") {
+			if !seenTypes[name] {
+				seenTypes[name] = true
+				nTypes++
+			}
+		}
+		if r.importIdx != 0xffffffff && int(r.importIdx) < len(img.imports) {
+			iname := img.imports[r.importIdx].name
+			if iname == "runtime.writeBarrier" {
+				nTramps++
+			} else if typ == 7 && !strings.HasPrefix(iname, "type:") && iname != "runtime.morestack" && iname != "runtime.morestack_noctxt" {
+				nTramps++
+			}
+		}
+	}
+	// Over-provision: one 8-byte slot per distinct host-type name used by a
+	// type-load reloc (module-local names included, they cost nothing) and one
+	// 16-byte trampoline per host-call reloc (not just per distinct name) plus
+	// one per writeBarrier site and 32 spare trampolines.
+	return alignUp(uintptr(8*(nTypes+32)), 16), alignUp(uintptr(16*(nTramps+32)), 16)
+}
 
 func findFunc(pcln []byte, name string) (funcoff, entryoff, size uint32) {
 	return myoscore.FindFunc(pcln, name)
@@ -317,10 +372,10 @@ func findFuncMaybe(pcln []byte, name string) (funcoff, entryoff, size uint32, ok
 
 type imgSection struct{ data []byte }
 type imgSymbol struct {
-	name             string
-	section          uint32
-	offset, size     uint64
-	kind, abi        uint32
+	name         string
+	section      uint32
+	offset, size uint64
+	kind, abi    uint32
 }
 type imgImport struct {
 	name string
@@ -328,23 +383,32 @@ type imgImport struct {
 	sig  string
 }
 type imgReloc struct {
-	section            uint32
-	offset             uint64
-	typ                uint32
+	section             uint32
+	offset              uint64
+	typ                 uint32
 	symIndex, importIdx uint32
-	addend             int64
+	addend              int64
 }
 type myImage struct {
-	sections    []imgSection
-	syms        []imgSymbol
-	imports     []imgImport
-	relocs      []imgReloc
-	sigAware    bool
-	target      string
-	abi         string
-	pclntab     []byte
+	sections     []imgSection
+	syms         []imgSymbol
+	imports      []imgImport
+	relocs       []imgReloc
+	sigAware     bool
+	target       string
+	host         string
+	abiMode      string
+	goos         string
+	moduleName   string
+	deps         []myoscore.ImageDep
+	abi          string
+	pclntab      []byte
 	gofuncOffset int
-	entry       int
+	entry        int
+	// Go 1.27 contiguous types region metadata (image record 11).
+	typeDescLen uint64
+	itabOffset  uint64
+	itabSize    uint64
 }
 
 func buildDataGCMask(img myImage, dataLen int) bitvector {
@@ -386,11 +450,21 @@ func (b *imageBuilder) AddImportSig(name, sig string) {
 func (b *imageBuilder) AddReloc(section uint32, offset uint64, typ uint32, symIndex, importIdx uint32, addend int64) {
 	b.img.relocs = append(b.img.relocs, imgReloc{section: section, offset: offset, typ: typ, symIndex: symIndex, importIdx: importIdx, addend: addend})
 }
-func (b *imageBuilder) SetTarget(target string) { b.img.target = target }
-func (b *imageBuilder) SetABI(abi string) { b.img.abi = abi }
-func (b *imageBuilder) SetPclntab(data []byte)  { b.img.pclntab = data }
-func (b *imageBuilder) SetGofuncOffset(off int) { b.img.gofuncOffset = off }
-func (b *imageBuilder) SetEntry(entry int)      { b.img.entry = entry }
+func (b *imageBuilder) SetTarget(target string)       { b.img.target = target }
+func (b *imageBuilder) SetHost(host string)           { b.img.host = host }
+func (b *imageBuilder) SetAbiMode(abi string)         { b.img.abiMode = abi }
+func (b *imageBuilder) SetGoos(goos string)           { b.img.goos = goos }
+func (b *imageBuilder) SetModuleName(n string)        { b.img.moduleName = n }
+func (b *imageBuilder) SetDeps(d []myoscore.ImageDep) { b.img.deps = d }
+func (b *imageBuilder) SetABI(abi string)             { b.img.abi = abi }
+func (b *imageBuilder) SetPclntab(data []byte)        { b.img.pclntab = data }
+func (b *imageBuilder) SetGofuncOffset(off int)       { b.img.gofuncOffset = off }
+func (b *imageBuilder) SetEntry(entry int)            { b.img.entry = entry }
+func (b *imageBuilder) SetTypesInfo(typeDescLen, itabOffset, itabSize uint64) {
+	b.img.typeDescLen = typeDescLen
+	b.img.itabOffset = itabOffset
+	b.img.itabSize = itabSize
+}
 
 func loadImage(path string) myImage {
 	b, err := os.ReadFile(path)
@@ -403,6 +477,9 @@ func loadImage(path string) myImage {
 	}
 	if img.abi != "" && img.abi != runtime.Version()+"/"+runtime.GOARCH {
 		panic("ABI mismatch: image " + img.abi + " host " + runtime.Version() + "/" + runtime.GOARCH)
+	}
+	if err := myoscore.ValidateHost(img.target, img.host, img.abiMode, img.goos, runtime.GOOS, runtime.GOARCH); err != nil {
+		panic(err.Error())
 	}
 	return img
 }
@@ -485,17 +562,49 @@ func forceRecover() (r int) {
 	panic("force")
 }
 
+// moduleEntryAddr returns the module's entry function used by the host-side
+// conformance harness and benchmarks. Modules are normal Go programs (entry
+// main.main, which returns nothing); the tests drive the module's exported
+// function (main.Run / main.SumSlice / main.MaxInt / main.Save) by symbol.
+func moduleEntryAddr(lm *loadedModule) uintptr {
+	sym := "main.Run"
+	switch lm.moduleName {
+	case "myos/mod8":
+		sym = "main.SumSlice"
+	case "myos/mod14":
+		sym = "main.MaxInt"
+	case "myos/mod72", "myos/mod73", "myos/mod74":
+		sym = "main.Save"
+	}
+	if a, ok := lm.syms[sym]; ok {
+		return a
+	}
+	return lm.entryAddr
+}
+
+// moduleResultAddr returns the module function whose return value the
+// scripted host tests compare (main.Run). The image entry main.main returns
+// nothing.
+func moduleResultAddr(lm *loadedModule) uintptr {
+	if a, ok := lm.syms["main.Run"]; ok {
+		return a
+	}
+	return lm.entryAddr
+}
+
 type harnessEnv struct {
-	entryName string
-	entryAddr uintptr
+	entryName  string
+	moduleName string
+	entryAddr  uintptr
 	syms      map[string]uintptr
 	offsets   map[string]uint64
 	gcData    *uint8
 }
 
-func (e *harnessEnv) EntryName() string { return e.entryName }
-func (e *harnessEnv) EntryAddr() uintptr { return e.entryAddr }
-func (e *harnessEnv) Call(fn uintptr, a, b int) int { return callAdd(fn, a, b) }
+func (e *harnessEnv) EntryName() string                   { return e.entryName }
+func (e *harnessEnv) ModuleName() string                  { return e.moduleName }
+func (e *harnessEnv) EntryAddr() uintptr                  { return e.entryAddr }
+func (e *harnessEnv) Call(fn uintptr, a, b int) int       { return callAdd(fn, a, b) }
 func (e *harnessEnv) SymAddr(name string) (uintptr, bool) { v, ok := e.syms[name]; return v, ok }
 func (e *harnessEnv) SymInt(name string) (int, bool) {
 	v, ok := e.syms[name]
@@ -521,6 +630,12 @@ type loadedModule struct {
 	offsets      map[string]uint64
 	target       string
 	path         string
+	moduleName   string
+	host         string
+	imageSHA     string
+	exportABI    map[string]uint32
+	depRefs      []any
+	depLines     []string
 	pclnData     []byte
 	ftabData     []functab
 	findFuncData []byte
@@ -532,8 +647,8 @@ type loadedModule struct {
 }
 
 var (
-	createNamedPipeProc      = syscall.NewLazyDLL("kernel32.dll").NewProc("CreateNamedPipeW")
-	getOverlappedResultProc  = syscall.NewLazyDLL("kernel32.dll").NewProc("GetOverlappedResult")
+	createNamedPipeProc     = syscall.NewLazyDLL("kernel32.dll").NewProc("CreateNamedPipeW")
+	getOverlappedResultProc = syscall.NewLazyDLL("kernel32.dll").NewProc("GetOverlappedResult")
 )
 
 // windowsIOCPCancelSelfTest creates a connected named pipe, starts a pending
@@ -616,7 +731,47 @@ func (ctlHost) Unload(token any) (err error) {
 	if !ok {
 		return fmt.Errorf("bad module token")
 	}
+	for _, other := range loadedModules {
+		if other == nil || other == lm || other.md == nil {
+			continue
+		}
+		for _, d := range other.depRefs {
+			if d == lm {
+				return fmt.Errorf("dependency in use: module %s is required by loaded module %s; unload it first", lm.moduleName, other.moduleName)
+			}
+		}
+	}
 	return unloadModule(lm)
+}
+
+// Deps reports the module image's declared dependencies and how they resolved.
+func (ctlHost) Deps(token any) []string {
+	lm, ok := token.(*loadedModule)
+	if !ok {
+		return nil
+	}
+	return lm.depLines
+}
+
+// Dependents returns the module names of loaded modules that depend on lm.
+func (ctlHost) Dependents(token any) []string {
+	lm, ok := token.(*loadedModule)
+	if !ok {
+		return nil
+	}
+	var out []string
+	for _, other := range loadedModules {
+		if other == nil || other == lm || other.md == nil {
+			continue
+		}
+		for _, d := range other.depRefs {
+			if d == lm {
+				out = append(out, other.moduleName)
+				break
+			}
+		}
+	}
+	return out
 }
 func (ctlHost) Hold(addr uintptr) { ctlHeld = append(ctlHeld, unsafe.Pointer(addr)) }
 func (ctlHost) Drop(addr uintptr) {
@@ -773,7 +928,7 @@ func main() {
 		panic("no image")
 	}
 	if dynamic && len(loaded) == 1 {
-		fmt.Printf("dynamic-gen1=%d\n", callAdd(loaded[0].entryAddr, 0, 0))
+		fmt.Printf("dynamic-gen1=%d\n", callAdd(moduleResultAddr(loaded[0]), 0, 0))
 	}
 	fmt.Printf("hostBase=%x makeslice=%x morestack=%x export-makeslice=%x export-morestack=%x target=%q\n", hostBase, syms["runtime.makeslice"], syms["runtime.morestack_noctxt"], exports["runtime.makeslice"].Addr, exports["runtime.morestack_noctxt"].Addr, loaded[0].target)
 	if len(loaded) > 1 || (dynamic && len(paths) > 1) {
@@ -817,7 +972,7 @@ func main() {
 			if err != nil {
 				panic(err)
 			}
-			r := callAdd(modsByGen[g.ID].entryAddr, 0, 0)
+			r := callAdd(moduleResultAddr(modsByGen[g.ID]), 0, 0)
 			mgr.Release(g)
 			return r
 		}
@@ -825,7 +980,7 @@ func main() {
 		if err != nil {
 			panic(err)
 		}
-		fmt.Printf("hot-gen1=%d\n", callAdd(loaded[0].entryAddr, 0, 0))
+		fmt.Printf("hot-gen1=%d\n", callAdd(moduleResultAddr(loaded[0]), 0, 0))
 		if err := mgr.Switch(gens[1].ID); err != nil {
 			panic(err)
 		}
@@ -867,7 +1022,7 @@ func main() {
 				if err != nil {
 					panic(err)
 				}
-				r := callAdd(routeMods[g.ID].entryAddr, 0, 0)
+				r := callAdd(moduleResultAddr(routeMods[g.ID]), 0, 0)
 				rm.Release(g)
 				return r
 			}
@@ -920,6 +1075,7 @@ func main() {
 	entryAddr := lm.entryAddr
 	env := &harnessEnv{
 		entryName: entryName,
+		moduleName: lm.moduleName,
 		entryAddr: entryAddr,
 		syms:      lm.syms,
 		offsets:   lm.offsets,
@@ -935,7 +1091,7 @@ func main() {
 		return
 	}
 	if os.Getenv("MYOS_UNLOAD_REFUSE_TEST") != "" {
-		entry := lm.entryAddr
+		entry := moduleResultAddr(lm)
 		unloadTestSlice = []unsafe.Pointer{unsafe.Pointer(entry)}
 		err := unloadModule(lm)
 		unloadTestSlice = nil
@@ -949,14 +1105,64 @@ func main() {
 		return
 	}
 	if os.Getenv("MYOS_BENCH") != "" {
-		myoscore.RunBench(entryName, entryAddr, callAdd)
+		myoscore.RunBench(lm.moduleName, entryName, moduleEntryAddr(lm), callAdd)
 	}
+}
+
+// resolveModuleDeps builds the candidate list for a module's declared
+// dependencies from the already loaded modules and resolves them fail-closed.
+func resolveModuleDeps(img myImage, loaded []*loadedModule) (map[string]myoscore.HostExport, []any, []string, error) {
+	need := map[string]bool{}
+	for _, d := range img.deps {
+		need[d.Module] = true
+	}
+	var cands []myoscore.DepCandidate
+	for _, lm := range loaded {
+		if lm == nil || lm.md == nil || !need[lm.moduleName] {
+			continue
+		}
+		ex := make(map[string]myoscore.HostExport, len(lm.syms))
+		for name, addr := range lm.syms {
+			ex[name] = myoscore.HostExport{Addr: addr, ABI: lm.exportABI[name]}
+		}
+		if os.Getenv("MYOS_LOAD_TRACE") != "" {
+			for name, addr := range ex {
+				if strings.HasPrefix(name, "myos/") {
+					fmt.Fprintf(os.Stderr, "trace: dep candidate %s export %s=%x\n", lm.moduleName, name, addr)
+				}
+			}
+		}
+		cands = append(cands, myoscore.DepCandidate{Module: lm.moduleName, Host: lm.host, SHA: lm.imageSHA, Exports: ex, ABI: lm.exportABI, Ref: lm})
+	}
+	return myoscore.ResolveDeps(img.deps, runtime.GOOS, runtime.GOARCH, cands)
 }
 
 func loadModule(path string, exports map[string]hostExport) *loadedModule {
 	img := loadImage(path)
+	moduleName := img.moduleName
+	if moduleName == "" {
+		moduleName = img.target
+		if i := strings.IndexByte(moduleName, '/'); i > 0 {
+			moduleName = moduleName[:i]
+		}
+	}
+	imgHost := img.host
+	if imgHost == "" {
+		if img.target == "crossos" || img.target == "portable" {
+			imgHost = "crossos"
+		} else if i := strings.IndexByte(img.target, '/'); i > 0 {
+			imgHost = img.target[:i]
+		}
+	}
+	depExports, depRefs, depLines, depErr := resolveModuleDeps(img, loadedModules)
+	if depErr != nil {
+		panic("dependency: " + depErr.Error())
+	}
+	imageSHA := ""
 	if b, err := os.ReadFile(path); err == nil {
-		fmt.Printf("image-sha256=%x\n", sha256.Sum256(b))
+		sum := sha256.Sum256(b)
+		imageSHA = fmt.Sprintf("%x", sum)
+		fmt.Printf("image-sha256=%x\n", sum)
 	}
 	md := &moduledata{}
 	var pclnData []byte
@@ -973,12 +1179,17 @@ func loadModule(path string, exports map[string]hostExport) *loadedModule {
 	}
 	textSize := alignUp(uintptr(len(text)), 16)
 	dataSize := alignUp(uintptr(len(data)), 16)
-	mapSize := textSize + dataSize + uintptr(len(rodata)) + 4096
+	rodataSize := alignUp(uintptr(len(rodata)), 16)
+	typeSlotBytes, trampBytes := scratchBudget(img)
+	mapSize := textSize + dataSize + rodataSize + typeSlotBytes + trampBytes + 4096
 	base, h, err := mapMemory(mapSize, hostTypePtr(reflect.TypeOf(func() int { return 0 })))
 	if err != nil {
 		panic(err)
 	}
 	dataBase := base + textSize
+	if os.Getenv("MYOS_LOAD_TRACE") != "" {
+		fmt.Fprintf(os.Stderr, "trace: module=%s base=%x textSize=%x dataBase=%x mapSize=%x target=%s\n", moduleName, base, textSize, dataBase, mapSize, img.target)
+	}
 	rodataBase := uintptr(0)
 	copy(unsafe.Slice((*byte)(unsafe.Pointer(base)), len(text)), text)
 	copy(unsafe.Slice((*byte)(unsafe.Pointer(dataBase)), len(data)), data)
@@ -1026,7 +1237,13 @@ func loadModule(path string, exports map[string]hostExport) *loadedModule {
 			continue
 		}
 		if sz < uint32(s.size) {
-			panic("function size too small: " + s.name)
+			// Assembly stubs that come in through third-party packages (for
+			// example golang.org/x/sys/cpu.cpuid, whose object symbol size is
+			// padded past the pclntab function size) must not reject the whole
+			// module: the pclntab entry is authoritative for the function
+			// boundaries, and the larger object size is kept for the module's
+			// text range so Maxpc still covers the whole symbol.
+			sz = uint32(s.size)
 		}
 		off := uint32(s.offset)
 		binary.LittleEndian.PutUint32(pclnData[pclnOff+int(fc):], off)
@@ -1045,11 +1262,75 @@ func loadModule(path string, exports map[string]hostExport) *loadedModule {
 	}
 	ftabData = append(ftabData, functab{Entryoff: maxEnd, Funcoff: 0})
 	binary.LittleEndian.PutUint64(pclnData[8:], uint64(len(funcs)))
-	findFuncData = make([]byte, 20)
-	nextTypeSlot := base + textSize + uintptr(len(data))
-	nextTypeSlot = base + alignUp(uintptr(nextTypeSlot-base), 8)
-	nextTramp := base + textSize + uintptr(len(data)) + 256
-	nextTramp = base + alignUp(uintptr(nextTramp-base), 16)
+	// Build the findfunc bucket table for the module's whole text range (one
+	// 20-byte bucket per 4096 bytes, 16 subbuckets of 256 bytes; same scheme
+	// as the Go linker's findfunctab). The old single 20-byte table only
+	// covered tiny demo modules: with megabytes of text findfunc() indexed
+	// outside ftab while unwinding a module stack (fatal "index out of range").
+	buildFindFuncData := func(minOff, maxOff uint32) []byte {
+		const subBuckets = 16
+		const subBucketSize = 256 // abi.FuncTabBucketSize / subBuckets (bucket = 4096)
+		const bucketSize = subBucketSize * subBuckets
+		const noIdx = int32(0x7fffffff)
+		n := int32((maxOff - minOff + subBucketSize - 1) / subBucketSize)
+		nBuckets := int((maxOff - minOff + bucketSize - 1) / bucketSize)
+		if nBuckets < 1 {
+			nBuckets = 1
+		}
+		indexes := make([]int32, n)
+		for i := range indexes {
+			indexes[i] = noIdx
+		}
+		for i := range funcs {
+			p := funcs[i].offset
+			q := maxOff
+			if i+1 < len(funcs) {
+				q = funcs[i+1].offset
+			}
+			if q <= p {
+				q = p + 1
+			}
+			for off := p; off < q; off += subBucketSize {
+				k := int32((off - minOff) / subBucketSize)
+				if k >= 0 && k < n && indexes[k] > int32(i) {
+					indexes[k] = int32(i)
+				}
+			}
+			k := int32((q - 1 - minOff) / subBucketSize)
+			if k >= 0 && k < n && indexes[k] > int32(i) {
+				indexes[k] = int32(i)
+			}
+		}
+		out := make([]byte, nBuckets*20)
+		for b := 0; b < nBuckets; b++ {
+			base := indexes[b*subBuckets]
+			if base == noIdx {
+				base = 0
+			}
+			binary.LittleEndian.PutUint32(out[b*20:], uint32(base))
+			for j := 0; j < subBuckets && b*subBuckets+j < int(n); j++ {
+				idx := indexes[b*subBuckets+j]
+				v := byte(0)
+				if idx != noIdx && idx > base {
+					d := idx - base
+					if d > 255 {
+						d = 255 // scanning forward from an earlier index is still correct
+					}
+					v = byte(d)
+				}
+				out[b*20+4+j] = v
+			}
+		}
+		return out
+	}
+	findFuncData = buildFindFuncData(funcs[0].offset, maxEnd)
+	// The scratch area lives after the rodata copy: host-type slots
+	// first, then call trampolines (sized from the image, see
+	// scratchBudget).
+	scratchBase := dataBase + dataSize + rodataSize
+	nextTypeSlot := alignUp(scratchBase, 8)
+	nextTramp := alignUp(scratchBase+typeSlotBytes, 16)
+	trampLimit := nextTramp + trampBytes
 	// R_ADDROFF is section-relative in the Go linker (target offset within the
 	// types section), and the runtime resolves NameOff/TypeOff as md.Types+off.
 	// Compute the module types base before relocations so type descriptors encode
@@ -1080,11 +1361,13 @@ func loadModule(path string, exports map[string]hostExport) *loadedModule {
 	state := &myoscore.RelocState{
 		Base: base, DataBase: dataBase,
 		TextSize: uintptr(textSize), DataSize: uintptr(len(data)),
-		SymAddr: symAddr,
-		Exports: exports,
-		HostSigs: hostSigs, SigAware: img.sigAware,
+		SymAddr:    symAddr,
+		Exports:    exports,
+		DepExports: depExports,
+		HostSigs:   hostSigs, SigAware: img.sigAware,
 		TypesBase: typesBase, TypesLimit: typesLimit,
-		NextTypeSlot: nextTypeSlot, NextTramp: nextTramp,
+		HostOS: runtime.GOOS, Crossos: img.goos == "myos",
+		NextTypeSlot: nextTypeSlot, NextTramp: nextTramp, TrampLimit: trampLimit,
 	}
 	state.Syms = make([]myoscore.RelocSymbol, len(img.syms))
 	for i, s := range img.syms {
@@ -1098,8 +1381,17 @@ func loadModule(path string, exports map[string]hostExport) *loadedModule {
 	for i, r := range img.relocs {
 		state.Relocs[i] = myoscore.Reloc{Section: r.section, Offset: r.offset, Typ: r.typ, SymIndex: r.symIndex, ImportIdx: r.importIdx, Addend: r.addend}
 	}
+	if os.Getenv("MYOS_LOAD_TRACE") != "" {
+		fmt.Fprintf(os.Stderr, "trace: relocs=%d imports=%d syms=%d typeSlots=%d tramps=%d\n", len(state.Relocs), len(state.Imports), len(state.Syms), len(state.TypeSlots), len(state.Tramps))
+	}
 	myoscore.Relocate(state)
+	if os.Getenv("MYOS_LOAD_TRACE") != "" {
+		fmt.Fprintf(os.Stderr, "trace: relocate done typeSlots=%d tramps=%d canon=%d\n", len(state.TypeSlots), len(state.Tramps), len(state.CanonicalOffs))
+	}
 	canonicalOffs := state.CanonicalOffs
+	if os.Getenv("MYOS_LOAD_TRACE") != "" {
+		fmt.Fprintln(os.Stderr, "trace: init module types/moduledata")
+	}
 	modName := entryName[:strings.LastIndex(entryName, ".")]
 	pluginPath := "myos/module/" + strings.TrimPrefix(modName, "myos/")
 	var moduleItabLinks []*itab
@@ -1113,14 +1405,24 @@ func loadModule(path string, exports map[string]hostExport) *loadedModule {
 		FuncnameOff: funcnameOff, CuOff: cuOff, FiletabOff: filetabOff, PctabOff: pctabOff, PclnOff: pclnOff,
 		GofuncOffset: img.gofuncOffset,
 		Rodata:       rodataBase,
-		Base: base, DataBase: dataBase, TextSize: uintptr(textSize), DataSize: uintptr(len(data)),
+		Base:         base, DataBase: dataBase, TextSize: uintptr(textSize), DataSize: uintptr(len(data)),
 		Minpc: base + uintptr(funcs[0].offset), Maxpc: base + uintptr(maxEnd),
 		TypesBase: typesBase, TypesEnd: typesLimit, Typelinks: typelinks,
+		TypeDescLen: uintptr(img.typeDescLen), ItabOffset: uintptr(img.itabOffset), ItabSize: uintptr(img.itabSize),
 		CanonicalOffs: canonicalOffs, GcDataMask: buildDataGCMask(img, len(data)),
 		ItabLinks: moduleItabLinks, PluginPath: pluginPath, ModuleName: modName,
 	})
+	if os.Getenv("MYOS_LOAD_TRACE") != "" {
+		fmt.Fprintln(os.Stderr, "trace: moduledata built")
+	}
 	myoscore.PatchCanonicalTypeRefs(state, unsafe.Pointer(md), typeMin)
+	if os.Getenv("MYOS_LOAD_TRACE") != "" {
+		fmt.Fprintln(os.Stderr, "trace: canonical type refs patched")
+	}
 	myoscore.PatchCanonicalItabRefs(state, unsafe.Pointer(md))
+	if os.Getenv("MYOS_LOAD_TRACE") != "" {
+		fmt.Fprintln(os.Stderr, "trace: canonical itab refs patched")
+	}
 	// Run every module package init task in dependency order before the entry point.
 	{
 		initSyms := make([]myoscore.InitSymbol, len(img.syms))
@@ -1132,11 +1434,18 @@ func loadModule(path string, exports map[string]hostExport) *loadedModule {
 			initRelocs[i] = myoscore.InitReloc{Section: r.section, Offset: r.offset, Typ: r.typ, SymIndex: r.symIndex}
 		}
 		total := 0
-		for _, ti := range myoscore.InitTaskOrder(initSyms, initRelocs) {
+		order := myoscore.InitTaskOrder(initSyms, initRelocs)
+		if os.Getenv("MYOS_LOAD_TRACE") != "" {
+			fmt.Fprintln(os.Stderr, "trace: init tasks", len(order))
+		}
+		for k, ti := range order {
 			p := unsafe.Pointer(symAddr[ti])
 			nfns := *(*uint32)(unsafe.Add(p, 4))
 			if nfns == 0 {
 				continue
+			}
+			if os.Getenv("MYOS_LOAD_TRACE") != "" {
+				fmt.Fprintln(os.Stderr, "trace: init", k, "/", len(order), initSyms[ti].Name, nfns)
 			}
 			runtime.MyOSRunInitTask(p)
 			total += int(nfns)
@@ -1147,10 +1456,12 @@ func loadModule(path string, exports map[string]hostExport) *loadedModule {
 	}
 	symByName := make(map[string]uintptr, len(img.syms))
 	symOffsets := make(map[string]uint64, len(img.syms))
+	exportABI := make(map[string]uint32, len(img.syms))
 	for i, s := range img.syms {
 		if _, ok := symByName[s.name]; !ok {
 			symByName[s.name] = symAddr[i]
 			symOffsets[s.name] = s.offset
+			exportABI[s.name] = s.abi
 		}
 	}
 	var scanSkips []uintptr
@@ -1189,6 +1500,12 @@ func loadModule(path string, exports map[string]hostExport) *loadedModule {
 		offsets:      symOffsets,
 		target:       img.target,
 		path:         path,
+		moduleName:   moduleName,
+		host:         imgHost,
+		imageSHA:     imageSHA,
+		exportABI:    exportABI,
+		depRefs:      depRefs,
+		depLines:     depLines,
 		pclnData:     pclnData,
 		ftabData:     ftabData,
 		findFuncData: findFuncData,
@@ -1251,6 +1568,7 @@ func unloadModule(lm *loadedModule) error {
 	}
 	md := lm.md
 	json.MyOSPurgeModuleCaches(md.Types, md.Etypes)
+	jsonv2.MyOSPurgeModuleCaches(md.Types, md.Etypes)
 	reflect.MyOSPurgeModuleCaches(md.Types, md.Etypes)
 	base := lm.base
 	size := lm.mapSize
@@ -1259,9 +1577,8 @@ func unloadModule(lm *loadedModule) error {
 	path := lm.path
 	tok := runtime.MyOSPrepareModuleUnload(unsafe.Pointer(md))
 	skips := append([]uintptr(nil), lm.scanSkips...)
-	if len(lm.md.Itablinks) > 0 {
-		lo := uintptr(unsafe.Pointer(&lm.md.Itablinks[0]))
-		skips = append(skips, lo, lo+uintptr(cap(lm.md.Itablinks))*unsafe.Sizeof(lm.md.Itablinks[0]))
+	if lo, hi := myoscore.ModuleItabLinkRange(lm.md); hi > lo {
+		skips = append(skips, lo, hi)
 	}
 	addSkipBytes := func(b []byte) {
 		if len(b) > 0 {
@@ -1287,9 +1604,15 @@ func unloadModule(lm *loadedModule) error {
 	lm.mapHandle = 0
 	lm.syms = nil
 	lm.offsets = nil
-	lm.pclnData = nil
-	lm.ftabData = nil
-	lm.findFuncData = nil
+	// pclnData / ftabData / findFuncData are heap copies owned by the loader and
+	// must stay referenced while the unload is undecided: the runtime's findfunc
+	// reads them through the module's ftab/findfunctab (moduledata.Findfunctab
+	// is a uintptr, so the GC does not keep that buffer alive through md; a
+	// refused unload + debug.FreeOSMemory would free it and the next stack
+	// growth/traceback of module code dies with "fatal error: index out of
+	// range" in findfunc). Only the mapped image slice (mem) points into the
+	// mapping and is dropped for the reference scan.
+	mem := lm.mem
 	lm.mem = nil
 	runtime.GC()
 	runtime.GC()
@@ -1301,6 +1624,7 @@ func unloadModule(lm *loadedModule) error {
 		lm.base = base
 		lm.mapSize = size
 		lm.mapHandle = mapHandle
+		lm.mem = mem
 		lm.syms, lm.offsets = rebuildSymTables(path, base)
 		return fmt.Errorf("module still has references (goroutine, heap, or globals)")
 	}

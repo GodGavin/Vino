@@ -119,7 +119,7 @@ func resolveImagePath(p string) string {
 var consoleCommands = []string{
 	"load", "update", "activate", "switch", "rollback", "start", "run", "wait",
 	"input", "eof", "list", "status", "acquire", "release", "drain", "retire",
-	"hold", "drop", "unload", "route", "call", "focus", "echo", "sleep", "help",
+	"hold", "drop", "unload", "route", "call", "focus", "deps", "echo", "sleep", "help",
 	"clear", "cls", "quit", "exit",
 }
 

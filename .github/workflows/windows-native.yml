@@ -2,7 +2,7 @@ name: windows-native
 
 on:
   push:
-    branches: [main, go1.26.0]
+    branches: [go1.26.0]
   pull_request:
   workflow_dispatch:
 
@@ -36,6 +36,7 @@ jobs:
         run: |
           cd /d %RUNNER_TEMP%\go\src
           for /f "delims=" %%i in ('go env GOROOT') do set GOROOT_BOOTSTRAP=%%i
+          set GOEXPERIMENT=jsonv2
           make.bat
 
       - name: Generate full stdlib imports
@@ -43,7 +44,7 @@ jobs:
         run: |
           set -eux
           GOROOT="$RUNNER_TEMP/go"
-          export GOTOOLCHAIN=local GO111MODULE=off GOPROXY=off GOOS=windows GOARCH=amd64 CGO_ENABLED=0
+          export GOTOOLCHAIN=local GO111MODULE=off GOPROXY=off GOOS=windows GOARCH=amd64 CGO_ENABLED=0 GOEXPERIMENT=jsonv2
           GO="$GOROOT/bin/go.exe" bash research/verify/gen-stdlib-imports.sh windows amd64 "$GOROOT/src/cmd/myosmeta/stdlib_all.go" main
 
       - name: Build Windows host loader
@@ -51,17 +52,19 @@ jobs:
         run: |
           set GOROOT=%RUNNER_TEMP%\go
           set GOTOOLCHAIN=local
+          set GOEXPERIMENT=jsonv2
           set GO111MODULE=off
           set GOPROXY=off
           if not exist research\verify\bin mkdir research\verify\bin
           set LDFLAGS=-myoskeepall -myosmanifest=research\verify\bin\myosmeta.exe.myosmanifest
-          "%GOROOT%\bin\go.exe" build -ldflags="%LDFLAGS%" -o research\verify\bin\myosmeta.exe cmd\myosmeta
+          "%GOROOT%\bin\go.exe" build -trimpath -ldflags="%LDFLAGS%" -o research\verify\bin\myosmeta.exe cmd\myosmeta
 
       - name: Build and run Windows-targeted module
         shell: cmd
         run: |
           set GOROOT=%RUNNER_TEMP%\go
           set GOTOOLCHAIN=local
+          set GOEXPERIMENT=jsonv2
           set GO111MODULE=off
           set GOPROXY=off
           if not exist research\verify\bin mkdir research\verify\bin
@@ -80,10 +83,12 @@ jobs:
         run: |
           set -eux
           export GOROOT="$RUNNER_TEMP/go"
-          export GOTOOLCHAIN=local GO111MODULE=off GOPROXY=off GOOS=windows GOARCH=amd64 CGO_ENABLED=0
+          export GOEXPERIMENT=jsonv2
+          export GOTOOLCHAIN=local GO111MODULE=off GOPROXY=off GOOS=windows GOARCH=amd64 CGO_ENABLED=0 GOEXPERIMENT=jsonv2
           "$GOROOT/bin/go.exe" run cmd/myosgencheck
 
-      - name: Verify portable image hashes
+
+      - name: Verify crossos image hashes
         shell: bash
         run: bash research/verify/check-image-hashes.sh
 
@@ -110,9 +115,48 @@ jobs:
             if (-not $ok) { Write-Host "FAIL g7-$m"; exit 1 }
           }
 
+      - name: Setup Python (for the corpus rebuild step)
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: Rebuild crossos images with GOOS=myos go build (gates + reproducibility)
+        # git-bash's `python`/`python3` on Windows runners resolve to the Microsoft
+        # Store stub; run the rebuild with the runner's real Python from PowerShell
+        # and keep the hash check in bash.
+        shell: pwsh
+        run: |
+          $env:GOROOT = Join-Path $env:RUNNER_TEMP 'go'
+          $env:GOEXPERIMENT = 'jsonv2'
+          python research/verify/rebuild-crossos-images.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # In a PowerShell step `bash` resolves to the WSL stub; use Git for Windows' bash.
+          & 'C:\Program Files\Git\bin\bash.exe' research/verify/check-image-hashes.sh
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Run .myx tests natively
         shell: pwsh
         run: pwsh -File research/verify/run-windows-native.ps1
+
+      - name: Test module dependency mechanism
+        shell: bash
+        run: bash research/verify/run-crossos-deps-test.sh
+
+      - name: Test assembly support (Go <-> asm)
+        shell: bash
+        run: |
+          set -eux
+          export GOROOT="$RUNNER_TEMP/go"
+          export GOEXPERIMENT=jsonv2
+          CROSSOS_REBUILD_ASM=1 bash research/verify/run-crossos-asm-test.sh
+
+      - name: Test crossos opaque-type gate
+        shell: bash
+        run: |
+          set -eux
+          export GOROOT="$RUNNER_TEMP/go"
+          export GOEXPERIMENT=jsonv2
+          bash research/verify/run-crossos-opaque-test.sh
 
       - name: Run Go self-tests (std + runtime + toolchain)
         shell: bash

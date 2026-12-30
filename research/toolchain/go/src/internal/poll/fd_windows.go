@@ -523,7 +523,7 @@ func (fd *FD) Close() error {
 		return errClosing(fd.isFile)
 	}
 
-	if fd.kind == kindPipe || fd.kind == kindFile {
+	if fd.kind == kindPipe {
 		syscall.CancelIoEx(fd.Sysfd, nil)
 	}
 	// unblock pending reader and writer

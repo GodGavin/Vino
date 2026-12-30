@@ -51,6 +51,11 @@ type InitTask struct{}
 type Itab struct{}
 type Type struct{}
 
+// ModuleData mirrors runtime.moduledata for Go 1.27. Field order and types
+// must match the runtime package of the toolchain that builds the loader.
+// Go 1.27 replaced the typelinks/itablinks slices with a contiguous types
+// region described by typedesclen/itaboffset/itabsize and keyed typemap by
+// *_type instead of typeOff.
 type ModuleData struct {
 	PCHeader     *PCHeader
 	Funcnametab  []byte
@@ -62,21 +67,20 @@ type ModuleData struct {
 	Findfunctab  uintptr
 	Minpc, Maxpc uintptr
 
-	Text, Etext           uintptr
-	Noptrdata, Enoptrdata uintptr
-	Data, Edata           uintptr
-	Bss, Ebss             uintptr
-	Noptrbss, Enoptrbss   uintptr
-	Covctrs, Ecovctrs     uintptr
-	End, Gcdata, Gcbss    uintptr
-	Types, Etypes         uintptr
-	Rodata                uintptr
-	Gofunc                uintptr
-	Epclntab              uintptr
+	Text, Etext                uintptr
+	Noptrdata, Enoptrdata      uintptr
+	Data, Edata                uintptr
+	Bss, Ebss                  uintptr
+	Noptrbss, Enoptrbss        uintptr
+	Covctrs, Ecovctrs          uintptr
+	End, Gcdata, Gcbss         uintptr
+	Types, Typedesclen, Etypes uintptr
+	Itaboffset, Itabsize       uintptr
+	Rodata                     uintptr
+	Gofunc                     uintptr
+	Epclntab                   uintptr
 
 	Textsectmap []Textsect
-	Typelinks   []int32
-	Itablinks   []*Itab
 
 	Ptab []PtabEntry
 
@@ -93,6 +97,6 @@ type ModuleData struct {
 
 	Gcdatamask, Gcbssmask BitVector
 
-	Typemap map[TypeOff]*Type
+	Typemap map[*Type]*Type
 	Next    *ModuleData
 }

@@ -14,12 +14,6 @@ const (
 
 const INVALID_HANDLE_VALUE = ^uintptr(0)
 
-const (
-	ERROR_NOT_SUPPORTED       = 50
-	ERROR_INVALID_PARAMETER   = 87
-	ERROR_INSUFFICIENT_BUFFER = 122
-)
-
 const DWORD_MAX = 0xffffffff
 
 const (
@@ -63,6 +57,15 @@ const (
 	EXCEPTION_FLT_UNDERFLOW        = 0xc0000093
 	EXCEPTION_INT_DIVIDE_BY_ZERO   = 0xc0000094
 	EXCEPTION_INT_OVERFLOW         = 0xc0000095
+)
+
+// MyOS 1.26 fork: the MyOS runtime hooks (os_windows.go) use these Win32 error
+// codes; Go 1.27 lists them here, Go 1.26 does not.
+const (
+	ERROR_ACCESS_DENIED       = 5
+	ERROR_NOT_SUPPORTED       = 50
+	ERROR_INVALID_PARAMETER   = 87
+	ERROR_INSUFFICIENT_BUFFER = 122
 )
 
 const (

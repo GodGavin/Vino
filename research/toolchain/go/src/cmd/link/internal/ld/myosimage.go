@@ -14,6 +14,8 @@ import (
 	"encoding/binary"
 	"flag"
 	"fmt"
+	"internal/buildcfg"
+	"io"
 	"os"
 	"runtime"
 	"strings"
@@ -23,7 +25,13 @@ var (
 	flagMyOSOut        = flag.String("myosout", "", "write MyOS module image to `file`")
 	flagMyOSModuleObjs = flag.String("myosmoduleobjs", "", "comma-separated module object files for -myosout")
 	flagMyOSEntry      = flag.String("myosentry", "", "entry symbol for -myosout")
-	flagMyOSTarget     = flag.String("myostarget", "portable", "target for -myosout")
+	flagMyOSTarget     = flag.String("myostarget", "crossos", "target for -myosout (crossos or <os>/<arch>)")
+	flagMyOSHost       = flag.String("myoshost", "", "host for -myosout: crossos|windows|linux|darwin (default inferred)")
+	flagMyOSAbi        = flag.String("myosabi", "", "ABI mode for -myosout: canonical|native (default inferred from GOOS)")
+	flagMyOSModuleLink = flag.Bool("myosmodulelink", false, "module link mode: unresolved symbols are imports (crossos image from contract stubs)")
+	flagMyOSImportSigs = flag.String("myosimportsigs", "", "crossos import signature table (name|sig|abi1) for module link mode")
+	flagMyOSModName    = flag.String("myosmodname", "", "module name for -myosout (default: package path of the entry symbol)")
+	flagMyOSDeps       = flag.String("myosdeps", "", "module dependencies for -myosout: comma-separated module|host|sha (host default crossos, sha optional)")
 )
 
 // myosWriteImage lets the linker emit the module .myx container from the same
@@ -33,6 +41,37 @@ var (
 func myosWriteImage(ctxt *Link) {
 	if *flagMyOSOut == "" {
 		return
+	}
+	// Crossos import signatures: in module link mode the stdlib/runtime symbols
+	// are unresolved (contract stubs have no definitions), so their Go type
+	// signatures come from the three-host manifest intersection instead of the
+	// linked loader. The signature strings are the host manifests' own strings,
+	// so the loader ABI check compares like for like.
+	type sigEntry struct {
+		sig string
+		abi uint32
+	}
+	importSigs := map[string]sigEntry{}
+	if p := *flagMyOSImportSigs; p != "" {
+		b, err := os.ReadFile(p)
+		if err != nil {
+			Exitf("myosimportsigs: %v", err)
+		}
+		for _, line := range strings.Split(string(b), "\n") {
+			line = strings.TrimSpace(line)
+			if line == "" || strings.HasPrefix(line, "#") {
+				continue
+			}
+			parts := strings.SplitN(line, "|", 3)
+			if len(parts) != 3 {
+				continue
+			}
+			var abi uint32
+			if parts[2] == "1" {
+				abi = 1
+			}
+			importSigs[parts[0]] = sigEntry{sig: parts[1], abi: abi}
+		}
 	}
 	lookup := func(name string) (string, uint32) {
 		s1 := ctxt.loader.Lookup(name, 1)
@@ -52,6 +91,14 @@ func myosWriteImage(ctxt *Link) {
 		if s1 != 0 && name != "runtime.morestack" && name != "runtime.morestack_noctxt" {
 			abi = 1
 		}
+		if e, ok := importSigs[name]; ok {
+			if sig == "" {
+				sig = e.sig
+			}
+			if abi == 0 && e.abi == 1 && name != "runtime.morestack" && name != "runtime.morestack_noctxt" {
+				abi = 1
+			}
+		}
 		return sig, abi
 	}
 	var objs []string
@@ -61,10 +108,50 @@ func myosWriteImage(ctxt *Link) {
 			objs = append(objs, p)
 		}
 	}
+	target := *flagMyOSTarget
+	host := *flagMyOSHost
+	if host == "" {
+		if target == "crossos" || target == "portable" {
+			host = "crossos"
+		} else if i := strings.IndexByte(target, '/'); i > 0 {
+			host = target[:i]
+		}
+	}
+	abi := *flagMyOSAbi
+	if abi == "" {
+		if buildcfg.GOOS == "myos" {
+			abi = "canonical"
+		} else {
+			abi = "native"
+		}
+	}
+	var deps []myosImgDep
+	if d := strings.TrimSpace(*flagMyOSDeps); d != "" {
+		for _, item := range strings.Split(d, ",") {
+			item = strings.TrimSpace(item)
+			if item == "" {
+				continue
+			}
+			parts := strings.Split(item, "|")
+			dep := myosImgDep{Module: strings.TrimSpace(parts[0]), Host: "crossos"}
+			if len(parts) > 1 && strings.TrimSpace(parts[1]) != "" {
+				dep.Host = strings.TrimSpace(parts[1])
+			}
+			if len(parts) > 2 {
+				dep.SHA = strings.TrimSpace(parts[2])
+			}
+			deps = append(deps, dep)
+		}
+	}
 	res, err := myosBuildImage(myosImgOptions{
 		Objects:     objs,
 		Entry:       *flagMyOSEntry,
-		Target:      *flagMyOSTarget,
+		Target:      target,
+		Host:        host,
+		AbiMode:     abi,
+		Goos:        buildcfg.GOOS,
+		ModuleName:  *flagMyOSModName,
+		Deps:        deps,
 		MetadataExe: *flagOutfile,
 		Lookup:      lookup,
 	})
@@ -76,11 +163,23 @@ func myosWriteImage(ctxt *Link) {
 	}
 }
 
+// myosImgDep is one declared module dependency written to image record 16.
+type myosImgDep struct {
+	Module string
+	Host   string
+	SHA    string
+}
+
 // myosImgOptions controls direct .myx image construction from module object files.
 type myosImgOptions struct {
 	Objects     []string
 	Entry       string
 	Target      string
+	Host        string
+	AbiMode     string
+	Goos        string
+	ModuleName  string
+	Deps        []myosImgDep
 	MetadataExe string
 	// Lookup returns the compiler type-signature identity and ABI version for
 	// an imported symbol. It may be nil for legacy images without signatures.
@@ -110,8 +209,25 @@ func myosBuildImage(opts myosImgOptions) (res myosImgResult, err error) {
 	entryName := opts.Entry
 	target := opts.Target
 	if target == "" {
-		target = "portable"
+		target = "crossos"
 	}
+	host := opts.Host
+	if host == "" {
+		if target == "crossos" || target == "portable" {
+			host = "crossos"
+		} else if i := strings.IndexByte(target, '/'); i > 0 {
+			host = target[:i]
+		}
+	}
+	abiMode := opts.AbiMode
+	if abiMode == "" {
+		if target == "crossos" || target == "portable" {
+			abiMode = "canonical"
+		} else {
+			abiMode = "native"
+		}
+	}
+	goos := opts.Goos
 	metadataExe := opts.MetadataExe
 	type objCtx struct {
 		r      *goobj.Reader
@@ -128,20 +244,22 @@ func myosBuildImage(opts myosImgOptions) (res myosImgResult, err error) {
 		if err != nil {
 			panic(err)
 		}
-		obj, err := myosImgExtractObject(b)
+		objsData, err := myosImgExtractObjects(b)
 		if err != nil {
 			panic(err)
 		}
-		r := goobj.NewReaderFromBytes(obj, true)
-		if r == nil {
-			panic("cannot read Go object: " + path)
+		for _, obj := range objsData {
+			r := goobj.NewReaderFromBytes(obj, true)
+			if r == nil {
+				panic("cannot read Go object: " + path)
+			}
+			refs := make(map[goobj.SymRef]string)
+			for i := 0; i < r.NRefName(); i++ {
+				rn := r.RefName(i)
+				refs[rn.Sym()] = rn.Name(r)
+			}
+			objs = append(objs, &objCtx{r: r, refs: refs})
 		}
-		refs := make(map[goobj.SymRef]string)
-		for i := 0; i < r.NRefName(); i++ {
-			rn := r.RefName(i)
-			refs[rn.Sym()] = rn.Name(r)
-		}
-		objs = append(objs, &objCtx{r: r, refs: refs})
 	}
 	type symInfo struct {
 		name      string
@@ -153,9 +271,9 @@ func myosBuildImage(opts myosImgOptions) (res myosImgResult, err error) {
 		objIdx    int
 		origIndex int
 		relocs    []goobj.Reloc
+		raw       []byte
 	}
 	var syms []symInfo
-	var text, data []byte
 	for oi, oc := range objs {
 		r := oc.r
 		oc.imgMap = make(map[int]int)
@@ -173,42 +291,155 @@ func myosBuildImage(opts myosImgOptions) (res myosImgResult, err error) {
 			if name == "" {
 				continue
 			}
-			var sec int
-			var off int
+			sec := 1
 			if isText {
-				text = append(text, make([]byte, myosImgAlignUp(len(text), 16)-len(text))...)
-				off = len(text)
-				text = append(text, r.Data(uint32(i))...)
 				sec = 0
-			} else {
-				data = append(data, make([]byte, myosImgAlignUp(len(data), 8)-len(data))...)
-				off = len(data)
-				d := r.Data(uint32(i))
-				if strings.HasPrefix(name, "type:.namedata") {
-					data = append(data, make([]byte, 8)...)
-				}
-				data = append(data, d...)
-				if len(d) < int(s.Siz()) {
-					data = append(data, make([]byte, int(s.Siz())-len(d))...)
-				}
-				sec = 1
 			}
 			si := len(syms)
 			oc.imgMap[i] = si
 			relocs := make([]goobj.Reloc, r.NReloc(uint32(i)))
 			copy(relocs, r.Relocs(uint32(i)))
 			size := int(s.Siz())
+			raw := append([]byte(nil), r.Data(uint32(i))...)
 			if !isText && strings.HasPrefix(name, "type:.namedata") {
 				size += 8
 			}
-			syms = append(syms, symInfo{name: name, section: sec, offset: off, size: size,
-				kind: int(kind), abi: int(s.ABI()), objIdx: oi, origIndex: i, relocs: relocs})
+			syms = append(syms, symInfo{name: name, section: sec, size: size,
+				kind: int(kind), abi: int(s.ABI()), objIdx: oi, origIndex: i, relocs: relocs, raw: raw})
 		}
 	}
+	// Text section: collection order, 16-byte aligned.
+	var text, data []byte
+	for i := range syms {
+		if syms[i].section != 0 {
+			continue
+		}
+		text = append(text, make([]byte, myosImgAlignUp(len(text), 16)-len(text))...)
+		syms[i].offset = len(text)
+		text = append(text, syms[i].raw...)
+	}
+	// Data section uses the Go 1.27 contiguous types layout so the 1.27
+	// runtime can scan it directly:
+	//   offset 0: 8-byte types header (a synthetic SRODATA symbol so the
+	//             symbol-derived types base equals the data base)
+	//   then:     typelink descriptors, sorted by type string
+	//   then:     itab symbols, contiguous (walked by itab.Size())
+	//   then:     every remaining data symbol in collection order.
+	// Go 1.27 moduleTypelinks scans md.types+PtrSize..md.types+typedesclen by
+	// DescriptorSize, addModuleItabs scans md.types+itaboffset..+itabsize, and
+	// resolveNameOff/resolveTypeOff require descriptors inside md.types..md.etypes.
+	// Go 1.26 loaders derive typeMin/typelinks from the symbol table, which this
+	// layout also satisfies (the header makes typeMin zero).
+	typeKey := func(si int) string {
+		s := &syms[si]
+		if len(s.raw) < 48 {
+			return s.name
+		}
+		oc := objs[s.objIdx]
+		var target string
+		for _, rel := range s.relocs {
+			if rel.Off() == 40 { // abi.Type.Str (nameOff)
+				target = myosImgRefNameWithRefs(oc.r, rel.Sym(), oc.refs)
+				break
+			}
+		}
+		name := ""
+		if target != "" {
+			for j := range syms {
+				if syms[j].name == target {
+					nb := syms[j].raw
+					if len(nb) >= 2 {
+						x, n := binary.Uvarint(nb[1:])
+						if n > 0 && 1+n+int(x) <= len(nb) {
+							name = string(nb[1+n : 1+n+int(x)])
+						}
+					}
+					break
+				}
+			}
+		}
+		if name == "" {
+			return s.name
+		}
+		if s.raw[20]&2 != 0 && len(name) > 0 { // TFlagExtraStar
+			name = name[1:]
+		}
+		return name
+	}
+	var typeLinks, itabs, rest []int
+	for i := range syms {
+		if syms[i].section != 1 {
+			continue
+		}
+		switch {
+		case strings.HasPrefix(syms[i].name, "go:itab."):
+			itabs = append(itabs, i)
+		case strings.HasPrefix(syms[i].name, "type:") && !strings.HasPrefix(syms[i].name, "type:.") &&
+			syms[i].kind == int(objabi.SRODATA) && syms[i].size > 0:
+			typeLinks = append(typeLinks, i)
+		default:
+			rest = append(rest, i)
+		}
+	}
+	// Sort typelinks by decoded type string (the linker's decodetypeStr key);
+	// insertion sort keeps ties in collection order.
+	keys := make([]string, len(typeLinks))
+	for i, idx := range typeLinks {
+		keys[i] = typeKey(idx)
+	}
+	for i := 1; i < len(typeLinks); i++ {
+		ci, ck := typeLinks[i], keys[i]
+		j := i - 1
+		for ; j >= 0 && keys[j] > ck; j-- {
+			typeLinks[j+1], keys[j+1] = typeLinks[j], keys[j]
+		}
+		typeLinks[j+1], keys[j+1] = ci, ck
+	}
+	headIdx := len(syms)
+	syms = append(syms, symInfo{name: "myos/types.head", section: 1, size: 8,
+		kind: int(objabi.SRODATA), raw: make([]byte, 8)})
+	writeData := func(idx int) {
+		data = append(data, make([]byte, myosImgAlignUp(len(data), 8)-len(data))...)
+		syms[idx].offset = len(data)
+		if strings.HasPrefix(syms[idx].name, "type:.namedata") {
+			data = append(data, make([]byte, 8)...)
+		}
+		data = append(data, syms[idx].raw...)
+		if n := syms[idx].size - len(syms[idx].raw); n > 0 {
+			data = append(data, make([]byte, n)...)
+		}
+	}
+	writeData(headIdx)
+	for _, idx := range typeLinks {
+		writeData(idx)
+	}
+	typeDescLen := len(data)
+	itabOffset := 0
+	for _, idx := range itabs {
+		if itabOffset == 0 {
+			itabOffset = myosImgAlignUp(len(data), 8)
+		}
+		writeData(idx)
+	}
+	itabSize := 0
+	if itabOffset != 0 {
+		itabSize = len(data) - itabOffset
+	}
+	for _, idx := range rest {
+		writeData(idx)
+	}
 	byName := make(map[string]int, len(syms))
+	byNameABI := make(map[string]int, len(syms))
 	for i := range syms {
 		if _, ok := byName[syms[i].name]; !ok {
 			byName[syms[i].name] = i
+		}
+		// Assembly support: the same name can exist with ABI 0 (asm body or
+		// ABI0 wrapper) and ABI 1 (Go body or ABIInternal wrapper). Relocation
+		// targets carry the referenced ABI, so resolve (name, ABI) first.
+		k := syms[i].name + "\x00" + fmt.Sprint(syms[i].abi)
+		if _, ok := byNameABI[k]; !ok {
+			byNameABI[k] = i
 		}
 	}
 	entryIndex := -1
@@ -226,12 +457,12 @@ func myosBuildImage(opts myosImgOptions) (res myosImgResult, err error) {
 	importABI := make([]uint32, 0)
 	importIndex := make(map[string]int)
 	type relInfo struct {
-		section    int
-		offset     int
-		typ        int
-		symIndex   int
-		importIdx  int
-		addend     int64
+		section   int
+		offset    int
+		typ       int
+		symIndex  int
+		importIdx int
+		addend    int64
 	}
 	var rels []relInfo
 	for i := range syms {
@@ -240,6 +471,12 @@ func myosBuildImage(opts myosImgOptions) (res myosImgResult, err error) {
 		for _, rel := range syms[i].relocs {
 			sr := rel.Sym()
 			targetName := myosImgRefNameWithRefs(r, sr, oc.refs)
+			targetABI := myosImgRefABI(r, sr)
+			if rel.Type() == uint16(objabi.R_TLS_LE) {
+				// The TLS g-load placeholder carries no symbol; record it as an
+				// import marker (the loader patches the instruction sequence).
+				targetName = "runtime.tlsg"
+			}
 			symIdx := -1
 			impIdx := -1
 			if idx, ok := myosImgResolveSymIdx(r, sr); ok {
@@ -247,7 +484,12 @@ func myosBuildImage(opts myosImgOptions) (res myosImgResult, err error) {
 					symIdx = si
 				}
 			}
-			if symIdx < 0 {
+			if symIdx < 0 && rel.Type() != uint16(objabi.R_TLS_LE) {
+				if si, ok := byNameABI[targetName+"\x00"+fmt.Sprint(targetABI)]; ok {
+					symIdx = si
+				}
+			}
+			if symIdx < 0 && rel.Type() != uint16(objabi.R_TLS_LE) {
 				if si, ok := byName[targetName]; ok {
 					symIdx = si
 				}
@@ -331,9 +573,45 @@ func myosBuildImage(opts myosImgOptions) (res myosImgResult, err error) {
 		_ = binary.Write(&p, binary.LittleEndian, int64(rel.addend))
 		myosImgPutRecord(&recs, 4, p.Bytes())
 	}
+	{
+		var p bytes.Buffer
+		_ = binary.Write(&p, binary.LittleEndian, uint64(typeDescLen))
+		_ = binary.Write(&p, binary.LittleEndian, uint64(itabOffset))
+		_ = binary.Write(&p, binary.LittleEndian, uint64(itabSize))
+		myosImgPutRecord(&recs, 11, p.Bytes())
+	}
 	var tbuf bytes.Buffer
 	myosImgPutString(&tbuf, target)
 	myosImgPutRecord(&recs, 5, tbuf.Bytes())
+	var hbuf bytes.Buffer
+	myosImgPutString(&hbuf, host)
+	myosImgPutRecord(&recs, 12, hbuf.Bytes())
+	var abuf2 bytes.Buffer
+	myosImgPutString(&abuf2, abiMode)
+	myosImgPutRecord(&recs, 13, abuf2.Bytes())
+	var gbuf bytes.Buffer
+	myosImgPutString(&gbuf, goos)
+	myosImgPutRecord(&recs, 14, gbuf.Bytes())
+	moduleName := opts.ModuleName
+	if moduleName == "" {
+		moduleName = entryName
+		if i := strings.LastIndexByte(moduleName, '.'); i > 0 {
+			moduleName = moduleName[:i]
+		}
+	}
+	var mnbuf bytes.Buffer
+	myosImgPutString(&mnbuf, moduleName)
+	myosImgPutRecord(&recs, 15, mnbuf.Bytes())
+	if len(opts.Deps) > 0 {
+		var dbuf bytes.Buffer
+		_ = binary.Write(&dbuf, binary.LittleEndian, uint32(len(opts.Deps)))
+		for _, d := range opts.Deps {
+			myosImgPutString(&dbuf, d.Module)
+			myosImgPutString(&dbuf, d.Host)
+			myosImgPutString(&dbuf, d.SHA)
+		}
+		myosImgPutRecord(&recs, 16, dbuf.Bytes())
+	}
 	if metadataExe != "" {
 		bi, err := gobuildinfo.ReadFile(metadataExe)
 		if err != nil {
@@ -352,7 +630,7 @@ func myosBuildImage(opts myosImgOptions) (res myosImgResult, err error) {
 	sectionCount := uint32(2)
 	if metadataExe != "" {
 		var rodata []byte
-		if strings.HasSuffix(strings.ToLower(metadataExe), ".exe") {
+		if myosImgIsPE(metadataExe) {
 			pclnData, goFuncOffset, rodata = myosImgReadPEMetadata(metadataExe)
 		} else {
 			f, err := elf.Open(metadataExe)
@@ -405,6 +683,22 @@ func myosBuildImage(opts myosImgOptions) (res myosImgResult, err error) {
 	_ = binary.Write(&hdr, binary.LittleEndian, uint32(entryIndex))
 	hdr.Write(recs.Bytes())
 	return myosImgResult{Data: hdr.Bytes(), Symbols: len(syms), Imports: len(imports), Relocs: len(rels), Entry: entryIndex, Text: len(text), DataLen: len(data)}, nil
+}
+
+// myosImgIsPE reports whether path is a PE image (by magic, not by name): a
+// module-link metadata executable is an ELF container even when the linker
+// runs on Windows or the output path ends in .exe.
+func myosImgIsPE(path string) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	var b [2]byte
+	if _, err := io.ReadFull(f, b[:]); err != nil {
+		return false
+	}
+	return b[0] == 'M' && b[1] == 'Z'
 }
 
 func myosImgFindELFSymbol(syms []elf.Symbol, name string) *elf.Symbol {
@@ -494,10 +788,15 @@ func myosImgReadPEMetadata(path string) ([]byte, int, []byte) {
 	return pclnData, goFuncOffset, rodata
 }
 
-func myosImgExtractObject(b []byte) ([]byte, error) {
+// myosImgExtractObjects returns every Go object member of a package archive:
+// the compiler's Go object (_go_.o) plus one Go object per assembly file
+// (cmd/asm writes Go object format too). The package export data member
+// (__.PKGDEF) is skipped. A non-archive input is a single Go object.
+func myosImgExtractObjects(b []byte) ([][]byte, error) {
 	if !bytes.HasPrefix(b, []byte("!<arch>\n")) {
-		return b, nil
+		return [][]byte{b}, nil
 	}
+	var out [][]byte
 	off := 8
 	for off+60 <= len(b) {
 		h := b[off : off+60]
@@ -508,27 +807,26 @@ func myosImgExtractObject(b []byte) ([]byte, error) {
 			return nil, err
 		}
 		data := b[off+60 : off+60+size]
-		if name == "_go_.o" || bytes.HasPrefix(data, []byte("go object ")) && name != "__.PKGDEF" {
-			if i := bytes.IndexByte(data, '\n'); i >= 0 {
-				data = data[i+1:]
-			}
-			markers := 0
-			for i := 0; i+2 < len(data); i++ {
-				if data[i] == '\n' && data[i+1] == '$' && data[i+2] == '$' {
-					markers++
-				}
-				if data[i] == '\n' && data[i+1] == '!' && data[i+2] == '\n' && markers%2 == 0 {
-					return data[i+3:], nil
-				}
-			}
-			return nil, fmt.Errorf("export data terminator not found")
-		}
 		off += 60 + size
 		if off%2 != 0 {
 			off++
 		}
+		if name == "__.PKGDEF" || !bytes.HasPrefix(data, []byte("go object ")) {
+			continue
+		}
+		// The export data section ends at the first "\n!\n"; the Go object
+		// payload follows it. Assembly objects have an empty export data
+		// section, so the terminator directly follows the header line.
+		if i := bytes.Index(data, []byte("\n!\n")); i >= 0 {
+			out = append(out, append([]byte(nil), data[i+3:]...))
+			continue
+		}
+		return nil, fmt.Errorf("export data terminator not found in %s", name)
 	}
-	return nil, fmt.Errorf("no Go object member found")
+	if len(out) == 0 {
+		return nil, fmt.Errorf("no Go object member found")
+	}
+	return out, nil
 }
 
 func myosImgRefName(r *goobj.Reader, sr goobj.SymRef) string {
@@ -561,6 +859,23 @@ func myosImgResolveSymIdx(r *goobj.Reader, sr goobj.SymRef) (int, bool) {
 	return 0, false
 }
 
+// myosImgRefABI returns the ABI version of a symbol reference: for same-object
+// references the referenced symbol's ABI; for name references (PkgIdxNone) the
+// non-package definition's ABI; for builtins the builtin ABI.
+func myosImgRefABI(r *goobj.Reader, sr goobj.SymRef) int {
+	switch sr.PkgIdx {
+	case goobj.PkgIdxSelf:
+		return int(r.Sym(sr.SymIdx).ABI())
+	case goobj.PkgIdxNone:
+		base := r.NSym() + r.NHashed64def() + r.NHasheddef()
+		return int(r.Sym(uint32(base) + sr.SymIdx).ABI())
+	case goobj.PkgIdxBuiltin:
+		_, abi := goobj.BuiltinName(int(sr.SymIdx))
+		return abi
+	}
+	return 0
+}
+
 func myosImgRefNameWithRefs(r *goobj.Reader, sr goobj.SymRef, refs map[goobj.SymRef]string) string {
 	if name, ok := refs[sr]; ok {
 		return name
@@ -579,4 +894,3 @@ func myosImgPutRecord(w *bytes.Buffer, tag uint32, payload []byte) {
 	_ = binary.Write(w, binary.LittleEndian, uint32(len(payload)))
 	w.Write(payload)
 }
-

@@ -17,6 +17,25 @@ import (
 	"time"
 )
 
+// entryResultSuffix renders " = <r>" for entry functions that return a value.
+// A plain Go program's entry is main.main, which returns nothing: the module
+// prints its own output and the register value after the call is meaningless.
+func entryResultSuffix(entry string, r int) string {
+	if entry == "main.main" {
+		return ""
+	}
+	return fmt.Sprintf(" = %d", r)
+}
+
+// entryFinishSuffix renders ": result=<r>" for entries that return a value;
+// for a plain Go program's main.main entry there is no return value.
+func entryFinishSuffix(entry string, r int) string {
+	if entry == "main.main" {
+		return ""
+	}
+	return fmt.Sprintf(": result=%d", r)
+}
+
 // CtlHost is the loader-side adapter used by the module-management console.
 // The console owns generation and route policy and all terminal I/O; the host
 // owns mapping images, calling module code and physically unmapping modules.
@@ -28,6 +47,13 @@ type CtlHost interface {
 	Call(addr uintptr, a, b int) int
 	// Sym resolves a module symbol by name.
 	Sym(token any, name string) (uintptr, bool)
+	// Deps returns human-readable dependency lines for a loaded module (the
+	// module image's declared deps and whether/how they resolved).
+	Deps(token any) []string
+	// Dependents returns the module names of loaded modules that depend on the
+	// module identified by token (used to refuse retiring/unloading a module
+	// that another loaded module still requires).
+	Dependents(token any) []string
 	// Unload physically unmaps a retired module; it must refuse (error) when
 	// a goroutine, heap object or global still references the module.
 	Unload(token any) error
@@ -230,7 +256,7 @@ func (m *Manager) startModule(cg *ctlGen) (*moduleRun, error) {
 		if err != nil {
 			m.out("gen %d (%s) finished with error: %v\n", id, name, err)
 		} else {
-			m.out("gen %d (%s) finished: result=%d\n", id, name, r)
+			m.out("gen %d (%s) finished%s\n", id, name, entryFinishSuffix(name, r))
 		}
 		close(run.done)
 	}()
@@ -603,7 +629,7 @@ func (st *Manager) exec(line string) error {
 					m.out("error: gen %d (%s): %v\n", id, entry, run.err)
 					return
 				}
-				m.out("run gen %d: %s() = %d\n", id, entry, run.result)
+				m.out("run gen %d: %s()%s\n", id, entry, entryResultSuffix(entry, run.result))
 			}(id, cg.entryName, run)
 			return nil
 		}
@@ -612,7 +638,7 @@ func (st *Manager) exec(line string) error {
 		if run.err != nil {
 			return fmt.Errorf("gen %d (%s): %v", id, cg.entryName, run.err)
 		}
-		m.out("run gen %d: %s() = %d\n", id, cg.entryName, run.result)
+		m.out("run gen %d: %s()%s\n", id, cg.entryName, entryResultSuffix(cg.entryName, run.result))
 	case "wait":
 		def, err := m.currentGen()
 		if err != nil && arg(1) == "" {
@@ -650,7 +676,7 @@ func (st *Manager) exec(line string) error {
 		if run.err != nil {
 			return fmt.Errorf("gen %d (%s): %v", id, cg.entryName, run.err)
 		}
-		m.out("wait gen %d: %s() = %d\n", id, cg.entryName, run.result)
+		m.out("wait gen %d: %s()%s\n", id, cg.entryName, entryResultSuffix(cg.entryName, run.result))
 	case "input":
 		if len(fields) < 3 {
 			return fmt.Errorf("usage: input <generation-id> <text...>")
@@ -756,6 +782,11 @@ func (st *Manager) exec(line string) error {
 		if id == 0 {
 			return fmt.Errorf("usage: retire <generation-id>")
 		}
+		if cgDep, derr := m.gen(id); derr == nil {
+			if deps := m.host.Dependents(cgDep.token); len(deps) > 0 {
+				return fmt.Errorf("retire gen %d: still required by loaded module(s) %s; unload them first", id, strings.Join(deps, ", "))
+			}
+		}
 		wasCurrent := m.mgr.Current() == id
 		if err := m.mgr.Retire(id); err != nil {
 			msg := err.Error()
@@ -817,6 +848,9 @@ func (st *Manager) exec(line string) error {
 		if cg.unmapped {
 			return fmt.Errorf("generation %d is already unmapped", id)
 		}
+		if deps := m.host.Dependents(cg.token); len(deps) > 0 {
+			return fmt.Errorf("unload refused: generation %d (%s) is still required by loaded module(s) %s; unload them first", id, cg.entryName, strings.Join(deps, ", "))
+		}
 		m.mu.Lock()
 		running := cg.running != nil
 		heldRef := cg.held
@@ -852,7 +886,7 @@ func (st *Manager) exec(line string) error {
 		// A module goroutine that has just finished can still be cached in the
 		// runtime's gFree list for a moment; give a transient "still has
 		// references" refusal a few GC+scheduling cycles before rejecting.
-		attempts := 4
+		attempts := 12
 		if heldRef {
 			attempts = 1 // a deliberate host reference is a definitive refusal
 		}
@@ -865,8 +899,14 @@ func (st *Manager) exec(line string) error {
 			if attempt+1 < attempts && os.Getenv("MYOS_UNLOAD_DEBUG") != "" {
 				m.out("unload gen %d: refused on attempt %d (%v); retrying after GC\n", id, attempt+1, unloadErr)
 			}
+			// The transient references (a finished module goroutine cached in
+			// the runtime's gFree list, a loader-side heap object awaiting
+			// collection) clear after a couple of GC cycles; give them a
+			// generous window before rejecting.
 			runtime.GC()
-			time.Sleep(10 * time.Millisecond)
+			runtime.Gosched()
+			time.Sleep(20 * time.Millisecond)
+			runtime.GC()
 		}
 		if unloadErr != nil {
 			cg.entryAddr = addr
@@ -926,6 +966,24 @@ func (st *Manager) exec(line string) error {
 		m.out("id  entry                          state     refs  run       flags\n")
 		for _, r := range rows {
 			m.out("%-3d %-30s %-9s %-5d %-9s%s\n", r.id, r.entry, stateString(r.state), r.refsInt64, r.run, r.flags)
+		}
+	case "deps":
+		id, err := idArg(1, m.mgr.Current())
+		if err != nil {
+			return err
+		}
+		cg, err := m.gen(id)
+		if err != nil {
+			return err
+		}
+		lines := m.host.Deps(cg.token)
+		if len(lines) == 0 {
+			m.out("deps gen %d (%s): none (host imports only)\n", id, cg.entryName)
+		} else {
+			m.out("deps gen %d (%s):\n", id, cg.entryName)
+			for _, l := range lines {
+				m.out("  %s\n", l)
+			}
 		}
 	case "status":
 		m.out("current=%d previous=%d\n", m.mgr.Current(), m.mgr.Previous())
@@ -1080,7 +1138,7 @@ func (st *Manager) execRoute(fields []string) error {
 					m.out("error: gen %d (%s): %v\n", id, entry, run.err)
 					return
 				}
-				m.out("run route %s -> gen %d: %s() = %d\n", route, id, entry, run.result)
+				m.out("run route %s -> gen %d: %s()%s\n", route, id, entry, entryResultSuffix(entry, run.result))
 			}(route, id, cg.entryName, run)
 			return nil
 		}
@@ -1089,7 +1147,7 @@ func (st *Manager) execRoute(fields []string) error {
 		if run.err != nil {
 			return fmt.Errorf("gen %d (%s): %v", id, cg.entryName, run.err)
 		}
-		m.out("run route %s -> gen %d: %s() = %d\n", fields[2], id, cg.entryName, run.result)
+		m.out("run route %s -> gen %d: %s()%s\n", fields[2], id, cg.entryName, entryResultSuffix(cg.entryName, run.result))
 	default:
 		return fmt.Errorf("unknown route subcommand %q", sub)
 	}

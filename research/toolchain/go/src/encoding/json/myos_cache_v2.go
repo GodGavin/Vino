@@ -6,7 +6,6 @@
 
 package json
 
-// MyOSPurgeModuleCaches is a no-op for the JSON v2 implementation under the
-// jsonv2 experiment (the default Go 1.26 build uses the v1 implementation and
-// the real purge hook in myos_cache.go).
+// MyOSPurgeModuleCaches is a no-op for the JSON v2 implementation, which has
+// no package-level reflection caches that retain module types.
 func MyOSPurgeModuleCaches(lo, hi uintptr) {}
