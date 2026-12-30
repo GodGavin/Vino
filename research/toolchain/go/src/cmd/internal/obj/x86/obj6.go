@@ -166,9 +166,12 @@ func progedit(ctxt *obj.Link, p *obj.Prog, newprog obj.ProgAlloc) {
 	// 6 bytes for R8..R15) so every TLS site is a 14/15-byte slot; the loader
 	// overwrites the whole slot with the running host's sequence (relocation
 	// R_TLS_LE at the disp32 field, instruction start = reloc offset - 5).
+	// The 1.26 assembler encodes MOVQ $0, r as a 7-byte MOVQ imm32 (the 1.27
+	// assembler shortens it to MOVL), so the 1.26 fork uses MOVL explicitly to
+	// keep the same 14/15-byte slot layout the loader patches.
 	if ctxt.Headtype == objabi.Hmyos && p.As == AMOVQ && p.From.Type == obj.TYPE_MEM && p.From.Reg == REG_TLS && p.To.Type == obj.TYPE_REG && REG_AX <= p.To.Reg && p.To.Reg <= REG_R15 {
 		q := obj.Appendp(p, newprog)
-		q.As = AMOVQ
+		q.As = AMOVL
 		q.From = obj.Addr{Type: obj.TYPE_CONST, Offset: 0}
 		q.To = p.To
 	}

@@ -32,13 +32,13 @@ fi
 # LF regardless of the checkout platform (internal/platform TestGenerated
 # compares zosarch.go byte-for-byte with gofmt output).
 stripcr() {
-  if grep -q $'
-' "$1" 2>/dev/null; then
-    tr -d '
-' < "$1" > "$1.myos-tmp" && mv "$1.myos-tmp" "$1"
+  # Strip CR bytes (Windows checkouts may turn LF into CRLF). The pattern is
+  # built with printf so this script never embeds a raw CR: a text-mode copy
+  # would turn it into a newline and tr would delete every newline instead.
+  if LC_ALL=C grep -q "$(printf '\r')" "$1" 2>/dev/null; then
+    LC_ALL=C tr -d '\015' < "$1" > "$1.myos-tmp" && mv "$1.myos-tmp" "$1"
   fi
 }
-
 copydir() {
   rm -rf "$DST/$1"
   mkdir -p "$DST/$1"

@@ -80,17 +80,16 @@ func BuildModuleData(md *ModuleData, in ModuleDataInput) {
 	md.Edata = in.DataBase + in.DataSize
 	if in.TypesEnd > in.TypesBase {
 		md.Types = in.TypesBase
-		md.Typedesclen = in.TypeDescLen
 		md.Etypes = in.TypesEnd
-		md.Itaboffset = in.ItabOffset
-		md.Itabsize = in.ItabSize
+		md.Typelinks = in.Typelinks
+		md.Itablinks = in.ItabLinks
 	}
 	if len(in.CanonicalOffs) > 0 {
 		if md.Typemap == nil {
-			md.Typemap = make(map[*Type]*Type, len(in.CanonicalOffs))
+			md.Typemap = make(map[TypeOff]*Type, len(in.CanonicalOffs))
 		}
 		for off, addr := range in.CanonicalOffs {
-			md.Typemap[(*Type)(unsafe.Pointer(md.Types+uintptr(off)))] = (*Type)(unsafe.Pointer(addr))
+			md.Typemap[TypeOff(off)] = (*Type)(unsafe.Pointer(addr))
 		}
 	}
 	md.Gcdatamask = in.GcDataMask
