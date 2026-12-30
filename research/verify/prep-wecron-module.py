@@ -57,7 +57,9 @@ for root, dirs, files in os.walk(DST):
             continue
         p = os.path.join(root, f)
         s = open(p, encoding='utf-8').read()
-        s2 = s.replace('"wecrongo/', '"myos/').replace('module wecrongo', 'module myos')
+        s2 = s.replace('"wecrongo/', '"myos/wecron/').replace('module wecrongo', 'module myos/wecron')
+        # go.mod go directive: keep it buildable by the Go 1.26.0 fork toolchain.
+        s2 = s2.replace('go 1.26.6', 'go 1.26.0')
         if s2 != s:
             open(p, 'w', encoding='utf-8', newline='\n').write(s2)
 
@@ -104,37 +106,29 @@ for f in ['embed_assets.go', 'embed_assets_test.go']:
         if s2 != s:
             open(p, 'w', encoding='utf-8', newline='\n').write(s2)
 
-# Module entry package myos/wecron.
-os.makedirs(os.path.join(DST, 'wecron'), exist_ok=True)
-open(os.path.join(DST, 'wecron', 'wecron.go'), 'w', encoding='utf-8', newline='\n').write('''// Package wecron is the MyOS module entry for the WeCronGo application.
+# Program package cmd/wecron: the module image entry is main.main (a normal Go
+# program). The root package wecron is the application library (exports Run).
+os.makedirs(os.path.join(DST, 'cmd', 'wecron'), exist_ok=True)
+open(os.path.join(DST, 'cmd', 'wecron', 'main.go'), 'w', encoding='utf-8', newline='\n').write('''// myos/wecron is the WeCronGo platform module (module myos/wecron): the root
+// package wecron is the application library (exports Run); cmd/wecron is the
+// program (entry main.main). It is an OS-specific module built with
 //
-// The whole WeCronGo program (web server, scheduler, wxhook, EOS RAM checker,
-// embedded assets, SQLite store) is linked into one native module image; the
-// host calls Run() on the module's own goroutine, its stdin/stdout/stderr go to
-// its own console pane, and the host keeps running even when the module exits.
-package wecron
-
-import root "myos"
-
-// Run starts WeCronGo (the web service by default; see WECRON_ARGS for the
-// ops subcommands) and returns its exit code. The service blocks while it
-// serves; the host can retire/unload it once it returns.
-func Run() int {
-	return root.Run()
-}
-''')
-
-# Metadata-exe helper (linked with -myosout).
-os.makedirs(os.path.join(DST, 'meta'), exist_ok=True)
-open(os.path.join(DST, 'meta', 'main.go'), 'w', encoding='utf-8', newline='\n').write('''package main
+//	GOOS=myos go build -myoshost=windows -o modwecron-win-meta.myx ./cmd/wecron
+//
+// (Windows standard library / build tags / syscalls; host=windows, abi=native).
+package main
 
 import (
-	"fmt"
+	"os"
 
 	"myos/wecron"
 )
 
-func main() { fmt.Println(wecron.Run()) }
+func main() {
+	if code := wecron.Run(); code != 0 {
+		os.Exit(code)
+	}
+}
 ''')
 
 print('tree ready at', DST)

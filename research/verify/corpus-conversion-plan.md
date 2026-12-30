@@ -139,3 +139,22 @@
   4. 退路：Linux 上 `unload` 重试窗口已经 12 次×20ms；若确认是持久对象而非瞬态，必须修持有者，不能靠重试。
 - 另：`cargo`/`wecron`/`asm`/`deps` 在本机 Windows 全过；`3d8686cd` 前面步骤（含新增 CI 重建 66 镜像 + hash
   复现步骤）在 linux 上已通过（失败点是第 11 步 native .myx tests），说明重建/门禁/hash 步骤工作正常。
+
+## 8. 2026-12-30 04:05 最新阻塞：Linux/darwin `module-ctl-demo` 的 `fatal error: index out of range`
+
+- 日志（`4ba93f32` linux，`.gotmp/ci-fail-linux-native-4ba93f32.log` 1350-1366 行；darwin 同现象）：
+  1. step 6 `acquire 1` → `error: generation busy (refs=1)`（预期）；
+  2. step 7 `release 1` → `release gen 1: refs=0`；
+  3. step 8 的输出 `error: unload refused: ... (held by a host uintptr reference: run 'drop 1' first)`（预期，
+     `unload 1` 被拒，走 `MyOSPrepareModuleUnload` → `MyOSModuleInUse` 发现 held 引用 → `MyOSRestoreModuleUnload`）；
+  4. 紧接着 **两行 `fatal error: index out of range`**（无堆栈；Go 运行时在 `stopTheWorld` 内发生越界 panic
+     会打印 "fatal error: ..." 并终止进程）；之后只剩 `myosUnload:` 调试行与 `FAIL module-ctl-demo
+     (rep 1) missing: run route api -> gen 3: main.main()` —— 即进程在 step 9/10/11（drop 1 / run 1 /
+     drain 2 / retire 2 / load gen3 / load gen4 / routes）某处**崩溃退出**，后续输出全部缺失。
+- 关键线索：Windows 本机同脚本 3/3~6/6 通过 → 只在 Linux/darwin（两者都是"低地址 mmap + manifest"加载器，
+  `myosmetalinux`/`myosmetadarwin` 的 unload/in-use 代码一致）触发。越界发生在 `stopTheWorld` 保护区内的
+  runtime 代码：重点审 `MyOSRestoreModuleUnload`（`myosRelinkModuleLocked`、`myosTypelinksInitModule(tok.md)`、
+  itab 恢复）、`MyOSModuleInUse`（goroutine 栈回溯 `pcBuf`/`tracebackPCs` 与堆扫描的索引）、
+  `myosRemoveModuleItabs`（`itabTable` 迭代）里的 Go 切片索引；可用 `GOTRACEBACK=system`/在可疑函数入口加
+  `println` 逐步缩小；或先查 `restore` 之后 `run 1`（step 9）时 gen1 的 entry/itab 是否有效。
+- 另：windows-native `9f1058db` 的重建步骤需确认 `prepare-crossos-toolchain.sh` 路径归一修复生效（`TOOLCHAIN="$(cd ... && pwd)"`）。

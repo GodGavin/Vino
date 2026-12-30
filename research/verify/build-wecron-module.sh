@@ -18,8 +18,8 @@
 #   WECRON_TARGET  windows/amd64 (only Windows is an OS-specific platform module
 #               for WeCronGo; the crossos entry is myos/wecronx)
 set -euo pipefail
-ROOT=/c/Users/gaowei1-tw/gofork-myos
-ROOTW='C:/Users/gaowei1-tw/gofork-myos'
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+ROOTW="$(cd "$ROOT" && pwd -W 2>/dev/null || echo "$ROOT")"
 WECRON_SRC="${WECRON_SRC:-C:/Users/gaowei1-tw/cherrystudioprojects/wecrongo}"
 TARGET="${WECRON_TARGET:-windows/amd64}"
 PROG="$ROOT/research/proto/progwecron"

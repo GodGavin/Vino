@@ -3136,6 +3136,21 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 - 三端 workflow 新增步骤 **Rebuild crossos images with GOOS=myos go build (gates + reproducibility)**（位于 `Run .myx tests` 之前）：`export GOROOT=<工具链>` → `python3 research/verify/rebuild-crossos-images.py`（源码门禁 + 不透明按值门禁 + 66 crossos 镜像 `GOOS=myos go build` + 4 个 OS 专用 `-myoshost=` 镜像重建 + hash 清单刷新）→ `check-image-hashes.sh`（重建结果与已提交镜像逐字节一致）。同时 `prepare-crossos-toolchain.sh` 会把合同装到 `$GOROOT/myos`（缺省自动）。
 - `module-ctl-demo.txt` 第 10 步调整：先 `drain 2; retire 2; unload 2`（卸载旧代 gen2），再 `load gen3 (mod79b)`——在新程序模型下，同一模块（`myos/mod79`）的更新代（gen3）的运行时结构会引用旧代（gen2）的映射（跨代类型/itab 共享），旧代只能在新代加载前卸载；这同时解释了 Linux CI 之前 `unload gen 2` 的持久 "references" 拒绝（`bc99e6c2` 的 `fatal error` 属该次 runtime 修改的越界，已随回退消失）。本机 Windows 按新顺序 3/3 通过（含 `call 5/6 main.Type`/`main.Itab` 相等）。
 
+### 1.199 go1.26.0 维护线完整实现（与 main 同样：正常 go build + 完整合同含泛型 + 依赖/汇编/门禁/镜像 + 三端 CI）
+
+- **fork 覆盖层移植**：以 `diff pristine 1.27.5 → main fork` 为补丁源，应用到 pristine Go 1.26.0 源码（74 个 copyfile + 6 个 copydir；clean 27 / fuzz 28 / new 15 / 手工修 2 reject），并合入 126 专属文件（`cmd/internal/myosimg`、`net/smtp/smtp_test.go`）。126 分支 `research/toolchain/` 存 127 个覆盖文件 + 1.26 版 `apply-fork.sh`。
+- **1.26 适配点**（main 与 1.26 的真实 API 差异）：
+  - `runtime/myos_register.go`：1.26 的 `moduledata` 是 `typelinks []int32` + `itablinks []*itab` + `typemap map[typeOff]*_type`（1.27 改为连续 types 区 + `typedesclen/itaboffset/itabsize` + `map[*_type]*_type`）；补 `moduleTypelinks`/`addModuleItabs`，`myosTypelinksInitModule`/`MyOSLookupTypeMap`/`MyOSHostTypes` 按 `typeOff` 键与 `md.typelinks` 重写；loader 仍传 `Modulename=""`（程序模块不做模块家族共享）。
+  - `cmd/myoscore/layout.go`/`moduledata.go`：`ModuleData` 按 1.26 布局（`Types, Etypes`、`Typelinks []int32`、`Itablinks []*Itab`、`Typemap map[TypeOff]*Type`），`BuildModuleData` 填 `Typelinks/Itablinks`。
+  - `cmd/internal/obj/x86/obj6.go`：crossos TLS 占位 filler 用 `AMOVL $0, r`——1.26 汇编器把 `AMOVQ $0` 编成 7 字节 `MOVQ`，使槽变 16 字节而 loader 只改写 14/15 字节，残留 `00 00` 导致 asm wrapper 运行时 `0xc0000005`；1.27 汇编器会把 `AMOVQ $0` 缩成 MOVL，故 main 无需改。
+  - `internal/buildcfg/zbootstrap.go`：`defaultGOEXPERIMENT = jsonv2`（1.26 的 `encoding/json/v2` 在实验开关后；loader 与合同桩需要它；`GOEXPERIMENT=jsonv2 ./make.bash` 等价）→ 工具版本串 `go1.26.0 X:jsonv2`，go/compile/asm/link 必须一致构建（bootstrap 用旧工具链 + `GOEXPERIMENT=jsonv2`）。
+  - `cmd/go` 正常构建形态（`-myoshost`/`ApplyMyOSHost`/`ExeSuffix=.myx`/`MyOSStdRoot`/`myosLinkArgs`/`-l` 禁内联/`checkDstOverwrite`/modload+search std 解析）按 1.26 的 `cmd/go` 源码（`setToolFlags(loaderstate, pkgs...)` 等差异）适配后全部生效。
+- **完整标准库合同（含泛型）**：用 1.26 fork 工具链跑 `gen-crossos-stdlib` 同流程 → **345 包**（1.26 三端 std 交集 365 − syscall/unsafe/plugin/runtime/cgo/vendor；7 个无 export 包空桩）、**162 个泛型真实实现**、8 条内部加密泛型按原因排除、omitted 109、opaque 14；`crossos-import-sigs.txt` 33,836 条（1.26 三端 manifest 交集）。
+- **语料/镜像**：main 的 66 crossos 模块 + prog82 + 依赖/asm/wecronx 演示同步到 126（`go.mod` 改 `go 1.26.0`）；`rebuild-crossos-images.py` 用 1.26 工具链重建 66+4 镜像并刷新 `crossos-image-hashes.txt`。
+- **WeCronGo**：平台模块 `myos/wecron`（根 `package wecron` + `cmd/wecron`）用 1.26 工具链 `GOOS=myos go build -myoshost=windows` 重建（76MB）；`wecronx` 普通 Go 程序；**WeCronGo crossos 测试 14/14 PASS**（真实服务经 crossos→host=windows 依赖运行：HTTP、SQLite、unload 拒绝、缺依赖报错）。
+- **本机 Windows 验证（126 工具链 + 126 host loader + 126 镜像）**：66 镜像 `MYOS_TEST` 全过；`run-win-local.sh` 全分节（dynamic-load、unload-refuse、typed-unload、manifest/abi/buildid/签名负例、abi-mismatch（`go1.26.0-X:jsonv2`）、hot-update、cross-gen type/itab、ctl 演示 5 遍、output/faults、default console、target/OS 专用）通过；依赖 5/5；asm PASS；不透明门禁 15/15；WeCronGo 14/14。
+- **三端 workflows**：main 的三端 workflow 复制到 126，Go 源码 URL 改 `go1.26.0.src.tar.gz`、工具链构建步骤带 `GOEXPERIMENT=jsonv2`（使 `defaultGOEXPERIMENT=jsonv2` 与 1.26 loader/合同一致）、保留“用 `GOOS=myos go build` 重建 66 镜像 + 门禁 + hash 复现”步骤与 Windows setup-python/Git-bash、`run-go-tests.sh` 看门狗。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码

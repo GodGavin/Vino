@@ -788,6 +788,9 @@ UnloadModule(handle) -> status
 206. **WeCronGo 平台模块普通 Go 构建 + unload 家族共享修复（2026-12-30）**：`progwecron` → `module myos/wecron`（根 `package wecron` 应用库导出 `Run` + `cmd/wecron` 程序入口 `main.main`；`internal` import 改 `myos/wecron/...`；删旧 `wecron/`、`meta/`）；`GOOS=myos go build -myoshost=windows -o modwecron-win-meta.myx ./cmd/wecron` → 70,326,538B、host=windows/abi=native/goos=windows/module=myos/wecron/86,603 符号/入口 main.main/导出 myos/wecron.Run；WeCronGo crossos 测试 14/14 PASS。unload：回退 runtime typemap 改动，loader `Modulename=""`（程序模块不做模块家族的类型/itab 共享；`myos/...` 类型仍全局统一，mod85 跨代 type/itab 相等）；`console.go` 12 次 unload 重试窗口；本机 module-ctl-demo 3/3、deps 5/5。
 
 
+207. **go1.26.0 维护线完整实现（2026-12-30）**：fork 覆盖层（127 文件 + 1.26 `apply-fork.sh`）从 main 补丁移植并适配 1.26 API 差异——`runtime/myos_register.go`（1.26 `typelinks []int32`/`itablinks`/`typeOff` typemap；补 `moduleTypelinks`/`addModuleItabs`）、`myoscore` 的 `ModuleData`（1.26 布局 + `Typelinks/Itablinks`）、`cmd/internal/obj/x86/obj6.go`（crossos TLS filler 用 `AMOVL $0`，1.26 汇编器 AMOVQ $0 为 7 字节会撑破 14/15 字节槽）、`internal/buildcfg/zbootstrap.go`（`defaultGOEXPERIMENT=jsonv2`，版本串 `go1.26.0 X:jsonv2`，go/compile/asm/link 一致构建）。完整合同：**345 包 + 162 泛型体**（8 条内部加密泛型排除、omitted 109、opaque 14；sigs 33,836）。语料 66+prog82 普通 Go 程序 + `go.mod` 1.26.0；66+4 镜像重建 + hash；WeCronGo 平台模块 `GOOS=myos go build -myoshost=windows` 重建（76MB）+ crossos 测试 14/14。本机 Windows 全量通过（66 镜像、win-local 全分节、依赖 5/5、asm、opaque 15/15、WeCronGo 14/14）。三端 workflows：1.26.0 源码 + `GOEXPERIMENT=jsonv2` + 重建/hash 步骤 + setup-python/Git-bash + 看门狗。
+
+
 ### 7.2 尚未验证/下一步门禁
 
 - **crossos 规范目标未实现（2026-12-28 纠正）**：`GOOS=myos` 独立目标、`-myos-abi=canonical|native`、crossos 标准库/ABI 合同、模块链接模式（不经 metadata exe 的 OS 标准库链接生成 pclntab/rodata）均未实现；现有 60+ “crossos” 镜像为 `GOOS=linux` 别名构建（v11.0 禁止），需用 `GOOS=myos` 重建并三端重验；crossos 源码 OS 无关性门禁已加入（`research/verify/check-crossos-source.py`，95/99 OS 无关；OS 专用源码 prog23/29/82 与 progwecron 必须用 OS-targeted）。

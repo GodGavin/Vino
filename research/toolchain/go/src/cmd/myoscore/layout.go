@@ -67,18 +67,18 @@ type ModuleData struct {
 	Findfunctab  uintptr
 	Minpc, Maxpc uintptr
 
-	Text, Etext           uintptr
-	Noptrdata, Enoptrdata uintptr
-	Data, Edata           uintptr
-	Bss, Ebss             uintptr
-	Noptrbss, Enoptrbss   uintptr
-	Covctrs, Ecovctrs     uintptr
-	End, Gcdata, Gcbss    uintptr
+	Text, Etext                uintptr
+	Noptrdata, Enoptrdata      uintptr
+	Data, Edata                uintptr
+	Bss, Ebss                  uintptr
+	Noptrbss, Enoptrbss        uintptr
+	Covctrs, Ecovctrs          uintptr
+	End, Gcdata, Gcbss         uintptr
 	Types, Typedesclen, Etypes uintptr
 	Itaboffset, Itabsize       uintptr
-	Rodata                uintptr
-	Gofunc                uintptr
-	Epclntab              uintptr
+	Rodata                     uintptr
+	Gofunc                     uintptr
+	Epclntab                   uintptr
 
 	Textsectmap []Textsect
 

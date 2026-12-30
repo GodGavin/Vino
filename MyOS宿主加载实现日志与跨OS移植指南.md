@@ -2372,6 +2372,16 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 3. runtime typemap 修改回退；loader 传 Modulename=""（程序模块无模块家族共享）；unload 重试 12 次；本机 module-ctl-demo 3/3、deps 5/5、cross-gen 相等。
 4. 待做：三端 CI、CI 工作流、go1.26.0、prep-wecron-module.py。
 
+### 2.146 go1.26.0 维护线移植（实测）
+
+1. 覆盖层：`diff 1.27.5 pristine → main` 打补丁到 pristine 1.26.0（74 copyfile + 6 copydir；2 reject 手工修），126 分支存 127 覆盖文件 + 1.26 apply-fork.sh。
+2. 适配：runtime `moduledata`（typelinks/itablinks/typeOff typemap）→ `myos_register.go` 补 `moduleTypelinks`/`addModuleItabs` 并按 typeOff 重写；`myoscore` layout/moduledata 按 1.26 布局；`obj6.go` filler 用 `AMOVL $0`（1.26 汇编器 AMOVQ $0 为 7 字节 → 槽 16 字节 → loader 只改 14/15 字节 → 残留字节 0xc0000005）；`zbootstrap defaultGOEXPERIMENT=jsonv2`（1.26 json/v2 实验开关；工具版本串 `go1.26.0 X:jsonv2`，go/compile/asm/link 一致构建）。
+3. 合同：345 包、162 泛型体、8 条加密泛型排除、omitted 109、opaque 14；sigs 33,836。
+4. 语料/镜像/WeCronGo：main 的 prog* 同步、go.mod→1.26.0、66+4 镜像重建+hash；`myos/wecron` 用 1.26 `-myoshost=windows` 重建（76MB）、wecronx 普通程序；WeCronGo 14/14。
+5. 本机 Windows：66 镜像 MYOS_TEST 全过；win-local 全分节；依赖 5/5；asm PASS；opaque 15/15；WeCronGo 14/14。
+6. 三端 workflows：1.26.0 源码 URL + `GOEXPERIMENT=jsonv2` 构建步骤 + 重建/hash 步骤 + setup-python/Git-bash + 看门狗。
+7. 待做：push branch126 并等三端 CI 绿。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。

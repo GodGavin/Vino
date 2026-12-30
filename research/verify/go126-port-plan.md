@@ -64,3 +64,51 @@ python research/verify/gen-crossos-stdlib.py         # 三端 go list std/export
 - 126 分支三端 CI 全绿：合同安装/重建 66 镜像+门禁+hash 复现、native `.myx` 全套（含 `module-ctl-demo`、
   hot-update、cross-gen type/itab、output/faults、default console、target/OS 专用模块）、依赖 5/5、
   asm、不透明门禁、Go 自测（`go tool dist test`）；本机：WeCronGo 14/14、`go test cmd/go` 通过。
+
+## F. 覆盖层差异（2026-12-30 实测，apply-fork.sh 清单 vs 126 暂存）
+main 覆盖层 124 文件（6 个 copydir + 74 copyfile），126 覆盖层 89 文件（6 个 copydir + 46 copyfile）。
+**126 缺的 36 个文件（直接拷贝 + 按 1.26 API 修编译）**：
+- cmd/dist/build.go
+- cmd/go/main.go、cmd/go/internal/cfg/cfg.go、cmd/go/internal/load/pkg.go、cmd/go/internal/modload/{build,import,search}.go、
+  cmd/go/internal/search/search.go、cmd/go/internal/work/{build,gc,shell}.go（新构建形态全套）
+- cmd/internal/obj/x86/{asm6,obj6}.go、cmd/internal/objabi/head.go
+- cmd/link/internal/ld/{data,dwarf,errors,lib,main,pcln}.go、cmd/link/internal/loader/loader.go
+- cmd/myoscore/{deps.go,itablinks.go,generation_test.go,imageparse_test.go,tls_test.go}
+- cmd/myosmeta/stdlib_all.go、cmd/myosmetalinux/stdlib_all.go
+- encoding/json/v2/myos_cache.go、internal/goos/zgoos_myos.go、internal/platform/zosarch.go
+- internal/poll/{fd_unix.go,uring_linux.go,uring_stub.go}、internal/syslist/syslist.go、runtime/iface.go
+- （126 独有 reflect/myos_cache.go —— main 侧已改到别的文件名/位置，按 main 为准）
+**关键**：126 已有 89 个覆盖文件（三端 loader、cmd/myoscore 大部分）但内容是旧版（M0/M1 时代）；
+需用 main 版本整体替换，再按 1.26 的运行时/链接器/标准库 API 差异逐项修编译
+（重点：`runtime/moduledata` 字段、`findfunc`/`Findfunctab`、`itab`、`encoding/json` 缓存钩子、
+`internal/poll` 文件组织、`cmd/link` 的内部 API 变化、`cmd/go` 1.26 的 work/gc.go 结构）。
+
+推荐执行顺序：
+1. 把 main 的 `research/toolchain/go/src` 覆盖文件（124 个）与 `apply-fork.sh` 拷入 `research/verify/tmp/branch126/research/toolchain/`；
+2. 用 `go126work` 打上该覆盖（apply-fork），`go build cmd/go cmd/compile cmd/asm cmd/link cmd/myosmeta cmd/myosmetalinux cmd/myosmetadarwin` 逐个修编译错误；
+3. 用新 1.26 工具链跑 `gen-crossos-stdlib.py`（`TOOLCHAIN=go126work`）重生成合同 + `gen-crossos-sigs.py`；
+4. 语料：把 main 的 `research/proto/prog*`（66 crossos + prog82 + deps/asm/wecronx）拷入 126 树，重建 66+4 镜像与 hash；
+5. 抄 main 的三端 workflows（Go 1.26.0 URL、新重建步骤、setup-python/Git-bash、run-go-tests.sh 看门狗）；
+6. 126 分支本地跑 `run-windows-native{,-ps1}`（本机无 PowerShell，用 bash 复刻）、`run-crossos-deps-test.sh`、asm、opaque、wecron 14/14；推 126 分支等三端 CI 绿。
+
+
+## G. 2026-12-30 移植进展（实测）
+- 工具链：main 覆盖层（124 文件 + apply-fork.sh）按 `diff 1.27.5 pristine → main` 打成补丁应用到 1.26.0
+  （`.gotmp/port126.py`：clean 27 / fuzz 28 / new 15 / reject 2），reject 两处手工修（`internal/runtime/syscall/windows/defs_windows.go`
+  补 Win32 错误码；`internal/poll/fd_unix.go` 按 1.26 上下文重放）。
+- 1.26 适配改动（已合入 `.gotmp/port126/go/src`）：
+  - `runtime/myos_register.go`：补 `moduleTypelinks`/`addModuleItabs`（1.26 的 typelinks 是 `[]int32` 偏移、itab 是 `md.itablinks`）；
+    `myosTypelinksInitModule`/`MyOSLookupTypeMap`/`MyOSHostTypes` 用 `typeOff` 键与 `md.typelinks`；
+  - `cmd/myoscore/layout.go`/`moduledata.go`：`ModuleData` 改为 1.26 布局（`Types, Etypes`、`Typelinks []int32`、`Itablinks []*Itab`、
+    `Typemap map[TypeOff]*Type`），`BuildModuleData` 填 `Typelinks/Itablinks`；
+  - `cmd/internal/obj/x86/obj6.go`：crossos TLS 占位 filler 用 `AMOVL $0, r`（1.26 汇编器把 AMOVQ $0 编成 7 字节 MOVQ，
+    会让槽变成 16 字节而 loader 只改 14/15 字节 → 残留字节导致 0xc0000005）；1.27 汇编器会把 AMOVQ $0 缩成 MOVL，故 1.27 不用改；
+  - `internal/buildcfg/zbootstrap.go`：`defaultGOEXPERIMENT = jsonv2`（1.26 的 encoding/json/v2 在实验开关后；loader 与合同需要它；
+    make.bash 以 GOEXPERIMENT=jsonv2 构建即等价）→ 工具版本串 `go1.26.0 X:jsonv2`，go/compile/asm/link 必须一致构建；
+  - `cmd/myoscore` 的 harness/bench/console/moduledata 等 main 版本直接可用。
+- 合同：`gen126.py`（同 gen-crossos-stdlib 流程，1.26 工具链 + jsonv2）→ **345 包**、**162 泛型体**、8 条内部加密泛型排除、
+  omitted 109、opaque 14；导入签名 `crossos-import-sigs.txt` 33,836 条（三端 1.26 manifest 交集）。
+- 语料：main 的 66 crossos + prog82 + deps/asm/wecronx 已同步到 branch126，go.mod 改 `go 1.26.0`；66+4 镜像重建；hash 刷新。
+- 测试（本机 Windows）：66 镜像 MYOS_TEST 全过（win-local 全分节，含 ctl 5 遍、hot-update、cross-gen、output/faults、
+  default console、target）；依赖 5/5；asm PASS；opaque 15/15；WeCronGo crossos 14/14（需 1.26 平台模块重建后复验）。
+- 待做：wecron 126 平台模块重建与 14/14；push branch126（覆盖层/合同/签名/镜像/bin/workflows/文档）；三端 CI 绿。
