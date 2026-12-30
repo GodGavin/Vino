@@ -63,11 +63,27 @@ type CtlHost interface {
 	Drop(addr uintptr)
 }
 
+// ModuleNamer is optionally implemented by a CtlHost that knows the module
+// name stored in a loaded image (the Go module path, e.g. "myos/wecron").
+// The console shows it in `list`, tabs and pane titles so generations of
+// different modules are distinguishable.
+type ModuleNamer interface {
+	ModuleName(token any) string
+}
+
+func hostModuleName(h CtlHost, tok any) string {
+	if n, ok := h.(ModuleNamer); ok {
+		return n.ModuleName(tok)
+	}
+	return ""
+}
+
 type ctlGen struct {
-	id        uint64
-	gen       *Generation
-	path      string
-	entryName string
+	id         uint64
+	gen        *Generation
+	path       string
+	entryName  string
+	moduleName string
 	entryAddr uintptr
 	token     any
 	unmapped  bool
@@ -444,7 +460,7 @@ func (m *Manager) loadGen(path string, switchTo bool) (*ctlGen, error) {
 		return nil, err
 	}
 	g := m.mgr.Add(name)
-	cg := &ctlGen{id: g.ID, gen: g, path: path, entryName: name, entryAddr: addr, token: tok}
+	cg := &ctlGen{id: g.ID, gen: g, path: path, entryName: name, moduleName: hostModuleName(m.host, tok), entryAddr: addr, token: tok}
 	cg.vt = newModuleVT(cg.id, m.moduleLine, m.onVTChanged)
 	m.mu.Lock()
 	m.gens[cg.id] = cg
@@ -478,6 +494,15 @@ func (m *Manager) orderSnapshot() []uint64 {
 	out := append([]uint64(nil), m.order...)
 	m.mu.Unlock()
 	return out
+}
+
+// loadedCount reports how many generations are loaded (mapped or unmapped);
+// Ctrl+D on an empty console line only exits the host when this is zero.
+func (m *Manager) loadedCount() int {
+	m.mu.Lock()
+	n := len(m.order)
+	m.mu.Unlock()
+	return n
 }
 
 func (m *Manager) runStateLocked(cg *ctlGen) string {
@@ -622,7 +647,7 @@ func (st *Manager) exec(line string) error {
 			// runs. A module that reads stdin (like mod98) would otherwise keep
 			// the console "silent" until its pane gets input + Ctrl+D. The result
 			// line is printed when the run finishes; 'wait N' reports it too.
-			m.out("run gen %d: started %s (running in background - result prints when it finishes; Ctrl+D in its pane or 'eof %d' ends it)\n", id, cg.entryName, id)
+			m.out("run gen %d: started %s (running in background - result prints when it finishes; 'eof %d' or Ctrl+D in the module's pane closes its stdin; modules that read stdin finish on EOF)\n", id, cg.entryName, id)
 			go func(id uint64, entry string, run *moduleRun) {
 				<-run.done
 				if run.err != nil {
@@ -705,7 +730,11 @@ func (st *Manager) exec(line string) error {
 			return err
 		}
 		cg.vt.CloseInput()
-		m.out("eof gen %d: stdin closed\n", id)
+		if cg.running != nil {
+			m.out("eof gen %d: stdin closed (the module finishes when it reads EOF; a module that does not read stdin keeps running)\n", id)
+		} else {
+			m.out("eof gen %d: stdin closed\n", id)
+		}
 	case "focus":
 		t := m.getTUI()
 		if t == nil {
@@ -933,15 +962,23 @@ func (st *Manager) exec(line string) error {
 	case "list":
 		m.mu.Lock()
 		type row struct {
-			id, refs  uint64
-			entry     string
-			state     GenerationState
-			run       string
-			flags     string
-			refsInt64 int64
+			id, refs   uint64
+			entry      string
+			moduleName string
+			state      GenerationState
+			run        string
+			flags      string
+			refsInt64  int64
 		}
 		rows := make([]row, 0, len(m.order))
 		routes := m.mgr.Routes()
+		showModule := false
+		for _, id := range m.order {
+			if cg := m.gens[id]; cg != nil && cg.moduleName != "" {
+				showModule = true
+				break
+			}
+		}
 		for _, id := range m.order {
 			cg := m.gens[id]
 			state, _ := m.mgr.State(id)
@@ -960,12 +997,23 @@ func (st *Manager) exec(line string) error {
 			if cg.unmapped {
 				flags += " unmapped"
 			}
-			rows = append(rows, row{id: id, entry: cg.entryName, state: state, refsInt64: cg.gen.Refs(), run: m.runStateLocked(cg), flags: flags})
+			rows = append(rows, row{id: id, entry: cg.entryName, moduleName: cg.moduleName, state: state, refsInt64: cg.gen.Refs(), run: m.runStateLocked(cg), flags: flags})
 		}
 		m.mu.Unlock()
-		m.out("id  entry                          state     refs  run       flags\n")
-		for _, r := range rows {
-			m.out("%-3d %-30s %-9s %-5d %-9s%s\n", r.id, r.entry, stateString(r.state), r.refsInt64, r.run, r.flags)
+		if showModule {
+			m.out("id  module              entry                          state     refs  run       flags\n")
+			for _, r := range rows {
+				mod := r.moduleName
+				if mod == "" {
+					mod = "-"
+				}
+				m.out("%-3d %-19s %-30s %-9s %-5d %-9s%s\n", r.id, mod, r.entry, stateString(r.state), r.refsInt64, r.run, r.flags)
+			}
+		} else {
+			m.out("id  entry                          state     refs  run       flags\n")
+			for _, r := range rows {
+				m.out("%-3d %-30s %-9s %-5d %-9s%s\n", r.id, r.entry, stateString(r.state), r.refsInt64, r.run, r.flags)
+			}
 		}
 	case "deps":
 		id, err := idArg(1, m.mgr.Current())

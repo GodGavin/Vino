@@ -1,17 +1,27 @@
 #!/usr/bin/env bash
-# M7: build the WeCronGo crossos -> host=windows dependency demo images.
+# Build the WeCronGo crossos + Windows-platform demo images.
 #
-#   research/proto/build/modwecron-win-meta.myx
-#       the real WeCronGo application as an OS-specific platform module
-#       (module name myos/wecron; host=windows, abi=native). It is large
-#       (~70MB) and is built from the external wecrongo project by
-#       build-wecron-module.sh, so it is not committed to the repository.
+#   research/proto/build/modwecronplat-win-meta.myx
+#       Windows platform module myos/wecronplat: only the OS-specific SQLite
+#       database/sql driver + Windows libc and the ffmpeg helper
+#       (GOOS=myos go build -myoshost=windows ./cmd/wecronplat). ~27 MB, built
+#       from the vendored modernc.org sources; not committed.
+#   research/proto/build/modwecron-meta.myx
+#       the crossos application myos/wecron: the whole WeCronGo app (HTTP
+#       server, scheduler, wxhook, EOS RAM checker, embedded frontend assets,
+#       x/image poster rendering, database/sql client), built with
+#       GOOS=myos go build -o modwecron-meta.myx ./cmd/wecron (normal Go
+#       build; no -ldflags). It imports the compile-time stub of
+#       myos/wecronplat (stub/wecronplat), so the image records the module
+#       dependency myos/wecronplat; at load time the platform module must be
+#       loaded first and the app opens SQLite through database/sql.
 #   research/proto/build/wecronx-meta.myx
-#       the crossos launcher module myos/wecronx, a normal Go program
-#       (GOOS=myos go build): it imports myos/wecron from a portable contract
-#       stub module (replace => ./stub/wecron), so the image records myos/wecron
-#       as a module dependency automatically; at load time the import binds to
-#       the loaded platform module's exported symbol myos/wecron.Run.
+#       crossos launcher myos/wecronx (kept): depends on myos/wecron and calls
+#       its exported Run.
+#   research/proto/build/modwecron-win-meta.myx
+#       the previous all-in-one Windows module myos/wecron (host=windows),
+#       kept as the old generation to verify module hot update. If missing it
+#       is rebuilt from the external wecrongo project (WECRON_OLD_SRC).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 if [ -n "${CROSSOS_TOOLCHAIN:-}" ]; then
@@ -27,18 +37,22 @@ GO="${CROSSOS_GO:-$TOOLCHAIN/bin/go}"
 [ -d "$TOOLCHAIN/myos/src/fmt" ] || CROSSOS_TOOLCHAIN="$TOOLCHAIN" bash "$ROOT/research/verify/prepare-crossos-toolchain.sh"
 BUILD="$ROOT/research/proto/build"
 mkdir -p "$BUILD"
+export GOROOT="$TOOLCHAIN" GOTOOLCHAIN=local GO111MODULE=on GOPROXY=off CGO_ENABLED=0 GOARCH=amd64 GOOS=myos
+export GOCACHE="$ROOT/research/verify/tmp/gocache" GOTMPDIR="$ROOT/.gotmp" TMP="$ROOT/.gotmp" TEMP="$ROOT/.gotmp"
 
-if [ ! -f "$BUILD/modwecron-win-meta.myx" ]; then
-  echo "building the WeCronGo host=windows platform module (needs the external wecrongo project)..."
+if [ ! -f "$BUILD/modwecronplat-win-meta.myx" ]; then
+  echo "building the WeCronGo host=windows platform module (SQLite driver + libc)..."
   bash "$ROOT/research/verify/build-wecron-module.sh" windows/amd64
 fi
-
-(
-  cd "$ROOT/research/proto/progwecronx"
-  export GOROOT="$TOOLCHAIN" GOTOOLCHAIN=local GO111MODULE=on GOPROXY=off CGO_ENABLED=0 GOARCH=amd64 GOOS=myos
-  export GOCACHE="$ROOT/research/verify/tmp/gocache"
-  export GOTMPDIR="$ROOT/.gotmp" TMP="$ROOT/.gotmp" TEMP="$ROOT/.gotmp"
-  "$GO" build -o "$BUILD/wecronx-meta.myx" .
-)
-echo "built $BUILD/wecronx-meta.myx"
-ls -l "$BUILD/wecronx-meta.myx"
+(cd "$ROOT/research/proto/progwecron" && "$GO" build -o "$BUILD/modwecron-meta.myx" ./cmd/wecron)
+(cd "$ROOT/research/proto/progwecronx" && "$GO" build -o "$BUILD/wecronx-meta.myx" .)
+if [ ! -f "$BUILD/modwecron-win-meta.myx" ]; then
+  OLD="${WECRON_OLD_SRC:-${WECRON_SRC:-C:/Users/gaowei1-tw/cherrystudioprojects/wecrongo}}"
+  if [ -d "$OLD" ]; then
+    echo "building the previous all-in-one Windows module (old generation for the update demo)..."
+    bash "$ROOT/research/verify/build-wecron-old-module.sh" "$OLD"
+  fi
+fi
+for n in modwecronplat-win modwecron wecronx modwecron-win; do
+  [ -f "$BUILD/$n-meta.myx" ] && echo "built $BUILD/$n-meta.myx ($(stat -c%s "$BUILD/$n-meta.myx" 2>/dev/null || echo '?') bytes)"
+done

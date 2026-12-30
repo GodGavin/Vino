@@ -51,7 +51,7 @@ const helpOverview = `▸ Vino / MyOS module console - quick guide
   Esc                      drop the text selection, or restore the split layout when a pane is zoomed
   Console focused:  type a command, Enter runs it; Up/Down = history; Left/Right/Home/End = move the
                     cursor; Backspace/Delete = edit; Ctrl+C clears the line; Ctrl+L clears the log;
-                    Ctrl+D on an empty line exits; PageUp/PageDown scroll the log.
+                    Ctrl+D on an empty console line exits only when no modules are loaded (with modules loaded it explains how to send EOF to a module; use 'quit' to exit the host); PageUp/PageDown scroll the log.
   Module focused:   keys go ONLY to that module's stdin (arrows and Ctrl+C are passed through);
                     Enter sends a newline; Ctrl+D closes its stdin (the module reads EOF);
                     PageUp/PageDown scroll its output.
@@ -331,7 +331,7 @@ var helpPages = map[string]string{
                Esc drops the selection, or restores a zoomed pane
   console      typing + Tab completes commands / image paths / help topics / focus targets
                Enter run • Up/Down history • Left/Right/Home/End cursor • Backspace/Delete edit
-               Ctrl+C clear line • Ctrl+L clear log • Ctrl+D (empty line) exit
+               Ctrl+C clear line • Ctrl+L clear log • Ctrl+D exit (only with no modules loaded) • 'quit' always exits
                Ctrl+V / Shift+Insert paste • Ctrl+Insert / Ctrl+Shift+C copy selection (or pane text)
                PageUp/PageDown scroll the console log
   module pane  all printable keys + arrows + Ctrl+C go to that module's stdin

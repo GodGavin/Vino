@@ -737,6 +737,17 @@ func myosLinkArgs(root *Action, targetPath string) ([]string, error) {
 			continue
 		}
 		mainMod := p.Module != nil && p.Module.Main
+		// MyOS modules (import paths under myos/) are always loaded as module
+		// dependencies and bind to the loaded dependency module's exports; they
+		// are never linked into the image, even when vendored for build
+		// purposes (e.g. the compile-time stub of a platform module).
+		if !mainMod && p.Module != nil && strings.HasPrefix(p.Module.Path, "myos/") {
+			if !depSeen[p.Module.Path] {
+				depSeen[p.Module.Path] = true
+				deps = append(deps, p.Module.Path)
+			}
+			continue
+		}
 		vendored := false
 		if !mainMod && p.Module != nil && modDir != "" && p.Dir != "" {
 			if rel, err := filepath.Rel(modDir, p.Dir); err == nil {
@@ -771,6 +782,15 @@ func myosLinkArgs(root *Action, targetPath string) ([]string, error) {
 		abi = "native"
 	}
 	flags := []string{
+		// Keep every defined symbol of the module objects in the link: the
+		// image's text/data/relocs come from all module archives, while the
+		// function metadata (pclntab/funcdata) comes from this link. Without
+		// -myoskeepall the linker's dead-code pass would prune module
+		// functions that the metadata exe's main.main does not reach (e.g.
+		// a platform module's sqlite driver methods that are only called via
+		// an interface), leaving the image's text without pclntab entries and
+		// breaking stack unwinding at runtime.
+		"-myoskeepall",
 		"-myosout=" + targetPath,
 		"-myosmoduleobjs=" + strings.Join(objs, ","),
 		"-myosentry=main.main",

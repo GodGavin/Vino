@@ -6,7 +6,11 @@ import (
 	"fmt"
 	"time"
 
-	_ "modernc.org/sqlite"
+	// The SQLite database/sql driver (wecronplat.Driver = "wecronsqlite") is
+	// registered by the Windows platform module myos/wecronplat (modernc.org/
+	// sqlite + its Windows libc); importing wecronplat records the module
+	// dependency and keeps the driver out of the crossos application image.
+	"myos/wecronplat"
 
 	"myos/wecron/internal/model"
 )
@@ -36,7 +40,7 @@ func sqliteDSN(path string) string {
 // NewSQLiteStore 打开（必要时创建）数据库并幂等建表。path 为 :memory: 或空时
 // 使用内存库（测试用单连接）。任何步骤失败都返回错误，调用方可回退 MemoryStore。
 func NewSQLiteStore(path string) (*SQLiteStore, error) {
-	db, err := sql.Open("sqlite", sqliteDSN(path))
+	db, err := sql.Open(wecronplat.Driver, sqliteDSN(path))
 	if err != nil {
 		return nil, err
 	}

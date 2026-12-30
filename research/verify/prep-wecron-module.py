@@ -4,6 +4,22 @@ import shutil
 import subprocess
 import sys
 
+# SPLIT NOTE (2026-12-30): this script reconstructs the *all-in-one* tree (the
+# whole WeCronGo application + vendored modernc SQLite in one module), which is
+# now only used as the previous generation for the WeCronGo module hot-update
+# demo (see build-wecron-old-module.sh). The current WeCronGo example is split
+# into the crossos app research/proto/progwecron (myos/wecron, imports the
+# wecronplat stub) and the Windows platform module
+# research/proto/progwecronplat (myos/wecronplat: modernc.org/sqlite + Windows
+# libc + ffmpeg helper); those two trees are maintained in the repository and
+# built by build-wecron-module.sh + build-wecron-crossos-demo.sh. To regenerate
+# them from a fresh wecrongo checkout, run this script into a scratch tree and
+# apply the same split (sqlite.go: import myos/wecronplat and open with
+# wecronplat.Driver; main.go: no os/signal; add stub/wecronplat; copy
+# vendor/modernc.org + isatty + strftime + bigfft + humanize + x/sys and the
+# wecronplat root package into progwecronplat, with driverName changed to
+# "wecronsqlite" in vendor/modernc.org/sqlite/sqlite.go).
+#
 # Prepare a MyOS module build tree for the WeCronGo application (the whole app:
 # web server + scheduler + wxhook + EOS RAM checker + embedded frontend assets +
 # SQLite store), copied from the user's project into research/proto/progwecron.

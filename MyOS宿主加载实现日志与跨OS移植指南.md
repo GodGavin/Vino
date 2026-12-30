@@ -2390,6 +2390,13 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 4. 1.26 Go 自带测试在 `jsonv2` 默认下的 4 项失败修复：`time.TestUnmarshalInvalidTimes` 期望改回 v1 兼容文案（同 1.27）；`log/slog` 移植 1.27 的 JSONv2 非法 UTF-8 转义（`str("\ufffd")`）与 `TestJSONAllocs` 的 `1+goexperiment.JSONv2Int` 期望，并带 marshaler 转义测试与 `marshalerASCII` 定义；`cmd/myoscore.TestFullScreenConsoleMultiplexer` 用 140 列（1.26 版本串 `go1.26.0-X:jsonv2` 比 `go1.27.5` 长 8 字符，120 列下头部按设计退化为短格式；窄列回退由 `TestFullScreenConsoleLayoutSweep` 覆盖）。
 5. 本机验证：1.26 工具链 `go test time`（全包）、`go test log/slog`、`go test cmd/myoscore` 全过。三端 CI 全绿：`go1.26.0` `3cf25dab`（Linux [52713680731](https://github.com/GodGavin/Vino/actions/runs/52713680731)、Windows [52713680608](https://github.com/GodGavin/Vino/actions/runs/52713680608)、macOS [52713680656](https://github.com/GodGavin/Vino/actions/runs/52713680656)）；`main` `8d3deb52`（Linux [52713642060](https://github.com/GodGavin/Vino/actions/runs/52713642060)、Windows [52713642340](https://github.com/GodGavin/Vino/actions/runs/52713642340)、macOS [52713642164](https://github.com/GodGavin/Vino/actions/runs/52713642164)）。
 
+### 2.148 WeCronGo 拆分为 crossos 应用 + Windows 平台模块；list 模块名 / Ctrl+D 语义 / 模块镜像 keepall
+
+1. 拆分为两模块：`myos/wecron`（crossos 应用，43.6MB；去掉 `os/signal`/`syscall`，SQLite 经 `wecronplat.Driver` 打开）与 `myos/wecronplat`（host=windows，27.9MB；modernc SQLite + Windows libc + ffmpeg `ToMP3`，vendor 驱动名 `wecronsqlite`）；crossos 应用经 `stub/wecronplat` 声明依赖；旧全量 `modwecron-win-meta.myx` 保留作上一代做热更新验证；`wecronx` 保留。`wecron-crossos-test.py` A/B/C/D 24 项本机全 PASS。
+2. `cmd/go`：`myosLinkArgs` 自动 `-myoskeepall`（否则死代码剪掉未被 main.main 直接引用的模块函数，镜像 text 缺 pclntab → 运行时栈展开 `invalid pc-encoded table`/`fatal error: invalid runtime symbol table`）；`myos/` 模块 import 即使 vendored 也作模块依赖；crossos `runtime` stub 增 `const GOOS = "myos"`；`x/sys/cpu`+`x/image/vector` 汇编保留在 crossos 应用。本地 fork 树补 `cmd/go/internal/cfg/zdefaultcc.go` 以重建 `go.exe`。
+3. 控制台：`list` 增 `module` 列（`ModuleNamer`/`ModuleName`），tab/药丸/面板标题显示模块名；`Ctrl+D` 空行仅在无模块加载时退出，有模块时提示；模块面板 `Ctrl+D` 关 stdin 并提示；`eof`/`run`/help/欢迎卡/页脚文案更新。
+4. 重建 main 66+4 语料镜像与 hash、asm/deps 演示镜像、WeCronGo 三镜像；本机 `MYOS_TEST` 全部 ok（mod97 设计上 re-panic）、asm PASS、deps 5/5、`go test cmd/myoscore` PASS。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。

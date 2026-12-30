@@ -1133,3 +1133,7 @@ func AddCleanup[T, S any](ptr *T, cleanup func(S), arg S) Cleanup {
 	return Cleanup{id: id, ptr: uintptr(p_unsafe.Pointer(ptr))}
 }
 
+// Crossos stdlib contract addition: the module is built for GOOS=myos
+// (GOARCH is already declared above), so code that branches on runtime.GOOS
+// compiles (x/sys/cpu etc.).
+const GOOS = "myos"

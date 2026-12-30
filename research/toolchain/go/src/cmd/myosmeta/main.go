@@ -721,6 +721,16 @@ func (ctlHost) Sym(token any, name string) (uintptr, bool) {
 	v, ok := lm.syms[name]
 	return v, ok
 }
+// ModuleName returns the Go module path stored in the loaded image (record
+// 15, e.g. "myos/wecron"), used by the console's list/tabs/pane titles.
+func (ctlHost) ModuleName(token any) string {
+	lm, ok := token.(*loadedModule)
+	if !ok {
+		return ""
+	}
+	return lm.moduleName
+}
+
 func (ctlHost) Unload(token any) (err error) {
 	defer func() {
 		if r := recover(); r != nil {
