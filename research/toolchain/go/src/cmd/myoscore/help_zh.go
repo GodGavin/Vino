@@ -46,7 +46,7 @@ const helpOverviewZH = `▸ Vino / MyOS 模块控制台 - 快速指南（中文�
   Esc                 清除文本选区，或在面板放大时还原分栏布局
   控制台聚焦：  输入命令后 Enter 执行；↑/↓ 历史；←/→/Home/End 移动光标；
                 Backspace/Delete 编辑；Ctrl+C 清空当前行；Ctrl+L 清屏；
-                空行时 Ctrl+D 退出；PageUp/PageDown 滚动日志。
+                空行时 Ctrl+D 仅在没有加载模块时退出宿主（有模块加载时会提示如何给模块发 EOF；退出宿主请用 quit）；PageUp/PageDown 滚动日志。
   模块面板聚焦：按键只会送入该模块的 stdin（方向键和 Ctrl+C 也原样送入）；
                 Enter 发送换行；Ctrl+D 关闭其 stdin（模块读到 EOF）；
                 PageUp/PageDown 滚动该模块的输出。

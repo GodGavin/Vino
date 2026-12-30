@@ -19,9 +19,7 @@ import (
 	"log"
 	"net/http"
 	"os"
-	"os/signal"
 	"strings"
-	"syscall"
 	"time"
 
 	"myos/wecron/internal/api"
@@ -171,9 +169,9 @@ func runServe(cfg *config.Config) {
 	ramChecker := checker.New(st, client, cfg.HostName)
 	ramChecker.Logf = log.Printf
 
-	// 信号驱动的上下文：Ctrl+C / SIGTERM 触发优雅停机。
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
+	// 生命周期由宿主管理：crossos 模块不直接处理 OS 信号（os/signal/syscall 属于
+	// OS 平台层）；模块随宿主进程运行，直到宿主退出（quit / 进程结束）。
+	ctx := context.Background()
 
 	sched.Start(ctx)
 	sched.StartMorning(ctx) // 早安问候常驻任务（morning_greeting.py 语义）
@@ -209,6 +207,5 @@ func runServe(cfg *config.Config) {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	_ = httpSrv.Shutdown(shutdownCtx)
-	stop()
 	log.Printf("WeCronGo 已退出")
 }

@@ -1,12 +1,11 @@
 package wxhook
 
 import (
-	"bytes"
 	"net/url"
-	"os"
-	"os/exec"
 	"regexp"
 	"strings"
+
+	"myos/wecronplat"
 )
 
 // contentDispositionFilename 提取 Content-Disposition 里的 filename=…。
@@ -42,7 +41,7 @@ func (m *msgHandler) speechToText(mediaID string) string {
 
 	// pydub 底层就是 ffmpeg；转失败时退回原始内容。
 	mp3Content := resp.Body
-	if out := toMP3(resp.Body); out != nil {
+	if out := wecronplat.ToMP3(resp.Body); out != nil {
 		mp3Content = out
 	}
 
@@ -69,17 +68,4 @@ func (m *msgHandler) speechToText(mediaID string) string {
 		return s
 	}
 	return ""
-}
-
-// toMP3 用 ffmpeg 把 amr/任意音频转 mp3，失败返回 nil（调用方用原内容）。
-func toMP3(in []byte) []byte {
-	cmd := exec.Command("ffmpeg", "-i", "pipe:0", "-f", "mp3", "pipe:1")
-	cmd.Stdin = bytes.NewReader(in)
-	var out bytes.Buffer
-	cmd.Stdout = &out
-	cmd.Stderr = os.Stderr
-	if err := cmd.Run(); err != nil {
-		return nil
-	}
-	return out.Bytes()
 }

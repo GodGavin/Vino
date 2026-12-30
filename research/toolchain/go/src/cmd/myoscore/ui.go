@@ -943,12 +943,16 @@ func (t *tuiState) handleConsoleKey(s string) {
 		t.cursor = 0
 		t.mu.Unlock()
 		t.notifyRender()
-	case "\x04": // Ctrl+D on an empty line exits
+	case "\x04": // Ctrl+D: on an empty console line exits only when no modules are loaded; with modules loaded it explains how to send EOF to a module
 		t.mu.Lock()
 		empty := len(t.input) == 0
 		t.mu.Unlock()
 		if empty {
-			t.requestQuit()
+			if t.m != nil && t.m.loadedCount() > 0 {
+				t.setNotice("Ctrl+D closes a module's stdin - click its pane (or Tab to focus it) and press Ctrl+D, or run 'eof <id>'; type 'quit' to exit the host")
+			} else {
+				t.requestQuit()
+			}
 		}
 	case "\x0c": // Ctrl+L: clear console log
 		t.clearConsoleLog()
@@ -1061,6 +1065,7 @@ func (t *tuiState) handleModuleKey(gen uint64, s string) {
 	}
 	if s == "\x04" { // Ctrl+D closes the module's stdin (EOF)
 		vt.CloseInput()
+		t.setNotice(fmt.Sprintf("gen %d: stdin closed (EOF); a module that reads stdin finishes, others keep running", gen))
 		t.notifyRender()
 		return
 	}
@@ -1456,6 +1461,16 @@ func shortEntry(entry string) string {
 	return s
 }
 
+// genLabel returns the display label of a generation: its module name (the Go
+// module path stored in the image, e.g. "myos/wecron") when the host reports
+// one, otherwise the short entry name (fake hosts and legacy images).
+func genLabel(cg *ctlGen) string {
+	if cg.moduleName != "" {
+		return cg.moduleName
+	}
+	return shortEntry(cg.entryName)
+}
+
 // consoleLineStyle picks the color of a management-console line.
 func consoleLineStyle(line string) string {
 	switch {
@@ -1739,7 +1754,7 @@ func (t *tuiState) renderModulePane(cg *ctlGen, r rect, focus uint64) []string {
 		{style(gcol, -1, "b"), glyph + " "},
 		{style(pWhite, -1, "b"), fmt.Sprintf("gen %d", cg.id)},
 		{style(pMuted, -1), " • "},
-		{style(pCyan, -1, "b"), shortEntry(cg.entryName)},
+		{style(pCyan, -1, "b"), genLabel(cg)},
 		{style(pMuted, -1), " • "},
 		{style(gcol, -1), label},
 	}
@@ -1799,7 +1814,7 @@ func (t *tuiState) renderWelcome(r rect, focus uint64) []string {
 		out = append(out, hint(accent("  Tab / click tab"), muted("  切换面板 switch • "), accent("wheel"), muted(" 滚动 scroll")))
 		out = append(out, hint(accent("  drag a divider"), muted("   拖动分隔线 resize • "), accent("double-click"), muted(" 放大")))
 		out = append(out, hint(accent("  help"), muted("             完整指南 full guide • "), accent("help <command>")))
-		out = append(out, hint(accent("  Ctrl+D"), muted("           空行退出 exit on empty line")))
+		out = append(out, hint(accent("  Ctrl+D"), muted("           无模块时退出 exit when no modules are loaded")))
 		return out
 	}
 	rows := full(true)
@@ -1863,7 +1878,7 @@ func (t *tuiState) buildHeader(cols int, gens []*ctlGen, now time.Time) string {
 	if focus != 0 {
 		for _, cg := range gens {
 			if cg.id == focus {
-				focusName = fmt.Sprintf("gen %d %s", cg.id, shortEntry(cg.entryName))
+				focusName = fmt.Sprintf("gen %d %s", cg.id, genLabel(cg))
 				break
 			}
 		}
@@ -1957,7 +1972,7 @@ func (t *tuiState) buildTabs(cols int, focus uint64, gens []*ctlGen) (string, []
 	hidden := 0
 	for _, cg := range gens {
 		glyph, _, gcol := t.moduleState(cg)
-		text := fmt.Sprintf("%d %s", cg.id, shortEntry(cg.entryName))
+		text := fmt.Sprintf("%d %s", cg.id, genLabel(cg))
 		if r := []rune(text); len(r) > 14 {
 			text = string(r[:14])
 		}
@@ -1991,14 +2006,14 @@ func (t *tuiState) buildFooter(cols int, focus uint64, gens []*ctlGen, flash, no
 			{style(pAccent, -1, "b"), "drag"}, {style(pMuted, -1), " resize  "},
 			{style(pAccent, -1, "b"), "dblclick"}, {style(pMuted, -1), " zoom  "},
 			{style(pAccent, -1, "b"), "Enter"}, {style(pMuted, -1), " run  "},
-			{style(pAccent, -1, "b"), "^D"}, {style(pMuted, -1), " quit  "},
+			{style(pAccent, -1, "b"), "^D"}, {style(pMuted, -1), " exit  "},
 			{style(pAccent, -1, "b"), "wheel"}, {style(pMuted, -1), " scroll"},
 		}
 	} else {
 		name := ""
 		for _, cg := range gens {
 			if cg.id == focus {
-				name = shortEntry(cg.entryName)
+				name = genLabel(cg)
 				break
 			}
 		}

@@ -31,7 +31,7 @@ Demo 覆盖：
 | 状态观察 | `list`、`status` |
 | **模块 I/O 隔离** | 每个代际有独立虚拟终端：`mod95` 的 stdout/stderr 只出现在 `[gen 1]` 下、`mod98` 只读到自己 stdin 的输入并只在 `[gen 2]` 下回显，管理输出不混入模块输出（行模式前缀 / 全屏控制台各自面板） |
 | **鼠标/键盘输入与并行显示** | 全屏控制台：点击面板或标签（或 `Tab`/`Ctrl+]`）切焦点、滚轮滚动、拖拽分隔线调整区域、双击放大；焦点在某模块面板时按键只进该模块 stdin；多模块同时运行互不影响 |
-| **模块故障隔离与宿主生命周期** | `mod96` 调 `os.Exit(7)`、`mod97` panic 都只作为该代错误上报，宿主继续运行；模块结束不退出宿主，只有 `quit`/`exit`/Ctrl+D 空行/EOF/Ctrl+C 才退出 |
+| **模块故障隔离与宿主生命周期** | `mod96` 调 `os.Exit(7)`、`mod97` panic 都只作为该代错误上报，宿主继续运行；模块结束不退出宿主，只有 `quit`/`exit`、未加载任何模块时的 `Ctrl+D` 空行 / EOF、Ctrl+C 才退出（有模块加载时 `Ctrl+D` 空行只提示、不退出宿主） |
 
 > 物理卸载是**受限能力**：只有运行时能证明没有 goroutine、堆对象、全局变量引用时才允许解除映射；否则返回 `Busy`/拒绝，保留映射（安全退役）。
 
@@ -277,6 +277,8 @@ bash research/verify/run-go-tests.sh -run '^runtime$'
 
 ---
 
+> **2026-12-30 更新（模块名 `list` 列 / WeCronGo 拆分示例）**：`list` 现在额外显示 `module` 列（镜像记录的 Go module path，如 `myos/wecronplat`、`myos/wecron`、`myos/mod79`），标签页、焦点药丸与面板标题也显示模块名；镜像没有模块名时回退到旧的 `entry` 列格式。WeCronGo 示例已拆分为 **crossos 应用模块 `myos/wecron`**（`GOOS=myos go build -o modwecron-meta.myx ./cmd/wecron`）与**仅 Windows 专用的平台模块 `myos/wecronplat`**（`GOOS=myos go build -myoshost=windows -o modwecronplat-win-meta.myx ./cmd/wecronplat`，只有 modernc SQLite/Windows libc 与 ffmpeg 辅助）；应用自动声明依赖 `myos/wecronplat`（`deps` 显示 `host=crossos -> resolved: loaded module (host=windows)`），加载顺序是先平台模块后应用；旧全量 Windows 模块保留作上一代，用 `update` 演示模块热更新。测试脚本 `research/verify/wecron-crossos-test.py`，构建脚本 `build-wecron-module.sh` / `build-wecron-crossos-demo.sh` / `build-wecron-old-module.sh`（平台镜像约 27.9MB、应用约 43.6MB、旧全量约 73MB，均不入库）。
+
 ## 4. 运行 Demo
 
 在仓库根目录执行（`<loader>` 在 Windows 为 `research\verify\bin\myosmeta.exe`，Linux 为 `research/verify/bin/myosmetalinux`，macOS 为 `research/verify/bin/myosmetadarwin`；下文以 `<loader>` 表示）。
@@ -361,7 +363,7 @@ research/verify/bin/myosmetadarwin research/proto/build/mod95-meta.myx research/
 ![欢迎界面（未加载模块）](<research/verify/img/fullscreen-console-welcome.png>)
 
 - **颜色与宽度**：`NO_COLOR`（非空）或 `TERM=dumb` 时关闭颜色（仍用粗体/反色标记焦点与选中标签）；界面符号全部选为在 Windows 中文控制台与 xterm 都占 1 列的窄字形，模块输出里的 CJK/emoji 按显示宽度（2 列）计算并据此软换行，保证各面板边框严格对齐、不会因宽字形折行错位。
-- **宿主生命周期**：模块 `return` 后其面板变 `✔ exited N`，宿主继续可用；`os.Exit` 被拦截并显示 `module requested exit (code N): ignored, host keeps running`；模块 panic 隔离为 `module panic: ...`；宿主只在用户退出（`quit`/`exit`、空行 `Ctrl+D`）或 Ctrl+C 时退出。
+- **宿主生命周期**：模块 `return` 后其面板变 `✔ exited N`，宿主继续可用；`os.Exit` 被拦截并显示 `module requested exit (code N): ignored, host keeps running`；模块 panic 隔离为 `module panic: ...`；宿主只在用户退出（`quit`/`exit`、未加载任何模块时的空行 `Ctrl+D`）或 Ctrl+C 时退出。
 
 > 截图说明：以上图片是运行中的 Windows 控制台**屏幕缓冲区**按真实字符与颜色渲染出的预览（自动化会话运行时桌面处于锁屏状态，无法直接截屏）；窗口内实际内容与之一致（真实终端另有字体/鼠标指针等）。全屏控制台的渲染、焦点、点击/拖拽/双击/滚轮/按键路由、复制粘贴、Tab 补全、清屏与卸载策略由 `cmd/myoscore` 的 **26 项单元测试**（假终端 + Windows 控制台事件解析）覆盖：行模式 2 项 + 全屏 22 项（`...Multiplexer`、`...ScrollAndResize`、`...Welcome`、`...QuitCommand`、`...SoftWrap`、`...DragResize`、`...Zoom`、`...CommandsAndEcho`、`...KeyboardAndEOF`、`...LayoutSweep`、`...HiddenModules`、`...CJKAndBorders`、`...NoColor`、`...SelectionCopyPaste`、`...Completion`、`TestConsoleHelp`、`TestConsoleLoadPathsAndErrors`、`TestConsoleClearCommand`、`TestConsoleUnloadPolicyAndHints`、`TestConsoleUnloadAllGenerations`、`TestConsoleGenerationsHelpAndHints`、`TestConsoleRunNonBlocking`）+ Windows 滚轮解析 2 项（`TestWindowsWheelDeltaUsesButtonStateHighWord`、`TestWindowsButtonBitsIgnoreWheelHighWord`）；真实 Windows 控制台路径另由两份端到端脚本注入真实 `INPUT_RECORD`（点击/拖拽/双击/滚轮/键盘/剪贴板，滚轮增量按真实 `dwButtonState` 布局）验证：`tui_e2e.py`（9 节：初始/命令回显/help/模块输入/滚轮上滑 170 格并逐格下移找到指南、再下滚 200 格/Ctrl+D/拖拽/放大/quit）与 `tui_e2e2.py`（双语欢迎卡、Tab 补全、中文 help 同屏双语、滚轮上/上/下/下/上/交替往返回归、路径与坏镜像、拖选复制与 Ctrl+Insert、复制粘贴回控制台、粘贴进模块 stdin、clear 与 Ctrl+L、直接卸载当前代与全卸→欢迎卡→重载运行、quit）。
 
@@ -450,7 +452,7 @@ myos> quit
 - 脚本模式下每条命令执行前回显 `myos> <命令>`；终端交互模式下由全屏控制台绘制 `myos> ` 提示符与命令输入行；
 - 单条命令失败只打印 `error: ...`，脚本继续执行（适合演示失败路径，如 Busy 退役、卸载拒绝）；
 - 所有命令在**同一进程**内共享代际、引用、路由、各模块虚拟终端状态；
-- `quit`/`exit`（或脚本/管道 EOF、全屏控制台 Ctrl+D 空行）结束控制台，宿主退出；Ctrl+C 按原生 Go 语义终止进程；
+- `quit`/`exit`（或脚本/管道 EOF；全屏控制台里仅当**未加载模块**时 `Ctrl+D` 空行才退出宿主，有模块加载时请用 `quit`）结束控制台，宿主退出；Ctrl+C 按原生 Go 语义终止进程；
 - 三端调用方式相同，只需把 `<loader>` 换成 `research/verify/bin/myosmetalinux`、`research\verify\bin\myosmeta.exe` 或 `research/verify/bin/myosmetadarwin`。
 
 ### 5.2 命令全集
@@ -601,7 +603,7 @@ wait 1
 | `ABI signature mismatch for ...` / `missing ABI signature` | 宿主 manifest 与镜像的 import 类型签名不一致；用同一套 fork 工具链重建宿主与镜像。负向测试可用 `MYOS_BAD_SIG=runtime.makeslice` 观察拒绝 |
 | `target mismatch: ...` | 镜像 target 与宿主 OS 不匹配；`crossos`（旧称 portable）可在 Linux/Windows/macOS amd64 加载，OS-targeted 镜像只能在对应 OS 加载（macOS 上 `windows/amd64`、`linux/amd64` 均被拒绝） |
 | `run gen N` 报 `generation N is unmapped` | 该代已成功物理卸载，不能再次调用 |
-| `unload` 报 `module goroutine is running` | 模块还在跑（例如读 stdin 的 mod98）：先 `eof N`（或点它的面板按 `Ctrl+D`）让它结束，再 `unload N` |
+| `unload` 报 `module goroutine is running` | 模块还在跑（例如读 stdin 的 mod98）：先 `eof N`（或点它的面板按 `Ctrl+D`）让它结束，再 `unload N`；**不读 stdin 的服务型模块**（如 WeCronGo 的 HTTP 服务）`eof`/`Ctrl+D` 只会关闭 stdin、模块继续运行，要结束宿主请 `quit`（`Ctrl+D` 空行在有模块加载时不再退出宿主） |
 | `unload` 报 `refs=N: release ...` | 还有 `acquire`/`route acquire` 引用未 `release` |
 | `unload`/`retire` 报 `named route "x" still points at it` | 先 `route set x <其他代号>` 把命名路由移走 |
 | `unload` 报 `module still has references`（非 held/refs/运行中） | 同模块热更新家族里更新的代仍引用它的 canonical 类型：先卸载更新的代（从新到旧）；无关模块之间不会互相阻塞 |
