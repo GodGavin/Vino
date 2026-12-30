@@ -2382,6 +2382,14 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 6. 三端 workflows：1.26.0 源码 URL + `GOEXPERIMENT=jsonv2` 构建步骤 + 重建/hash 步骤 + setup-python/Git-bash + 看门狗。
 7. 待做：push branch126 并等三端 CI 绿。
 
+### 2.147 1.26 CI 收口：apply-fork CR 处理、覆盖层同步、Go 自带测试 jsonv2 兼容修复
+
+1. `apply-fork.sh` 的 `stripcr`：不再内嵌原始 CR 字节（用 `printf '\r'` 构造模式、`tr -d '\015'` 删除）；126 暂存版经文本模式复制后 CR 变换行，导致 `grep -q $'\n'` 恒真、`tr -d '\n'` 删光复制文件的所有换行（`make.bash` 报 `cmd/dist/build.go:1:55612: expected 'package', found 'EOF'`）。main 同步修复（`ed552ea2`）。
+2. 126 覆盖层同步 3 个仍为适配前内容的文件：`cmd/internal/obj/x86/obj6.go`（`MOVL $0` TLS filler，1.26 `MOVQ $0` 为 7 字节）、`cmd/myoscore/layout.go`、`cmd/myoscore/moduledata.go`（1.26 `typelinks/itablinks/typeOff` 布局）。同步后覆盖层 130 文件与本地验证所用 1.26 fork 树逐字节一致。
+3. 126 workflows：`on.push.branches` 改 `[go1.26.0]`；`make.bash`/`make.bat` 带 `GOEXPERIMENT=jsonv2`（`cmd/dist` 从环境读取并烘焙 `defaultGOEXPERIMENT`；否则工具链默认无实验而 1.26 loader/合同需要 `encoding/json/v2`）。
+4. 1.26 Go 自带测试在 `jsonv2` 默认下的 4 项失败修复：`time.TestUnmarshalInvalidTimes` 期望改回 v1 兼容文案（同 1.27）；`log/slog` 移植 1.27 的 JSONv2 非法 UTF-8 转义（`str("\ufffd")`）与 `TestJSONAllocs` 的 `1+goexperiment.JSONv2Int` 期望，并带 marshaler 转义测试与 `marshalerASCII` 定义；`cmd/myoscore.TestFullScreenConsoleMultiplexer` 用 140 列（1.26 版本串 `go1.26.0-X:jsonv2` 比 `go1.27.5` 长 8 字符，120 列下头部按设计退化为短格式；窄列回退由 `TestFullScreenConsoleLayoutSweep` 覆盖）。
+5. 本机验证：1.26 工具链 `go test time`（全包）、`go test log/slog`、`go test cmd/myoscore` 全过。三端 CI 全绿：`go1.26.0` `3cf25dab`（Linux [52713680731](https://github.com/GodGavin/Vino/actions/runs/52713680731)、Windows [52713680608](https://github.com/GodGavin/Vino/actions/runs/52713680608)、macOS [52713680656](https://github.com/GodGavin/Vino/actions/runs/52713680656)）；`main` `8d3deb52`（Linux [52713642060](https://github.com/GodGavin/Vino/actions/runs/52713642060)、Windows [52713642340](https://github.com/GodGavin/Vino/actions/runs/52713642340)、macOS [52713642164](https://github.com/GodGavin/Vino/actions/runs/52713642164)）。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。

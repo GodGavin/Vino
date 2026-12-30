@@ -111,4 +111,12 @@ main 覆盖层 124 文件（6 个 copydir + 74 copyfile），126 覆盖层 89 �
 - 语料：main 的 66 crossos + prog82 + deps/asm/wecronx 已同步到 branch126，go.mod 改 `go 1.26.0`；66+4 镜像重建；hash 刷新。
 - 测试（本机 Windows）：66 镜像 MYOS_TEST 全过（win-local 全分节，含 ctl 5 遍、hot-update、cross-gen、output/faults、
   default console、target）；依赖 5/5；asm PASS；opaque 15/15；WeCronGo crossos 14/14（需 1.26 平台模块重建后复验）。
-- 待做：wecron 126 平台模块重建与 14/14；push branch126（覆盖层/合同/签名/镜像/bin/workflows/文档）；三端 CI 绿。
+- **已完成（2026-12-30）**：wecron 126 平台模块重建 + crossos 测试 14/14；branch126 已推送（覆盖层 130 文件 / 合同 345 包 / 导入签名 33,836 / 66+4 镜像与 hash / loader 6 件 / 三端 workflows / 文档）；`apply-fork.sh` CR 处理与 126 覆盖层 3 文件同步；126 workflows 分支触发 + `GOEXPERIMENT=jsonv2` 烘焙；Go 自带测试 jsonv2 4 项修复（见 §H）；三端 CI 全绿：main `8d3deb52`（Linux [52713642060](https://github.com/GodGavin/Vino/actions/runs/52713642060)、Windows [52713642340](https://github.com/GodGavin/Vino/actions/runs/52713642340)、macOS [52713642164](https://github.com/GodGavin/Vino/actions/runs/52713642164)）；`go1.26.0` `3cf25dab`（Linux [52713680731](https://github.com/GodGavin/Vino/actions/runs/52713680731)、Windows [52713680608](https://github.com/GodGavin/Vino/actions/runs/52713680608)、macOS [52713680656](https://github.com/GodGavin/Vino/actions/runs/52713680656)）。
+
+## H. 2026-12-30 CI 收口（实测）
+
+1. **apply-fork CR 处理**：126 首轮三端在 "Build patched Go toolchain" 失败——暂存树 `apply-fork.sh` 的 `stripcr` 内嵌原始 CR 被文本复制成换行，`grep -q $'\n'` 恒真、`tr -d '\n'` 删光换行（`cmd/dist/build.go:1:55612: expected 'package', found 'EOF'`）。改为 `printf '\r'` 构造模式 + `tr -d '\015'`；main 同步（`ed552ea2`）。
+2. **126 覆盖层同步**：`cmd/internal/obj/x86/obj6.go`（`MOVL $0` TLS filler）、`cmd/myoscore/layout.go`、`cmd/myoscore/moduledata.go` 仍为适配前内容，同步后覆盖层 130 文件与本地验证树逐字节一致（`7ed984e7`）。
+3. **126 workflows**：`on.push.branches` 改 `[go1.26.0]`；`make.bash`/`make.bat` 加 `GOEXPERIMENT=jsonv2`（烘焙 `defaultGOEXPERIMENT`）。
+4. **1.26 Go 自带测试 jsonv2 4 项修复**（`3cf25dab`，main 同步 `8d3deb52`）：`time` 期望 v1 兼容文案；移植 1.27 `log/slog/json_handler.go`（JSONv2 非法 UTF-8 输出 U+FFFD）与 `json_handler_test.go`（`1+JSONv2Int`、marshaler 测试 + `marshalerASCII`）；`cmd/myoscore` 头部测试 140 列（`go1.26.0-X:jsonv2` 版本串更长）。
+5. **三端 CI 全绿**：`go1.26.0` `3cf25dab`（Linux [52713680731](https://github.com/GodGavin/Vino/actions/runs/52713680731)、Windows [52713680608](https://github.com/GodGavin/Vino/actions/runs/52713680608)、macOS [52713680656](https://github.com/GodGavin/Vino/actions/runs/52713680656)）；`main` `8d3deb52`（Linux [52713642060](https://github.com/GodGavin/Vino/actions/runs/52713642060)、Windows [52713642340](https://github.com/GodGavin/Vino/actions/runs/52713642340)、macOS [52713642164](https://github.com/GodGavin/Vino/actions/runs/52713642164)）。
