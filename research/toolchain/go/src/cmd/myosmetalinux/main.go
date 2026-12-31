@@ -1196,7 +1196,12 @@ func loadModule(path string, exports map[string]hostExport) *loadedModule {
 	filetabOff := int(binary.LittleEndian.Uint64(pclnData[48:]))
 	pctabOff := int(binary.LittleEndian.Uint64(pclnData[56:]))
 	pclnOff := int(binary.LittleEndian.Uint64(pclnData[64:]))
-	_, _, entrySizePcln := findFunc(pclnData, entryName)
+	pclnIndex := myoscore.BuildPclnIndex(pclnData)
+	entryFunc, entryFound := pclnIndex[entryName]
+	if !entryFound {
+		panic("entry function not found in pclntab: " + entryName)
+	}
+	entrySizePcln := entryFunc.Size
 	fmt.Printf("entry name=%q size=%d text=%d data=%d gofuncOff=%x\n", entryName, entrySizePcln, len(text), len(data), img.gofuncOffset)
 	if uint64(entrySizePcln) < entrySize {
 		panic("function size too small")
@@ -1213,10 +1218,11 @@ func loadModule(path string, exports map[string]hostExport) *loadedModule {
 		if s.section != 0 {
 			continue
 		}
-		fc, _, sz, ok := findFuncMaybe(pclnData, s.name)
+		pi, ok := pclnIndex[s.name]
 		if !ok {
 			continue
 		}
+		fc, sz := pi.Funcoff, pi.Size
 		if sz < uint32(s.size) {
 			// Assembly stubs that come in through third-party packages (for
 			// example golang.org/x/sys/cpu.cpuid, whose object symbol size is

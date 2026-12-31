@@ -147,7 +147,10 @@ func myosWriteManifest(ctxt *Link) {
 			kind = 1
 		case ctxt.loader.SymType(s).IsText():
 			kind = 2
-		case ctxt.loader.SymType(s).IsData():
+		case ctxt.loader.SymType(s).IsData() || ctxt.loader.SymType(s).IsRODATA():
+			// RODATA included: read-only data symbols such as
+			// runtime.staticuint64s (referenced by inlined convT64 code in
+			// native modules) must be visible as host data exports.
 			if version != 0 {
 				continue
 			}
