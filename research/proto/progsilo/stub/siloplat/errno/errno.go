@@ -1,0 +1,147 @@
+// Package errno is the compile-time API of the platform module myos/siloplat/errno.
+// The constants are the Windows errno values; the helpers bind to the platform module at load time.
+package errno
+
+const (
+	E2BIG uintptr = 536870912
+	EACCES uintptr = 536870913
+	EADDRINUSE uintptr = 536870914
+	EADDRNOTAVAIL uintptr = 536870915
+	EADV uintptr = 536870916
+	EAFNOSUPPORT uintptr = 536870917
+	EAGAIN uintptr = 536870918
+	EALREADY uintptr = 536870919
+	EBADE uintptr = 536870920
+	EBADF uintptr = 536870921
+	EBADFD uintptr = 536870922
+	EBADMSG uintptr = 536870923
+	EBADR uintptr = 536870924
+	EBADRQC uintptr = 536870925
+	EBADSLT uintptr = 536870926
+	EBFONT uintptr = 536870927
+	EBUSY uintptr = 536870928
+	ECANCELED uintptr = 536870929
+	ECHILD uintptr = 536870930
+	ECHRNG uintptr = 536870931
+	ECOMM uintptr = 536870932
+	ECONNABORTED uintptr = 536870933
+	ECONNREFUSED uintptr = 536870934
+	ECONNRESET uintptr = 536870935
+	EDEADLK uintptr = 536870936
+	EDEADLOCK uintptr = 536870937
+	EDESTADDRREQ uintptr = 536870938
+	EDOM uintptr = 536870939
+	EDOTDOT uintptr = 536870940
+	EDQUOT uintptr = 536870941
+	EEXIST uintptr = 536870942
+	EFAULT uintptr = 536870943
+	EFBIG uintptr = 536870944
+	EHOSTDOWN uintptr = 536870945
+	EHOSTUNREACH uintptr = 536870946
+	EIDRM uintptr = 536870947
+	EILSEQ uintptr = 536870948
+	EINPROGRESS uintptr = 536870949
+	EINTR uintptr = 536870950
+	EINVAL uintptr = 536870951
+	EIO uintptr = 536870952
+	EISCONN uintptr = 536870953
+	EISDIR uintptr = 536870954
+	EISNAM uintptr = 536870955
+	EKEYEXPIRED uintptr = 536870956
+	EKEYREJECTED uintptr = 536870957
+	EKEYREVOKED uintptr = 536870958
+	EL2HLT uintptr = 536870959
+	EL2NSYNC uintptr = 536870960
+	EL3HLT uintptr = 536870961
+	EL3RST uintptr = 536870962
+	ELIBACC uintptr = 536870963
+	ELIBBAD uintptr = 536870964
+	ELIBEXEC uintptr = 536870965
+	ELIBMAX uintptr = 536870966
+	ELIBSCN uintptr = 536870967
+	ELNRNG uintptr = 536870968
+	ELOOP uintptr = 536870969
+	EMEDIUMTYPE uintptr = 536870970
+	EMFILE uintptr = 536870971
+	EMLINK uintptr = 536870972
+	EMSGSIZE uintptr = 536870973
+	EMULTIHOP uintptr = 536870974
+	ENAMETOOLONG uintptr = 536870975
+	ENAVAIL uintptr = 536870976
+	ENETDOWN uintptr = 536870977
+	ENETRESET uintptr = 536870978
+	ENETUNREACH uintptr = 536870979
+	ENFILE uintptr = 536870980
+	ENOANO uintptr = 536870981
+	ENOBUFS uintptr = 536870982
+	ENOCSI uintptr = 536870983
+	ENODATA uintptr = 536870984
+	ENODEV uintptr = 536870985
+	ENOENT uintptr = 2
+	ENOEXEC uintptr = 536870986
+	ENOKEY uintptr = 536870987
+	ENOLCK uintptr = 536870988
+	ENOLINK uintptr = 536870989
+	ENOMEDIUM uintptr = 536870990
+	ENOMEM uintptr = 536870991
+	ENOMSG uintptr = 536870992
+	ENONET uintptr = 536870993
+	ENOPKG uintptr = 536870994
+	ENOPROTOOPT uintptr = 536870995
+	ENOSPC uintptr = 536870996
+	ENOSR uintptr = 536870997
+	ENOSTR uintptr = 536870998
+	ENOSYS uintptr = 536870999
+	ENOTBLK uintptr = 536871000
+	ENOTCONN uintptr = 536871001
+	ENOTDIR uintptr = 3
+	ENOTEMPTY uintptr = 536871002
+	ENOTNAM uintptr = 536871003
+	ENOTRECOVERABLE uintptr = 536871004
+	ENOTSOCK uintptr = 536871005
+	ENOTSUP uintptr = 536871006
+	ENOTTY uintptr = 536871007
+	ENOTUNIQ uintptr = 536871008
+	ENXIO uintptr = 536871009
+	EOPNOTSUPP uintptr = 536871010
+	EOVERFLOW uintptr = 536871011
+	EOWNERDEAD uintptr = 536871012
+	EPERM uintptr = 536871013
+	EPFNOSUPPORT uintptr = 536871014
+	EPIPE uintptr = 536871015
+	EPROTO uintptr = 536871016
+	EPROTONOSUPPORT uintptr = 536871017
+	EPROTOTYPE uintptr = 536871018
+	ERANGE uintptr = 536871019
+	EREMCHG uintptr = 536871020
+	EREMOTE uintptr = 536871021
+	EREMOTEIO uintptr = 536871022
+	ERESTART uintptr = 536871023
+	EROFS uintptr = 536871024
+	ESHUTDOWN uintptr = 536871025
+	ESOCKTNOSUPPORT uintptr = 536871026
+	ESPIPE uintptr = 536871027
+	ESRCH uintptr = 536871028
+	ESRMNT uintptr = 536871029
+	ESTALE uintptr = 536871030
+	ESTRPIPE uintptr = 536871031
+	ETIME uintptr = 536871032
+	ETIMEDOUT uintptr = 536871033
+	ETOOMANYREFS uintptr = 536871034
+	ETXTBSY uintptr = 536871035
+	EUCLEAN uintptr = 536871036
+	EUNATCH uintptr = 536871037
+	EUSERS uintptr = 536871038
+	EWINDOWS uintptr = 536871042
+	EWOULDBLOCK uintptr = 536871039
+	EXDEV uintptr = 536871040
+	EXFULL uintptr = 536871041
+)
+
+func Is(err error, code uintptr) bool { return false }
+
+func Eq(err error, code uintptr) bool { return false }
+
+func As(err error) (uintptr, bool) { return 0, false }
+
+func ErrnoErr(code uintptr) error { return nil }
