@@ -334,6 +334,13 @@ func MyOSModuleInUse(p unsafe.Pointer, base, size uintptr, skips []uintptr) bool
 				if r[0] < r[1] && myosScanWordsSkipping(r[0], r[1], m0Lo, m0Hi, targetLo, targetHi) {
 					if MyOSUnloadDebug {
 						println("myosUnload: global md2", uintptr(unsafe.Pointer(md2)), "rangeLo", r[0], "rangeHi", r[1])
+						ptrSize := unsafe.Sizeof(uintptr(0))
+						for addr := r[0]; addr+ptrSize <= r[1]; addr += ptrSize {
+							v := *(*uintptr)(unsafe.Pointer(addr))
+							if myosWordInRange(v, targetLo, targetHi) {
+								println("  ref at", addr, "rel", addr-r[0], "val", v, "vrel", v-targetLo)
+							}
+						}
 					}
 					inUse = true
 					break
@@ -491,7 +498,16 @@ func MyOSPrepareModuleUnload(p unsafe.Pointer) unsafe.Pointer {
 	myosDropModuleTypelinks(md)
 	tok := (*myosPreparedUnload)(persistentalloc(unsafe.Sizeof(myosPreparedUnload{}), unsafe.Sizeof(uintptr(0)), &memstats.other_sys))
 	tok.md = md
-	tok.prev, tok.next = myosUnlinkModuleLocked(md)
+	// Keep the module linked into the runtime module chain (and therefore in
+	// activeModules) while the loader runs the reference-scan GCs: the GC
+	// must keep scanning the module's data roots, otherwise the module's own
+	// heap objects (e.g. package-level maps and driver objects created during
+	// init) are collected during the scan; if the unload is then refused and
+	// the module restored, those globals hold stale pointers and the next GC
+	// dies with "found bad pointer in Go heap". The module is unlinked only
+	// on commit, in MyOSUnregisterModule. MyOSModuleInUse already skips the
+	// target module when it walks the module chain.
+	tok.prev, tok.next = nil, nil
 	tok.hadTypemap = had
 	tok.itabCount = len(removed)
 	if len(removed) > 0 {
@@ -513,7 +529,9 @@ func MyOSRestoreModuleUnload(tokp unsafe.Pointer) {
 	}
 	tok := (*myosPreparedUnload)(tokp)
 	w := stopTheWorld(stwUnknown)
-	myosRelinkModuleLocked(tok.md, tok.prev, tok.next)
+	if tok.prev != nil || tok.next != nil {
+		myosRelinkModuleLocked(tok.md, tok.prev, tok.next)
+	}
 	if tok.hadTypemap && tok.md.typemap == nil {
 		myosTypelinksInitModule(tok.md)
 	}

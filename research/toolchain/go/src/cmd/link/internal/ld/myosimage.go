@@ -8,6 +8,8 @@ import (
 	"bytes"
 	"cmd/internal/goobj"
 	"cmd/internal/objabi"
+	"cmd/link/internal/loader"
+	"internal/abi"
 	gobuildinfo "debug/buildinfo"
 	"debug/elf"
 	"debug/pe"
@@ -38,6 +40,55 @@ var (
 // link that produced the pclntab/rodata, instead of requiring a separate
 // myosimage2 pass. Module text/data/relocs still come from the original module
 // object files; import type-signature identities come from the linked loader.
+
+// myosGCAddType appends the pointer positions of Go type typ at byte offset
+// off in the module data section to the GC bitmap (setWord takes a byte offset
+// inside the data section). It mirrors the linker's GCProg.AddType, which is
+// how the runtime's gcdata bitmap for the ordinary data section is built.
+func myosGCAddType(ctxt *Link, typ loader.Sym, off int64, setWord func(int64)) {
+	ldr := ctxt.loader
+	typData := ldr.Data(typ)
+	ptrdata := decodetypePtrdata(ctxt.Arch, typData)
+	if ptrdata == 0 {
+		return
+	}
+	ptrSize := int64(ctxt.Arch.PtrSize)
+	switch decodetypeKind(ctxt.Arch, typData) {
+	default:
+		mask := decodetypeGcmask(ctxt, typ)
+		for i := int64(0); i < ptrdata/ptrSize; i++ {
+			if (mask[i/8]>>uint(i%8))&1 != 0 {
+				setWord(off + i*ptrSize)
+			}
+		}
+	case abi.Array:
+		elem := decodetypeArrayElem(ctxt, ctxt.Arch, typ)
+		n := decodetypeArrayLen(ldr, ctxt.Arch, typ)
+		elemSize := decodetypeSize(ctxt.Arch, ldr.Data(elem))
+		if elemSize <= 0 {
+			return
+		}
+		// Large arrays of pointer-free elements are the common case; only
+		// recurse when the element itself has pointers.
+		if decodetypePtrdata(ctxt.Arch, ldr.Data(elem)) == 0 {
+			return
+		}
+		for i := int64(0); i < n; i++ {
+			myosGCAddType(ctxt, elem, off+i*elemSize, setWord)
+		}
+	case abi.Struct:
+		nField := decodetypeStructFieldCount(ldr, ctxt.Arch, typ)
+		for i := 0; i < nField; i++ {
+			fTyp := decodetypeStructFieldType(ctxt, ctxt.Arch, typ, i)
+			if decodetypePtrdata(ctxt.Arch, ldr.Data(fTyp)) == 0 {
+				continue
+			}
+			fOff := decodetypeStructFieldOffset(ldr, ctxt.Arch, typ, i)
+			myosGCAddType(ctxt, fTyp, off+fOff, setWord)
+		}
+	}
+}
+
 func myosWriteImage(ctxt *Link) {
 	if *flagMyOSOut == "" {
 		return
@@ -154,6 +205,18 @@ func myosWriteImage(ctxt *Link) {
 		Deps:        deps,
 		MetadataExe: *flagOutfile,
 		Lookup:      lookup,
+		GCTypeBits: func(name string, size int, off int64, setWord func(int64)) bool {
+			ls := ctxt.loader.Lookup(name, 0)
+			var typ loader.Sym
+			if ls != 0 {
+				typ = ctxt.loader.SymGoType(ls)
+			}
+			if typ == 0 {
+				return false
+			}
+			myosGCAddType(ctxt, typ, off, setWord)
+			return true
+		},
 	})
 	if err != nil {
 		Exitf("myosout: %v", err)
@@ -184,6 +247,12 @@ type myosImgOptions struct {
 	// Lookup returns the compiler type-signature identity and ABI version for
 	// an imported symbol. It may be nil for legacy images without signatures.
 	Lookup func(name string) (sig string, abi uint32)
+	// GCTypeBits, when set, computes the pointer word offsets of a module data
+	// symbol from its Go type (called by the linker's -myosout mode to emit the
+	// precise data-section GC bitmap, image record 17). It returns false when
+	// the symbol has no type information, in which case the builder marks all
+	// words of the symbol as pointers.
+	GCTypeBits func(name string, size int, off int64, setWord func(int64)) bool
 }
 
 // myosImgResult is the generated image plus its record counts.
@@ -427,6 +496,44 @@ func myosBuildImage(opts myosImgOptions) (res myosImgResult, err error) {
 	}
 	for _, idx := range rest {
 		writeData(idx)
+	}
+	// Precise GC pointer bitmap for the module data section. The host loader
+	// used to mark every word of every SDATA symbol as a pointer, which is a
+	// false pointer for mixed structs/arrays (e.g. modernc SQLite tables): the
+	// GC then reported "found bad pointer in Go heap" while scanning module
+	// data (seen when unloading the old all-in-one WeCronGo module). Compute
+	// the bitmap from the real Go types of the data symbols, the same way the
+	// linker's GCProg builds the runtime gcdata bitmap.
+	var dataGCMask []byte
+	if opts.GCTypeBits != nil {
+		words := len(data) / 8
+		dataGCMask = make([]byte, (words+7)/8)
+		setWord := func(byteOff int64) {
+			if byteOff < 0 {
+				return
+			}
+			w := byteOff / 8
+			if w < int64(words) {
+				dataGCMask[w/8] |= 1 << (uint(w) % 8)
+			}
+		}
+		for i := range syms {
+			s := &syms[i]
+			if s.section != 1 || s.size <= 0 {
+				continue
+			}
+			k := objabi.SymKind(s.kind)
+			if k != objabi.SDATA && k != objabi.SDATAFIPS && k != objabi.SBSS {
+				continue
+			}
+			if !opts.GCTypeBits(s.name, s.size, int64(s.offset), setWord) {
+				// No Go type information (assembly-defined data): keep the
+				// conservative all-words fallback for this symbol.
+				for off := int64(0); off < int64(s.size); off += 8 {
+					setWord(int64(s.offset) + off)
+				}
+			}
+		}
 	}
 	byName := make(map[string]int, len(syms))
 	byNameABI := make(map[string]int, len(syms))
@@ -672,6 +779,9 @@ func myosBuildImage(opts myosImgOptions) (res myosImgResult, err error) {
 			myosImgPutRecord(&recs, 1, p.Bytes())
 			sectionCount = 3
 		}
+	}
+	if len(dataGCMask) > 0 {
+		myosImgPutRecord(&recs, 17, dataGCMask)
 	}
 	var hdr bytes.Buffer
 	hdr.WriteString("MYXP")

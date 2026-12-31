@@ -947,7 +947,7 @@ func (st *Manager) exec(line string) error {
 				return fmt.Errorf("unload refused: %w (refs=%d: release the references first with 'release %d' or 'route release <name>', then unload)", unloadErr, m.refsOf(id), id)
 			}
 			if strings.Contains(msg, "references") {
-				return fmt.Errorf("unload refused: %w (something still points into this mapping: a newer generation of the same module shares canonical Go types/itabs with this one, so unload that newer generation first; unrelated modules do not reference each other; see 'help unload')", unloadErr)
+				return fmt.Errorf("unload refused: %w (the mapping is still referenced from outside the module: either a newer generation of the same module shares canonical Go types/itabs with it (unload the newer generation first), or a host-global registry the module touched at load time still holds one of its values - e.g. a platform module that registered a database/sql driver via init(), or an all-in-one module that registered its own driver; such modules are kept mapped and released at process exit: use 'retire <id>' (or 'quit'); unrelated modules never reference each other; see 'help unload')", unloadErr)
 			}
 			return fmt.Errorf("unload refused: %w", unloadErr)
 		}
