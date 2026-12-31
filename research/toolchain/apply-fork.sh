@@ -114,6 +114,7 @@ for f in \
   os/proc.go \
   os/myos_alias.go \
   internal/poll/myos_async.go \
+  internal/poll/export_test.go \
   internal/poll/fd_windows.go \
   internal/poll/fd_mutex.go \
   internal/poll/fd_unix.go \
