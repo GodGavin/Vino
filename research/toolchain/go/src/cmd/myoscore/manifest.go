@@ -163,6 +163,12 @@ func (m *Manifest) Exports(base uintptr) map[string]HostExport {
 		if e.Name == "" || e.Addr == 0 {
 			continue
 		}
+		if e.ABI == 0 {
+			// ABI0 wrappers are exported under an explicit key too: module
+			// assembly CALLs use ABI0 stack arguments and must bind to the
+			// ABI0 wrapper rather than the ABIInternal entry.
+			out[e.Name+"\x00abi0"] = HostExport{ABI: 0, Addr: base + uintptr(uint64(e.Addr))}
+		}
 		if preferABI0[e.Name] {
 			if e.ABI != 0 {
 				continue

@@ -3284,3 +3284,42 @@ myos/mod3.CallHost()=42 (want 42)
 - 原型已实际跑通：Go 对象解析 → 代码/数据映射 → PC 相对重定位 → PLT 跳板 → 宿主函数调用。
 - 尚未跑通：模块元数据注册到 Runtime，以及由此依赖的栈增长、GC、类型、抢占、热更新和完整异步 I/O。
 - 不把当前原型结果宣称为完整方案已验证。
+
+---
+
+## 6. silo（pgsty/silo）跨 OS 拆分与实机验证（2026-12-31）
+
+按用户 2026-12-31 要求，把真实应用 silo（`github.com/pgsty/silo`，module 仍为 `github.com/minio/minio`，含嵌入 Web Console、mc CLI 链、全部 vendor）拆为 **crossos 应用模块** + **Windows 专用平台模块**，不改 silo 源码逻辑、不改工具链（除下列通用缺陷修复）、不砍任何 Windows 功能、应用树不保留 `!windows` 等非 Windows 实现文件。
+
+### 6.1 拆分结构
+
+- 应用：`research/proto/progsilo`（`GOOS=myos` crossos，module `github.com/minio/minio`，约 161MB，vendor 为主）。
+  - Windows-only 实现整文件搬走：`cmd/os_windows.go`（目录枚举/errno 分类 → 平台 `silooswin` + `cmd/os_myos.go` 保留原过滤逻辑）、`internal/{disk,lock,mountinfo}`、`internal/ioutil`（append-file、read_file_noatime）、`internal/sys` 的 rlimit-windows 无操作实现（拷贝为 `_myos`）、vendor 中大量 Windows 实现（`gopsutil/*`、`notify`、`go-ieproxy`、`beevik/ntp`、`klauspost/cpuid`、`termenv`/`colorprofile`/`lipgloss`/`cupwriter`/`bubbletea`、`x/net/{ipv4,ipv6,internal/socket}`、etcd `fileutil`/`transport`、`pkg/sftp`、`minio/mc/cmd` 的 `fs-pathutils`/`mirror-local`/`client-fs`、`silo-pkg/sys`、`silo-pkg/certs` 系统根证书、`msgp/file_port` 等）。
+  - 应用/vendor 原位置放转发/适配：`*_myos.go` 适配层 + 平台助手（`errno`、`osflags`、`hostos`）。
+  - 非 Windows 实现文件从应用树删除：vendor 以 `go/build.MatchFile`（Windows 选择集）精确比对，删除 1449 个非 Windows 选择文件；silo 自有非 Windows 文件（`*_unix.go`/`*_linux.go`/`cmd/os_unix.go` 等 34 个）删除。应用树不保留 `!windows` 实现。
+- 平台：`research/proto/progsiloplat`（module `myos/siloplat`，`-myoshost=windows`）：`disk`/`lock`/`mountinfo`/`ioutil`/`mousetrap`/`errno`(133 常量+`Is/Eq/As/ErrnoErr`)/`osflags`/`isatty`/`runewidthwin`/`browserwin`/`xidhost`/`termcols`/`gcemeta`/`otelres`/`grpcint`/`osextwin`/`azmmb`/`goprettyansi`/`pquser`/`colorable`/`xnetsock`/`azcmd`/`pbwin`/`selfhide`/`sfpfake`/`sftpdrv`/`etcddir`/`etcdlock`/`termwin`/`cpuidwin`/`cupwin`/`mcpathwin`/`silooswin`/`certsys`/`procwin`/`ieproxywin`/`ntpwin`/`hostos`，以及**整包托管**的 `gopsutil/{cpu,disk,host,mem,net,process,load,common,internal/common}` 与 `notify`（Windows 实现原样编译进平台模块，平台 vendor 带 wmi/go-ole/tklauser/perfstat/lufia；应用侧用 `stubgen`（`go list -deps -export` + `go/importer`）从平台 Windows 构建 export data 生成 API stub，`myos/` 前缀使其不链入、加载时绑定平台模块导出）。
+- OS 常量收口：`os.O_*`/`filepath.Separator`/`os.DevNull` → `myos/siloplat/osflags`（136 处/43 文件）；`syscall.E*` → `myos/siloplat/errno`；`runtime.GOOS` → `myos/siloplat/hostos.GOOS`（155 处/93 文件；跨 OS 契约常量 `runtime.GOOS="myos"` 不能表达宿主 OS；仅 3 处 const 上下文按 Windows 语义写 `"windows"`）。
+
+### 6.2 为真实应用补的通用修复（非 silo 专用）
+
+1. **crossos 镜像符号合并**（`cmd/link/internal/ld/myosimage.go`）：镜像由各 object 直接拼装，`Dupok` 符号（未命名类型、itab、泛型 shape 闭包/内联闭包）原先每个 object 各留一份且本地引用指向自己那份。后果：(a) 同类型描述符多份 → `itabInit` 的 `typeeq` 指针比较失败（protobuf 全局注册表初始化崩溃 `(*resolverByIndex).RegisterFile`）；(b) 重复的泛型/闭包 TEXT 副本与元数据链接的 pclntab 不一致 → 栈增长 `copystack` 读到闭包捕获的 ctx itab 当返回地址（间歇 `fatal error: unknown caller pc`）。现数据符号按名合并 `type:`/`go:itab.`，TEXT 按 (name, ABI) 合并，后续 object 引用重定向首副本（等价普通链接器 Dupok 合并；应用镜像 579.2→561.1MB，消除 432,436 处重复定义）。
+2. **模块 import 的 ABI 区分**（`myosimage.go` / `myoscore/manifest.go` / `myoscore/reloc.go` / `myosmeta/main.go`）：import 记录按 (name, 引用 ABI) 建键；引用 ABI 取自对象引用本身（汇编 `CALL runtime·memmove` = ABI0，Go 调用 = ABI1）；`Manifest.Exports` 以 `name+"\\x00abi0"` 导出宿主 ABI0 包装；加载器 `imp.ABI==0` 先绑定 ABI0 包装（否则回落普通导出）；`AddImportSig` 由按名填第一条改为按 import 顺序对应。修复模块汇编调用宿主运行时（klauspost/s2 `decode_amd64.s` 调 `runtime.memmove`）的崩溃与 `missing ABI signature`。
+3. **宿主导出 `iter.coroswitch`/`iter.newcoro`**：契约 `iter.Pull` 泛型体引用这两个 `//go:linkname` helper；三宿主 `hostshapes.go` 以同名符号转发到 `runtime.coroswitch`/`runtime.newcoro`，`_ "iter"` 强制链接，`crossos-import-sigs.txt` 增补 `iter.coroswitch`、`iter.newcoro` 两条签名。
+4. 诊断开关：`MYOS_DEBUG_ITAB`（宿主把 `runtime.MyOSDebugItab` 接到环境变量，`itabInit` 逐方法打印）、`MYOS_IMG_DEBUG`（镜像拼接打印 import 与重复符号）。
+5. `hostos` 约定：跨 OS 契约保持 `const GOOS = "myos"`，需要真实宿主 OS 的移植代码统一用平台模块的 `myos/siloplat/hostos`（`var GOOS`，平台各自为宿主值；`const GOARCH`）。曾尝试让宿主导出 `runtime.GOOS` 变量，但 vendor 里多处 `runtime.GOOS` 用于 const 表达式，编译失败，已回退。
+
+### 6.3 验证
+
+- 构建：`bash research/verify/build-silo-module.sh` → 平台镜像 `modsiloplat-win-meta.myx` 10.37MB、应用镜像 `modsilo-meta.myx` 561.1MB（`GOOS=myos` 普通 `go build`；平台加 `-myoshost=windows`）。
+- 宿主加载：`load` 平台 → `load` 应用；`deps 2` 输出 `myos/siloplat host=crossos -> resolved: loaded module (host=windows)`；`start 2` 后 silo 正常启动（signals/dns cache/erasure 池格式化/console 监听）。
+- `research/verify/silo-s3-test.py`（真实 AWS SigV4）**PASS（连续多次稳定）**：health/live 200、health/ready 200、health/cluster 200；ListBuckets 200 XML(275B)；CreateBucket 200 且列出；PutObject 200（ETag `8c307b275c759d4c730e6b4cf82acfc5`）；GetObject 62B 字节一致；HeadObject Content-Length 62；ListObjectsV2 列出 hello.txt；第二对象写入 200；DeleteObject 204；删后 GetObject 404；错误签名被拒 400；**Web Console `127.0.0.1:19001/` 200（3393 字节）**；落盘：`.gotmp/silo-data/myos-test/notes.txt/xl.meta`（含对象字节）、`.minio.sys/pool.bin/xl.meta`、桶目录与 `.minio.sys` 结构；宿主日志无 panic/fatal。
+- 三宿主重建（含 `hostshapes` 改动）：`myosmeta.exe`（166,740 manifest 项）、`myosmetalinux`（165,553）、`myosmetadarwin`（166,078）；均含 `iter.coroswitch`/`iter.newcoro`、无 `runtime.GOOS` 导出。
+- 回归：Windows 原生 60 张 `mod*` 镜像 `meta-image-ok` 与特殊 marker 全中、hot-update（`module-hot-update-ok`/`hot-busy-ok`/`hot-retire-ok`）、cross-gen-type-itab（gen1/gen2 type 与 itab 地址相等）、windows-cancel-selftest 通过；deps 5/5；asm 测试 PASS；opaque 门禁 106/106；`check-image-hashes.sh` OK。
+- 调试/验证脚本：`silo-s3-test.py`、`build-silo-module.sh` 入库；`progsilo`/`progsiloplat` 镜像本地验证不入库。
+
+### 6.4 边界与后续
+
+- 本轮只验证 Windows 平台模块；Linux/macOS 宿主需要相应 `-myoshost=linux|darwin` 平台模块（`hostos` 等按平台值）。
+- silo 原生文件中的 Windows 分支通过 `hostos.GOOS` 恢复；`runtime.GOOS` 在模块里仍是 `"myos"`（契约常量），应用/ vendor 中已无未收口的 `runtime.GOOS` 逻辑分支。
+- go1.26.0 分支同步、`apply-fork.sh`/契约 stub/import-sigs/hostshapes 的 126 版本与 CI 结果见后续提交。
+

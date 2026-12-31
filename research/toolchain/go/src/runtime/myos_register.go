@@ -81,6 +81,297 @@ func MyOSRegisterModule(p unsafe.Pointer) {
 	startTheWorld(w)
 }
 
+
+
+var myosDbgParent map[uintptr]uintptr
+var myosDbgRoot map[uintptr]uintptr
+
+// myosModuleHeapSet returns the heap objects reachable from the module's own
+// data/bss roots (its globals). References found inside those objects are
+// module-internal: e.g. a package-level map's bucket array or a slice backing
+// array holding pointers into the module's static data. They must not block a
+// physical unload - once the module is unlinked its data roots are gone and the
+// GC frees those objects.
+func myosModuleHeapSet(md *moduledata) map[uintptr]struct{} {
+	return myosHeapReach([][2]uintptr{
+		{md.data, md.edata}, {md.bss, md.ebss},
+		{md.noptrdata, md.enoptrdata}, {md.noptrbss, md.enoptrbss},
+	})
+}
+
+// myosHeapReach returns all live heap objects reachable (through pointer
+// slots) from the given raw memory ranges.
+func myosHeapReach(ranges [][2]uintptr) map[uintptr]struct{} {
+	owned := make(map[uintptr]struct{})
+	var queue []uintptr
+	ptrSize := unsafe.Sizeof(uintptr(0))
+	addVal := func(v, parent, rootWord uintptr) {
+		if v == 0 || len(owned) > 400000 {
+			return
+		}
+		s := spanOfHeap(v)
+		if s == nil || s.elemsize == 0 || s.nelems == 0 {
+			return
+		}
+		base := s.base()
+		if v < base || v >= base+s.elemsize*uintptr(s.nelems) {
+			return
+		}
+		obj := base + ((v-base)/s.elemsize)*s.elemsize
+		if _, ok := owned[obj]; ok {
+			return
+		}
+		owned[obj] = struct{}{}
+		if MyOSUnloadDebug {
+			if parent != 0 && myosDbgParent[obj] == 0 {
+				myosDbgParent[obj] = parent
+			}
+			if rootWord != 0 && myosDbgRoot[obj] == 0 {
+				myosDbgRoot[obj] = rootWord
+			}
+		}
+		queue = append(queue, obj)
+	}
+	scan := func(lo, hi uintptr) {
+		for a := lo; a+ptrSize <= hi; a += ptrSize {
+			addVal(*(*uintptr)(unsafe.Pointer(a)), 0, a)
+		}
+	}
+	for _, r := range ranges {
+		scan(r[0], r[1])
+	}
+	for len(queue) > 0 {
+		obj := queue[0]
+		queue = queue[1:]
+		s := spanOfHeap(obj)
+		if s == nil || s.allocBits == nil || s.elemsize == 0 || s.nelems == 0 {
+			continue
+		}
+		if s.spanclass.noscan() {
+			continue
+		}
+		objEnd := obj + s.elemsize
+		tp := s.typePointersOfUnchecked(obj)
+		for {
+			var addr uintptr
+			if tp, addr = tp.nextFast(); addr == 0 {
+				if tp, addr = tp.next(objEnd); addr == 0 {
+					break
+				}
+			}
+			addVal(*(*uintptr)(unsafe.Pointer(addr)), obj, 0)
+		}
+	}
+	return owned
+}
+
+// MyOSModuleRefs classifies references to a module mapping and can clear the
+// host's own data/bss pointers into it. It returns a bitmask:
+//
+//	1  goroutine stacks
+//	2  other loaded modules' data/bss
+//	4  host heap objects
+//	8  host data/bss pointers that were not cleared
+//
+// Host data/bss words are runtime scratch fields (e.g. m.morebuf of the
+// thread that ran the module's init tasks) and stale host registries that hold
+// values from the module's load-time init (e.g. a driver registered in a host
+// global). When clearHostData is true such words are zeroed and recorded in
+// out as (address, old value) pairs, so the caller can restore them with
+// plain stores if the unload is still refused for another reason.
+func MyOSModuleRefs(p unsafe.Pointer, base, size uintptr, skips []uintptr, clearHostData bool, out []uintptr) (mask int, cleared int) {
+	md := (*moduledata)(p)
+	if size == 0 {
+		return 1, 0
+	}
+	targetLo := base
+	targetHi := base + size
+	w := stopTheWorld(stwUnknown)
+	self := getg()
+	var pcBuf [128]uintptr
+	for _, gp := range allgs {
+		if gp == nil || gp == self || gp.stack.lo == 0 {
+			continue
+		}
+		if st := readgstatus(gp); st == _Gdead || st == _Gidle {
+			continue
+		}
+		if pc := gp.syscallpc; pc >= md.text && pc < md.etext {
+			mask |= 1
+			break
+		}
+		var u unwinder
+		u.init(gp, unwindSilentErrors)
+		n := tracebackPCs(&u, 0, pcBuf[:])
+		for i := 0; i < n; i++ {
+			pc := pcBuf[i]
+			if pc > 0 {
+				pc--
+			}
+			if pc >= md.text && pc < md.etext {
+				mask |= 1
+				break
+			}
+		}
+		if mask&1 != 0 {
+			break
+		}
+	}
+	ptrSize := unsafe.Sizeof(uintptr(0))
+	m0Lo := uintptr(unsafe.Pointer(&m0))
+	m0Hi := m0Lo + unsafe.Sizeof(m{})
+	skipWord := func(addr uintptr) bool {
+		for k := 0; k+1 < len(skips); k += 2 {
+			if addr >= skips[k] && addr < skips[k+1] {
+				return true
+			}
+		}
+		return false
+	}
+	scanRange := func(lo, hi uintptr, host bool) {
+		if lo >= hi {
+			return
+		}
+		for addr := lo; addr+ptrSize <= hi; addr += ptrSize {
+			if addr < m0Hi && addr+ptrSize > m0Lo {
+				continue
+			}
+			v := *(*uintptr)(unsafe.Pointer(addr))
+			if !myosWordInRange(v, targetLo, targetHi) {
+				continue
+			}
+			if skipWord(addr) {
+				continue
+			}
+			if host && clearHostData && len(out) >= (cleared+1)*2 {
+				out[cleared*2] = addr
+				out[cleared*2+1] = v
+				*(*uintptr)(unsafe.Pointer(addr)) = 0
+				cleared++
+				continue
+			}
+			if host {
+				mask |= 8
+			} else {
+				mask |= 2
+			}
+		}
+	}
+	for md2 := &firstmoduledata; md2 != nil; md2 = md2.next {
+		if md2 == md {
+			continue
+		}
+		host := md2 == &firstmoduledata
+		for _, r := range [][2]uintptr{
+			{md2.data, md2.edata},
+			{md2.bss, md2.ebss},
+			{md2.noptrdata, md2.enoptrdata},
+			{md2.noptrbss, md2.enoptrbss},
+		} {
+			scanRange(r[0], r[1], host)
+		}
+	}
+	if mask&(1|2) == 0 {
+		mdLo := uintptr(unsafe.Pointer(md))
+		mdHi := mdLo + unsafe.Sizeof(moduledata{})
+		// Heap objects reachable from the module's own data/bss (its globals:
+		// maps, slice backing arrays, ...) are module-owned: their pointers
+		// into the module are internal and disappear with the module. Only
+		// references from host-owned heap objects block the unload.
+		if MyOSUnloadDebug {
+			myosDbgParent = make(map[uintptr]uintptr)
+			myosDbgRoot = make(map[uintptr]uintptr)
+		}
+		owned := myosModuleHeapSet(md)
+		fm := &firstmoduledata
+		hostOwned := myosHeapReach([][2]uintptr{
+			{fm.data, fm.edata}, {fm.bss, fm.ebss},
+			{fm.noptrdata, fm.enoptrdata}, {fm.noptrbss, fm.enoptrbss},
+		})
+		for _, s := range mheap_.allspans {
+			if s == nil || s.state.get() != mSpanInUse || s.allocBits == nil || s.elemsize == 0 || s.nelems == 0 {
+				continue
+			}
+			base := s.base()
+			noscan := s.spanclass.noscan()
+			for i := uintptr(0); i < uintptr(s.nelems); i++ {
+				if s.isFree(i) {
+					continue
+				}
+				obj := base + i*s.elemsize
+				objEnd := obj + s.elemsize
+				if obj < mdHi && objEnd > mdLo {
+					continue
+				}
+				if myosIsRuntimeObject(obj, objEnd) {
+					continue
+				}
+				if _, ok := owned[obj]; ok {
+					continue
+				}
+				if _, ok := hostOwned[obj]; !ok {
+					// Not reachable from the host's own globals and not from the
+					// module: runtime-internal bookkeeping (finalizer/cleanup
+					// records, specials, ...) or unreachable garbage. It cannot
+					// keep the module alive for the host, so it does not block
+					// the unload.
+					continue
+				}
+				skip := false
+				for k := 0; k+1 < len(skips); k += 2 {
+					if obj < skips[k+1] && objEnd > skips[k] {
+						skip = true
+						break
+					}
+				}
+				if skip || noscan {
+					continue
+				}
+				tp := s.typePointersOfUnchecked(obj)
+				for {
+					var addr uintptr
+					if tp, addr = tp.nextFast(); addr == 0 {
+						if tp, addr = tp.next(objEnd); addr == 0 {
+							break
+						}
+					}
+					v := *(*uintptr)(unsafe.Pointer(addr))
+					if myosWordInRange(v, targetLo, targetHi) {
+						if MyOSUnloadDebug {
+							println("myosUnload: host heap ref obj", obj, "size", s.elemsize, "off", addr-obj, "val", v)
+							println("   firstmoduledata", uintptr(unsafe.Pointer(&firstmoduledata)))
+							cur := obj
+							for d := 0; d < 8; d++ {
+								if rw, ok := myosDbgRoot[cur]; ok {
+									println("   root chain depth", d, "obj", cur, "host data word", rw)
+									break
+								}
+								println("   chain depth", d, "obj", cur)
+								p, ok := myosDbgParent[cur]
+								if !ok {
+									println("   no parent recorded for", cur)
+									break
+								}
+								cur = p
+							}
+						}
+						mask |= 4
+						break
+					}
+				}
+				if mask&4 != 0 {
+					break
+				}
+			}
+			if mask&4 != 0 {
+				break
+			}
+		}
+	}
+	startTheWorld(w)
+	return mask, cleared
+}
+
 // MyOSUnregisterModule removes a module from the runtime module chain. It is
 // only safe for a quiescent module with no types/itabs and no live callers;
 // the host loader must enforce those preconditions and unmap the image only

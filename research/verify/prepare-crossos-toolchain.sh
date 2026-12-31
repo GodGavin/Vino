@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Install the crossos standard-library contract into the fork toolchain GOROOT.
 #
-#   $TOOLCHAIN/myos/src/            the contract stub tree (354 packages + the
+#   $TOOLCHAIN/myos/src/            the contract stub tree (355 packages + the
 #                                   real unsafe package): GOOS=myos crossos
 #                                   builds resolve the standard library here
 #                                   (cmd/go: modload.findStandardImportPath)

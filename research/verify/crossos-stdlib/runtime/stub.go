@@ -1129,5 +1129,7 @@ func AddCleanup[T, S any](ptr *T, cleanup func(S), arg S) Cleanup {
 
 // Crossos stdlib contract addition: the module is built for GOOS=myos
 // (GOARCH is already declared above), so code that branches on runtime.GOOS
-// compiles (x/sys/cpu etc.).
+// compiles (x/sys/cpu etc.). Code that needs the real host OS uses the
+// platform module's myos/siloplat/hostos helper instead (runtime.GOOS is a
+// compile-time constant and cannot reflect the host).
 const GOOS = "myos"

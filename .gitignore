@@ -39,3 +39,35 @@ research/proto/build/*.o
 research/proto/build/*.a
 research/proto/build/*.importcfg
 *.exe
+
+# Local agent/session scratch (probes, logs, throwaway images)
+.gotmp/
+myos75-*
+myos84-*
+# Upstream-source-built modules: rebuilt by research/verify/build-*-module.sh,
+# verified locally and not committed (WeCronGo + silo app/platform images).
+research/proto/build/modsilo-meta.myx
+research/proto/build/modsiloplat-win-meta.myx
+research/proto/build/modwecron-meta.myx
+research/proto/build/modwecron-win-meta.myx
+research/proto/build/modwecronplat-win-meta.myx
+# Scratch/temporary rebuild artifacts and old build layouts
+research/proto/build/mod14-abi-test.myx
+research/proto/build/mod14-helper-meta.myx
+research/proto/build/mod14-manual-meta.myx
+research/proto/build/mod35-new.myx
+research/proto/build/mod63b-meta.myx
+research/proto/build/mod67-meta2.myx
+research/proto/build/mod67-meta3.myx
+research/proto/build/mod67-test.myx
+research/proto/build/mod78-test.myx
+research/proto/build/mod8-opt-meta.myx
+research/proto/build/app1-linuxdep-meta.myx
+research/proto/build/crossos/
+research/proto/build/rebuild/
+research/proto/build/wecron-objs/
+research/proto/build/wecron-win-objs/
+# Python bytecode; rejected Windows-personality overlay (not part of the build)
+__pycache__/
+*.pyc
+research/verify/crossos-stdlib-win/

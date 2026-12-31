@@ -76,7 +76,10 @@ done
 # from the host (AMX/AVX-512 CONTEXT size + dispatch overhead), so recovered
 # faults cannot write below stack.lo and corrupt the Go heap.
 for f in \
+  database/sql/myos_drivers.go \
   runtime/myos_register.go \
+  runtime/myos_callbacks_windows.go \
+  runtime/myos_callbacks_other.go \
   runtime/runtime2.go \
   runtime/sizeof_test.go \
   runtime/debug/stack.go \
@@ -113,6 +116,7 @@ for f in \
   os/proc.go \
   os/myos_alias.go \
   internal/poll/myos_async.go \
+  internal/poll/export_test.go \
   internal/poll/fd_windows.go \
   internal/poll/fd_mutex.go \
   internal/poll/fd_unix.go \

@@ -15062,6 +15062,31 @@
         "Make",
         "Pointer.Value"
       ]
+    },
+    "syscall": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "Conn",
+        "RawConn",
+        "Signal"
+      ],
+      "opaque": null,
+      "omitted": null,
+      "vars": null,
+      "consts": [
+        "SIGHUP",
+        "SIGINT",
+        "SIGQUIT",
+        "SIGTERM"
+      ],
+      "funcs": null,
+      "omit_reason": {
+        "#": "curated minimal subset: RawConn/Conn interfaces, Signal and the four POSIX-numbered signal constants only; errno constants (values differ per OS), syscall functions and OS structs are outside the contract (OS-targeted platform module)"
+      }
     }
   }
 }

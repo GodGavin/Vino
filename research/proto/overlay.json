@@ -1,0 +1,5 @@
+{
+  "Replace": {
+    "C:/Users/gaowei1-tw/gofork-myos/research/toolchain/go/src/runtime/myos_register.go": "C:/Users/gaowei1-tw/gofork-myos/research/proto/runtime_patch/myos_register.go"
+  }
+}

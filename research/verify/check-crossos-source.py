@@ -19,6 +19,10 @@ import re
 import sys
 
 OS_NAMES = r'(?:aix|android|darwin|dragonfly|freebsd|hurd|illumos|ios|js|linux|myos|netbsd|openbsd|plan9|solaris|unix|wasip1|windows|zos)'
+
+# MyOS minimal syscall contract (syscall/stub.go): only these identifiers may
+# appear in crossos module sources; everything else in syscall is OS-specific.
+SYSCALL_ALLOW = {'Signal', 'RawConn', 'Conn', 'Errno', 'SIGHUP', 'SIGINT', 'SIGQUIT', 'SIGTERM'}
 GOOS_SUFFIX = re.compile(r'_(?:' + OS_NAMES + r')(?:_[a-z0-9]+)?\.go$')
 
 
@@ -73,7 +77,7 @@ def scan_file(path):
             reasons.append('OS 构建标签: ' + line[:70])
     imports = re.findall(r'(?m)^\s*(?:[A-Za-z0-9_.]+\s+)?"([^"]+)"', s)
     for imp in imports:
-        if imp == 'syscall' or imp.startswith('golang.org/x/sys/') or imp.startswith('golang.org/x/sys'):
+        if imp.startswith('golang.org/x/sys/') or imp.startswith('golang.org/x/sys'):
             reasons.append('OS 专用导入: ' + imp)
         if imp == 'C':
             reasons.append('cgo 导入: "C"')
@@ -83,8 +87,10 @@ def scan_file(path):
                 r'\bos\.PathListSeparator\b', r'\bfilepath.ListSeparator\b'):
         if re.search(pat, s):
             reasons.append('编译期 OS 常量: ' + pat.replace('\\b', '').replace('\\', ''))
-    if re.search(r'\bsyscall\.', s):
-        reasons.append('syscall.* 调用')
+    for mm in re.finditer(r'\bsyscall\.([A-Za-z_][A-Za-z0-9_]*)', s):
+        if mm.group(1) not in SYSCALL_ALLOW:
+            reasons.append('syscall 非契约子集: syscall.' + mm.group(1) + '（OS 语义应在 -myoshost 平台模块里）')
+            break
     warnings = []
     if re.search(r'(?m)^\s*(?:[A-Za-z0-9_.]+\s+)?"unsafe"', s):
         warnings.append('import unsafe（OS 布局需人工复核）')

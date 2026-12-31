@@ -51,7 +51,7 @@ else
     # not apply. Exempt: the WeCronGo Windows platform module and the MinIO
     # host=windows module.
     case "$(basename "$d")" in
-      progwecronplat|progminio) continue ;;
+      progwecronplat|progminio|progsiloplat|progsilo) continue ;;
     esac
     DIRS+=("$d")
   done

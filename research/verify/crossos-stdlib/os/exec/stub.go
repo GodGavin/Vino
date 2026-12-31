@@ -3,12 +3,44 @@
 package exec
 
 import (
+	p_syscall "syscall"
+	p_time "time"
 	p_context "context"
 	p_io "io"
 	p_os "os"
 )
 
-type Cmd struct{ _ [0]func() }
+type ctxResult struct{ _ [0]func() }
+
+// Cmd layout mirrors the host os/exec.Cmd exactly (fields defined in
+// os/exec/exec.go, identical on linux/windows/darwin).
+type Cmd struct {
+	Path         string
+	Args         []string
+	Env          []string
+	Dir          string
+	Stdin        p_io.Reader
+	Stdout       p_io.Writer
+	Stderr       p_io.Writer
+	ExtraFiles   []*p_os.File
+	SysProcAttr  *p_syscall.SysProcAttr
+	Process      *p_os.Process
+	ProcessState *p_os.ProcessState
+	ctx          p_context.Context
+	Err          error
+	Cancel       func() error
+	WaitDelay    p_time.Duration
+
+	childIOFiles      []p_io.Closer
+	parentIOPipes     []p_io.Closer
+	goroutine         []func() error
+	goroutineErr      <-chan error
+	ctxResult         <-chan ctxResult
+	createdByStack    []byte
+	lookPathErr       error
+	cachedLookExtensions struct{ in, out string }
+	startCalled       int32
+}
 
 func (_ *Cmd) String() string
 

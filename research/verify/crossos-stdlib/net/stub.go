@@ -3,6 +3,7 @@
 package net
 
 import (
+	p_syscall "syscall"
 	p_context "context"
 	p_internal_poll "internal/poll"
 	p_internal_singleflight "internal/singleflight"
@@ -51,7 +52,25 @@ func (_ *DNSError) Timeout() bool
 
 func (_ *DNSError) Temporary() bool
 
-type Dialer struct{ _ [0]func() }
+type mptcpStatusDial uint8
+
+// Dialer layout mirrors the host net.Dialer exactly (fields defined in
+// net/dial.go, identical on linux/windows/darwin); syscall.RawConn is part of
+// the minimal syscall contract, so third-party code can set Dialer fields.
+type Dialer struct {
+	Timeout         p_time.Duration
+	Deadline        p_time.Time
+	LocalAddr       Addr
+	DualStack       bool
+	FallbackDelay   p_time.Duration
+	KeepAlive       p_time.Duration
+	KeepAliveConfig KeepAliveConfig
+	Resolver        *Resolver
+	Cancel          <-chan struct{}
+	Control         func(network, address string, c p_syscall.RawConn) error
+	ControlContext  func(ctx p_context.Context, network, address string, c p_syscall.RawConn) error
+	mptcpStatus     mptcpStatusDial
+}
 
 func (_ *Dialer) MultipathTCP() bool
 
@@ -165,7 +184,17 @@ func (_ InvalidAddrError) Temporary() bool
 
 type KeepAliveConfig struct{Enable bool; Idle p_time.Duration; Interval p_time.Duration; Count int}
 
-type ListenConfig struct{ _ [0]func() }
+type mptcpStatusListen uint8
+
+// ListenConfig layout mirrors the host net.ListenConfig (net/dial.go, fields
+// identical on linux/windows/darwin; Control uses syscall.RawConn from the
+// minimal syscall contract).
+type ListenConfig struct {
+	Control         func(network, address string, c p_syscall.RawConn) error
+	KeepAlive       p_time.Duration
+	KeepAliveConfig KeepAliveConfig
+	mptcpStatus     mptcpStatusListen
+}
 
 func (_ *ListenConfig) MultipathTCP() bool
 
@@ -537,3 +566,12 @@ func (_ *netFD) ctrlNetwork() string
 
 type sockaddr interface{ myosCrossosOpaque() }
 
+
+// SyscallConn methods: the host's net types implement syscall.Conn (the
+// crossos contract exposes the RawConn/Conn interfaces, so portable code can
+// assert net connections against them).
+func (_ *TCPConn) SyscallConn() (p_syscall.RawConn, error)
+
+func (_ *UDPConn) SyscallConn() (p_syscall.RawConn, error)
+
+func (_ *IPConn) SyscallConn() (p_syscall.RawConn, error)

@@ -16439,8 +16439,10 @@ io/ioutil.TempDir|type:func(string, string) (string, error)|1
 io/ioutil.TempFile|type:func(string, string) (*os.File, error)|1
 io/ioutil.WriteFile|type:func(string, []uint8, io/fs.FileMode) error|1
 io/ioutil.init|type:func()|1
+iter.coroswitch|type:func(unsafe.Pointer)|1
 iter.goexitPanicValue|type:interface {}|0
 iter.init|type:func()|1
+iter.newcoro|type:func(func(unsafe.Pointer)) unsafe.Pointer|1
 log.(*Logger).Fatal|type:func(*log.Logger, ...interface {})|1
 log.(*Logger).Fatal.func1|type:func([]uint8) []uint8|1
 log.(*Logger).Fatalf|type:func(*log.Logger, string, ...interface {})|1
