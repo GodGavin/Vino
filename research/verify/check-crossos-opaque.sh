@@ -45,7 +45,15 @@ if [ "$#" -gt 0 ]; then
 else
   DIRS=()
   for d in "$ROOT"/research/proto/prog*; do
-    [ -d "$d" ] && DIRS+=("$d")
+    [ -d "$d" ] || continue
+    # OS-target modules are not crossos contract consumers: their stdlib comes
+    # from the real host stdlib (ABI=native), so opaque crossos placeholders do
+    # not apply. Exempt: the WeCronGo Windows platform module and the MinIO
+    # host=windows module.
+    case "$(basename "$d")" in
+      progwecronplat|progminio) continue ;;
+    esac
+    DIRS+=("$d")
   done
 fi
 [ "${#DIRS[@]}" -gt 0 ] || { echo "crossosopaque: no module directories" >&2; exit 2; }

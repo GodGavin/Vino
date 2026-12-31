@@ -2397,6 +2397,12 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 3. 控制台：`list` 增 `module` 列（`ModuleNamer`/`ModuleName`），tab/药丸/面板标题显示模块名；`Ctrl+D` 空行仅在无模块加载时退出，有模块时提示；模块面板 `Ctrl+D` 关 stdin 并提示；`eof`/`run`/help/欢迎卡/页脚文案更新。
 4. 重建 main 66+4 语料镜像与 hash、asm/deps 演示镜像、WeCronGo 三镜像；本机 `MYOS_TEST` 全部 ok（mod97 设计上 re-panic）、asm PASS、deps 5/5、`go test cmd/myoscore` PASS。
 
+### 2.149 unload 崩溃修复（记录 17 精确 GC 位图 / 扫描期间不摘链）与 MinIO 实机
+
+1. `unload 2` 崩溃两根因：(a) 宿主按 SDATA/SBSS 整段标指针的 GC 位图对 mixed struct/array 是假指针，GC 扫描模块数据报 `found bad pointer in Go heap`；改为链接器按数据符号 Go 类型生成精确位图（`myosGCAddType`≈`GCProg.AddType`，新镜像记录 17；旧镜像回退），旧全量模块标记字 13,579→2,235。(b) 卸载引用扫描在 GC 前 `myosUnlinkModuleLocked` 摘链，扫描 GC 回收模块自身堆对象（注册的 driver、package 级 map）；拒绝卸载并 `Restore` 后模块全局变量悬空，下一次 GC 崩溃；改为扫描期间保持链上、只在 `MyOSUnregisterModule` 提交时摘除（`MyOSModuleInUse` 跳过目标模块）。拒绝提示改写：共享新代先卸；宿主全局注册表（database/sql 驱动等）留状态的模块用 `retire`/`quit`。验证：普通模块卸载正常；旧全量 `unload` 干净拒绝、重复 unload 安全；wecron 24/24、asm、deps 5/5 全 PASS。
+2. MinIO 社区版最新（master `7aac2a2c5b7c`，`v0.0.0-20260212201848-7aac2a2c5b7c`，tag `RELEASE.2025-10-15T17-29-55Z`）：goproxy.cn 拉源码+vendor(127MB)，加 `myosentry` 提供 server 参数；普通 `GOOS=myos go build -myoshost=windows` 成单个原生模块（约 约190 MB，deps none）；`minio-s3-test.py` SigV4 真 S3 测试 链接/验证进行中（结果见后续提交）。镜像不入库；脚本入库。`check-crossos-opaque.sh` 豁免 `progwecronplat`/`progminio`。keepall 保持全符号（只保非 stdlib 的优化因 R_CALL 到被剪 stdlib init 失败而回退；MinIO 链接约 20-40 分钟）。
+3. 重建 main 66+4+asm/deps/wecron 镜像与三宿主；1.26 同步 `myosimage`/`imageparse`/`runtime`/`console`/宿主 loader/`deadcode` 回退/opaque 豁免，重建 126 link/三宿主/66+4+wecron 镜像，126 wecron 24/24。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。

@@ -33,6 +33,14 @@ type ImageBuilder interface {
 
 // TypesInfoBuilder is implemented by loaders that consume the Go 1.27
 // contiguous types region metadata (image record 11).
+// DataGCMaskBuilder is implemented by loaders that consume the precise GC
+// pointer bitmap of the module data section (image record 17). The bitmap has
+// one bit per 8-byte word of the data section; it is computed by the linker
+// from the Go types of the data symbols (see myosimage.go).
+type DataGCMaskBuilder interface {
+	SetDataGCMask([]byte)
+}
+
 type TypesInfoBuilder interface {
 	SetTypesInfo(typeDescLen, itabOffset, itabSize uint64)
 }
@@ -186,6 +194,11 @@ func ParseImage(b []byte, hostTarget string, bld ImageBuilder) error {
 			if xb, ok := bld.(TypesInfoBuilder); ok {
 				xb.SetTypesInfo(binary.LittleEndian.Uint64(p[0:]),
 					binary.LittleEndian.Uint64(p[8:]), binary.LittleEndian.Uint64(p[16:]))
+			}
+		case 17:
+			// Precise GC pointer bitmap for the module data section.
+			if xb, ok := bld.(DataGCMaskBuilder); ok {
+				xb.SetDataGCMask(append([]byte(nil), p...))
 			}
 		}
 	}

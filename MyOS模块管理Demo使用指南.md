@@ -279,6 +279,8 @@ bash research/verify/run-go-tests.sh -run '^runtime$'
 
 > **2026-12-30 更新（模块名 `list` 列 / WeCronGo 拆分示例）**：`list` 现在额外显示 `module` 列（镜像记录的 Go module path，如 `myos/wecronplat`、`myos/wecron`、`myos/mod79`），标签页、焦点药丸与面板标题也显示模块名；镜像没有模块名时回退到旧的 `entry` 列格式。WeCronGo 示例已拆分为 **crossos 应用模块 `myos/wecron`**（`GOOS=myos go build -o modwecron-meta.myx ./cmd/wecron`）与**仅 Windows 专用的平台模块 `myos/wecronplat`**（`GOOS=myos go build -myoshost=windows -o modwecronplat-win-meta.myx ./cmd/wecronplat`，只有 modernc SQLite/Windows libc 与 ffmpeg 辅助）；应用自动声明依赖 `myos/wecronplat`（`deps` 显示 `host=crossos -> resolved: loaded module (host=windows)`），加载顺序是先平台模块后应用；旧全量 Windows 模块保留作上一代，用 `update` 演示模块热更新。测试脚本 `research/verify/wecron-crossos-test.py`，构建脚本 `build-wecron-module.sh` / `build-wecron-crossos-demo.sh` / `build-wecron-old-module.sh`（平台镜像约 27.9MB、应用约 43.6MB、旧全量约 73MB，均不入库）。
 
+> **2026-12-31 更新（unload 崩溃修复 / GC 精确掩码 / MinIO 实机）**：`unload` 曾因两处缺陷崩溃（模块数据 GC 位图把混合结构整段当指针；卸载引用扫描在 GC 前摘除模块导致其堆对象被回收、拒绝恢复后悬空）。现已修复：链接器按数据符号 Go 类型生成精确 GC 位图（镜像记录 17），卸载扫描期间模块保持在 runtime 模块链上、只在提交时摘除。普通模块可正常卸载；在宿主全局注册表留下状态的模块（旧全量 `sqlite` / 平台 `wecronsqlite` 驱动）会被拒绝并提示改用 `retire`/`quit`（不再崩溃，`unload 2` 安全）。另：MinIO 社区版最新版（`github.com/minio/minio`，master 头 `7aac2a2c5b7c`）已作为单个 host=windows 原生模块实机跑通 S3 API（`build-minio-module.sh` + `minio-s3-test.py`）。
+
 ## 4. 运行 Demo
 
 在仓库根目录执行（`<loader>` 在 Windows 为 `research\verify\bin\myosmeta.exe`，Linux 为 `research/verify/bin/myosmetalinux`，macOS 为 `research/verify/bin/myosmetadarwin`；下文以 `<loader>` 表示）。
@@ -604,6 +606,7 @@ wait 1
 | `target mismatch: ...` | 镜像 target 与宿主 OS 不匹配；`crossos`（旧称 portable）可在 Linux/Windows/macOS amd64 加载，OS-targeted 镜像只能在对应 OS 加载（macOS 上 `windows/amd64`、`linux/amd64` 均被拒绝） |
 | `run gen N` 报 `generation N is unmapped` | 该代已成功物理卸载，不能再次调用 |
 | `unload` 报 `module goroutine is running` | 模块还在跑（例如读 stdin 的 mod98）：先 `eof N`（或点它的面板按 `Ctrl+D`）让它结束，再 `unload N`；**不读 stdin 的服务型模块**（如 WeCronGo 的 HTTP 服务）`eof`/`Ctrl+D` 只会关闭 stdin、模块继续运行，要结束宿主请 `quit`（`Ctrl+D` 空行在有模块加载时不再退出宿主） |
+| `unload` 报 `module still has references (goroutine, heap, or globals)`（不再崩溃） | 模块在 load 时向**宿主全局注册表**留下了状态：典型是注册 `database/sql` 驱动（旧全量 WeCronGo 注册 `sqlite`、平台模块注册 `wecronsqlite`）。这类模块无法从宿主全局表里注销，物理卸载会留下悬空指针，因此宿主**干净拒绝**并保留映射；请改用 `retire <id>`（退役）或在结束时 `quit`（进程退出即释放）。普通模块（mod79a/79b/mod8 等）仍可正常 `unload`；同一模块的热更新家族从新到旧卸载 |
 | `unload` 报 `refs=N: release ...` | 还有 `acquire`/`route acquire` 引用未 `release` |
 | `unload`/`retire` 报 `named route "x" still points at it` | 先 `route set x <其他代号>` 把命名路由移走 |
 | `unload` 报 `module still has references`（非 held/refs/运行中） | 同模块热更新家族里更新的代仍引用它的 canonical 类型：先卸载更新的代（从新到旧）；无关模块之间不会互相阻塞 |

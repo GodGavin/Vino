@@ -463,6 +463,7 @@ func (d *deadcodePass) markMethod(m methodref) {
 // reachable types.
 //
 // Any unreached text symbols are removed from ctxt.Textp.
+
 func deadcode(ctxt *Link) {
 	ldr := ctxt.loader
 	d := deadcodePass{ctxt: ctxt, ldr: ldr}

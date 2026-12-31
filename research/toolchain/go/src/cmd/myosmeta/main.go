@@ -409,9 +409,20 @@ type myImage struct {
 	typeDescLen uint64
 	itabOffset  uint64
 	itabSize    uint64
+	// Precise GC pointer bitmap for the data section (image record 17).
+	gcMask []byte
 }
 
 func buildDataGCMask(img myImage, dataLen int) bitvector {
+	if len(img.gcMask) > 0 {
+		// Precise bitmap computed by the linker from the Go types of the data
+		// symbols (image record 17).
+		n := int32(dataLen / 8)
+		moduleGCMasks = append(moduleGCMasks, img.gcMask)
+		return bitvector{N: n, ByteData: &img.gcMask[0]}
+	}
+	// Legacy images without record 17: conservative fallback (every word of
+	// every SDATA/SBSS symbol is treated as a pointer).
 	syms := make([]myoscore.GCSymbol, len(img.syms))
 	for i, s := range img.syms {
 		syms[i] = myoscore.GCSymbol{Section: s.section, Offset: s.offset, Size: s.size, Kind: s.kind}
@@ -458,6 +469,7 @@ func (b *imageBuilder) SetModuleName(n string)        { b.img.moduleName = n }
 func (b *imageBuilder) SetDeps(d []myoscore.ImageDep) { b.img.deps = d }
 func (b *imageBuilder) SetABI(abi string)             { b.img.abi = abi }
 func (b *imageBuilder) SetPclntab(data []byte)        { b.img.pclntab = data }
+func (b *imageBuilder) SetDataGCMask(data []byte)   { b.img.gcMask = data }
 func (b *imageBuilder) SetGofuncOffset(off int)       { b.img.gofuncOffset = off }
 func (b *imageBuilder) SetEntry(entry int)            { b.img.entry = entry }
 func (b *imageBuilder) SetTypesInfo(typeDescLen, itabOffset, itabSize uint64) {
