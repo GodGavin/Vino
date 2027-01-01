@@ -15071,21 +15071,33 @@
       ],
       "emitted": [
         "Conn",
+        "Errno",
         "RawConn",
         "Signal"
       ],
-      "opaque": null,
+      "opaque": [
+        "SysProcAttr"
+      ],
       "omitted": null,
       "vars": null,
       "consts": [
         "SIGHUP",
         "SIGINT",
         "SIGQUIT",
-        "SIGTERM"
+        "SIGTERM",
+        "SIGKILL"
       ],
-      "funcs": null,
+      "funcs": [
+        "Clearenv",
+        "Environ",
+        "Getenv",
+        "Getpid",
+        "Rmdir",
+        "Setenv",
+        "Unsetenv"
+      ],
       "omit_reason": {
-        "#": "curated minimal subset: RawConn/Conn interfaces, Signal and the four POSIX-numbered signal constants only; errno constants (values differ per OS), syscall functions and OS structs are outside the contract (OS-targeted platform module)"
+        "#": "curated minimal subset: RawConn/Conn interfaces, Errno/Signal types, SysProcAttr as an opaque pointer, the POSIX-numbered signal constants (SIGHUP/SIGINT/SIGQUIT/SIGTERM/SIGKILL) and the OS-neutral environment/pid helpers; errno constants, other syscall functions and OS structs stay outside the contract (OS-targeted platform module)"
       }
     }
   }

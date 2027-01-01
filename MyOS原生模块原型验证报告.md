@@ -3317,6 +3317,12 @@ myos/mod3.CallHost()=42 (want 42)
 - 回归：Windows 原生 60 张 `mod*` 镜像 `meta-image-ok` 与特殊 marker 全中、hot-update（`module-hot-update-ok`/`hot-busy-ok`/`hot-retire-ok`）、cross-gen-type-itab（gen1/gen2 type 与 itab 地址相等）、windows-cancel-selftest 通过；deps 5/5；asm 测试 PASS；opaque 门禁 106/106；`check-image-hashes.sh` OK。
 - 调试/验证脚本：`silo-s3-test.py`、`build-silo-module.sh` 入库；`progsilo`/`progsiloplat` 镜像本地验证不入库。
 
+### 6.3b 合同一致性收尾（main）
+
+- 最小 syscall 契约在 `research/verify/crossos-stdlib/syscall/stub.go`（`RawConn`/`Conn` 接口、`Errno`、`Signal`、`SysProcAttr`（不透明指针）、`SIGHUP`/`SIGINT`/`SIGQUIT`/`SIGTERM`/`SIGKILL`、`Getenv`/`Setenv`/`Unsetenv`/`Clearenv`/`Environ`/`Getpid`/`Rmdir`）。本轮把 `gen-crossos-stdlib.py` 内嵌的 `SYSCALL_STUB` 与 `crossos-stdlib-contract.json` 的 `syscall` 条目同步为同一份扩展内容（emitted `Conn/Errno/RawConn/Signal`、opaque `SysProcAttr`、5 常量、7 函数），`check-crossos-source.py` 的 `SYSCALL_ALLOW` 白名单相应扩展为合同内全部 syscall 标识符；合同总数 main：355 包 / 1844 个导出项 / omitted 110 / opaque 18。
+- 用重建后的三宿主 manifest 重生成 `crossos-import-sigs.txt`：main 33,843 条（新增卸载修复导出 `runtime.MyOSDropCallbacksInRange`/`MyOSRestoreCallbacks`/`MyOSModuleRefs`/`MyOSRestoreModuleUnload`、`database/sql.MyOSRemoveDriversInRange`/`MyOSRestoreDrivers` 及 `myosHeapReach`/`myosModuleHeapSet` 等；type:.eq 哈希随类型变化更新）。
+- 126 分支同步：同一最小 syscall 契约（126 合同 345→346 包，导出 1519→1523，opaque 14→15）；126 的 `iter` 合同桩来自 1.26 源码，保留 `//go:linkname coroswitch runtime.coroswitch`/`newcoro runtime.newcoro`，模块直接导入 126 运行时已 push 的 `runtime.coroswitch`/`runtime.newcoro`（126 导入签名表已含二者），因此 126 宿主不需要 main 的 `iter.coroswitch`/`iter.newcoro` 转发导出（1.26 链接器 `blockedLinknames` 仅允许 `iter` 包引用这两个符号）；126 叠加了 unload 修复（callbacks/drivers/registry）、镜像符号合并与 ABI0 import 修复，并重建 126 三宿主与 126 镜像/哈希。
+
 ### 6.4 边界与后续
 
 - 本轮只验证 Windows 平台模块；Linux/macOS 宿主需要相应 `-myoshost=linux|darwin` 平台模块（`hostos` 等按平台值）。

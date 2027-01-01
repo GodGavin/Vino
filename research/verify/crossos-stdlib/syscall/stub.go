@@ -6,10 +6,17 @@
 //
 //   - the RawConn / Conn interfaces (declared in syscall/net.go, identical on
 //     every OS) and the Signal type;
-//   - the four POSIX-numbered signal constants, whose values are identical on
-//     linux, darwin and windows (SIGHUP=1, SIGINT=2, SIGQUIT=3, SIGTERM=0xf).
+//   - the host errno value type (Errno); the errno *constants* are OS-specific
+//     and stay out of the contract;
+//   - SysProcAttr as an opaque placeholder: only *SysProcAttr is passed
+//     through (os/exec.Cmd.SysProcAttr), its fields are OS-specific;
+//   - the POSIX-numbered signal constants, whose values are identical on
+//     linux, darwin and windows (SIGHUP=1, SIGINT=2, SIGQUIT=3, SIGTERM=0xf,
+//     SIGKILL=9);
+//   - OS-neutral process/environment helpers: Getenv, Setenv, Unsetenv,
+//     Clearenv, Environ, Getpid, Rmdir.
 //
-// No errno constant, no syscall function, no OS struct is available: OS
+// No errno constant, no other syscall function, no OS struct is available: OS
 // semantics belong in an OS-targeted platform module (-myoshost=...).
 
 package syscall

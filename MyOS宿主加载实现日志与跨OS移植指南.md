@@ -2491,3 +2491,7 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 - 真实应用 silo（pgsty/silo）拆分为 `research/proto/progsilo`（crossos 应用）+ `research/proto/progsiloplat`（`myos/siloplat` Windows 平台），镜像 `modsilo-meta.myx` 561.1MB / `modsiloplat-win-meta.myx` 10.37MB；`silo-s3-test.py` PASS（S3 全流程 + Web Console 200 + 落盘）；60 原生镜像/hot-update/cross-gen/deps 5/5/asm/opaque 106/106/image-hashes 全部通过。
 - 详见 README、`MyOS原生模块原型验证报告.md` 第 6 节与 `research/verify/build-silo-module.sh`、`silo-s3-test.py`。
 
+### 2027-01-01 合同一致性与 126 同步
+
+- main：`gen-crossos-stdlib.py` 的 `SYSCALL_STUB`、`crossos-stdlib-contract.json` 的 `syscall` 条目与 `check-crossos-source.py` 的 `SYSCALL_ALLOW` 同步为扩展后的最小 syscall 契约（Errno/SysProcAttr/SIGKILL/7 个 OS 无关助手）；按重建宿主 manifest 重生成 `crossos-import-sigs.txt`（33,843 条）。
+- 126：最小 syscall 契约、unload 修复、镜像符号合并/ABI0 import/AddImportSig 修复移植到 126 覆盖层（新增 `runtime/myos_callbacks_{windows,other}.go`、`database/sql/myos_drivers.go`；`apply-fork.sh` 增补三文件；hostshapes 保持 126 版本——126 合同 iter 桩保留 `//go:linkname coroswitch runtime.coroswitch`，直接导入 1.26 运行时的 push 符号，无需 iter.* 转发）；重建 126 三宿主与 126 镜像/哈希；文档同步。

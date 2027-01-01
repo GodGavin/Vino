@@ -22,7 +22,7 @@ OS_NAMES = r'(?:aix|android|darwin|dragonfly|freebsd|hurd|illumos|ios|js|linux|m
 
 # MyOS minimal syscall contract (syscall/stub.go): only these identifiers may
 # appear in crossos module sources; everything else in syscall is OS-specific.
-SYSCALL_ALLOW = {'Signal', 'RawConn', 'Conn', 'Errno', 'SIGHUP', 'SIGINT', 'SIGQUIT', 'SIGTERM'}
+SYSCALL_ALLOW = {'Signal', 'RawConn', 'Conn', 'Errno', 'SysProcAttr', 'SIGHUP', 'SIGINT', 'SIGQUIT', 'SIGTERM', 'SIGKILL', 'Getenv', 'Setenv', 'Unsetenv', 'Clearenv', 'Environ', 'Getpid', 'Rmdir'}
 GOOS_SUFFIX = re.compile(r'_(?:' + OS_NAMES + r')(?:_[a-z0-9]+)?\.go$')
 
 
