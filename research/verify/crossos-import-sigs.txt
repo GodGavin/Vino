@@ -817,6 +817,7 @@ cmd/myoscore.(*Manager).invoke|type:func(*cmd/myoscore.Manager, uintptr, uint64,
 cmd/myoscore.(*Manager).invoke.deferwrap1|type:func()|1
 cmd/myoscore.(*Manager).invoke.func1|type:func()|1
 cmd/myoscore.(*Manager).loadGen|type:func(*cmd/myoscore.Manager, string, bool) (*cmd/myoscore.ctlGen, error)|1
+cmd/myoscore.(*Manager).loadedCount|type:func(*cmd/myoscore.Manager) int|1
 cmd/myoscore.(*Manager).loadedIDs|type:func(*cmd/myoscore.Manager) string|1
 cmd/myoscore.(*Manager).moduleLine|type:func(*cmd/myoscore.Manager, uint64, string)|1
 cmd/myoscore.(*Manager).moduleLine-fm|type:func(uint64, string)|1
@@ -942,10 +943,14 @@ cmd/myoscore.(*tuiState).submit|type:func(*cmd/myoscore.tuiState)|1
 cmd/myoscore.(*tuiState).tryStartDrag|type:func(*cmd/myoscore.tuiState, int, int) bool|1
 cmd/myoscore.(*tuiState).unmaximize|type:func(*cmd/myoscore.tuiState)|1
 cmd/myoscore..typeAssert.0|type:struct { Cache *struct { Mask uintptr; Entries [1]struct { Typ uintptr; Itab uintptr } }; Inter *struct { Type struct { Size_ uintptr; PtrBytes uintptr; Hash uint32; TFlag uint8; Align_ uint8; FieldAlign_ uint8; Kind_ uint8; Equal unsafe.Pointer; GCData *uint8; Str int32; PtrToThis int32 }; PkgPath struct { Bytes *uint8 }; Methods []struct { Name int32; Typ int32 } }; CanFail bool }|0
+cmd/myoscore..typeAssert.1|type:struct { Cache *struct { Mask uintptr; Entries [1]struct { Typ uintptr; Itab uintptr } }; Inter *struct { Type struct { Size_ uintptr; PtrBytes uintptr; Hash uint32; TFlag uint8; Align_ uint8; FieldAlign_ uint8; Kind_ uint8; Equal unsafe.Pointer; GCData *uint8; Str int32; PtrToThis int32 }; PkgPath struct { Bytes *uint8 }; Methods []struct { Name int32; Typ int32 } }; CanFail bool }|0
+cmd/myoscore..typeAssert.2|type:struct { Cache *struct { Mask uintptr; Entries [1]struct { Typ uintptr; Itab uintptr } }; Inter *struct { Type struct { Size_ uintptr; PtrBytes uintptr; Hash uint32; TFlag uint8; Align_ uint8; FieldAlign_ uint8; Kind_ uint8; Equal unsafe.Pointer; GCData *uint8; Str int32; PtrToThis int32 }; PkgPath struct { Bytes *uint8 }; Methods []struct { Name int32; Typ int32 } }; CanFail bool }|0
+cmd/myoscore..typeAssert.3|type:struct { Cache *struct { Mask uintptr; Entries [1]struct { Typ uintptr; Itab uintptr } }; Inter *struct { Type struct { Size_ uintptr; PtrBytes uintptr; Hash uint32; TFlag uint8; Align_ uint8; FieldAlign_ uint8; Kind_ uint8; Equal unsafe.Pointer; GCData *uint8; Str int32; PtrToThis int32 }; PkgPath struct { Bytes *uint8 }; Methods []struct { Name int32; Typ int32 } }; CanFail bool }|0
 cmd/myoscore.AutoSymbolExports|type:func(map[string]uintptr) map[string]cmd/myoscore.HostExport|1
 cmd/myoscore.BuildDataGCMask|type:func([]cmd/myoscore.GCSymbol, int) (int32, *uint8, []uint8)|1
 cmd/myoscore.BuildHostExports|type:func(map[string]uintptr, uintptr, *cmd/myoscore.Manifest, map[string]cmd/myoscore.HostExport) map[string]cmd/myoscore.HostExport|1
 cmd/myoscore.BuildModuleData|type:func(*cmd/myoscore.ModuleData, cmd/myoscore.ModuleDataInput)|1
+cmd/myoscore.BuildPclnIndex|type:func([]uint8) map[string]cmd/myoscore.PclnFunc|1
 cmd/myoscore.CtlHost.Call|type:func(cmd/myoscore.CtlHost, uintptr, int, int) int|1
 cmd/myoscore.CtlHost.Dependents|type:func(cmd/myoscore.CtlHost, interface {}) []string|1
 cmd/myoscore.CtlHost.Deps|type:func(cmd/myoscore.CtlHost, interface {}) []string|1
@@ -954,6 +959,7 @@ cmd/myoscore.CtlHost.Hold|type:func(cmd/myoscore.CtlHost, uintptr)|1
 cmd/myoscore.CtlHost.Load|type:func(cmd/myoscore.CtlHost, string) (string, uintptr, interface {}, error)|1
 cmd/myoscore.CtlHost.Sym|type:func(cmd/myoscore.CtlHost, interface {}, string) (uintptr, bool)|1
 cmd/myoscore.CtlHost.Unload|type:func(cmd/myoscore.CtlHost, interface {}) error|1
+cmd/myoscore.DataGCMaskBuilder.SetDataGCMask|type:func(cmd/myoscore.DataGCMaskBuilder, []uint8)|1
 cmd/myoscore.ErrGenBusy|type:error|0
 cmd/myoscore.ErrGenNotFound|type:error|0
 cmd/myoscore.ErrGenState|type:error|0
@@ -995,6 +1001,7 @@ cmd/myoscore.ManifestABIDigest|type:func([]cmd/myoscore.ManifestEntry) string|1
 cmd/myoscore.ManifestABIDigest.func1|type:func(int, int) bool|1
 cmd/myoscore.ManifestSigs|type:func(*cmd/myoscore.Manifest) map[string]string|1
 cmd/myoscore.ModuleItabLinkRange|type:func(*cmd/myoscore.ModuleData) (uintptr, uintptr)|1
+cmd/myoscore.ModuleNamer.ModuleName|type:func(cmd/myoscore.ModuleNamer, interface {}) string|1
 cmd/myoscore.NewGenerationManager|type:func() *cmd/myoscore.GenerationManager|1
 cmd/myoscore.ParseImage|type:func([]uint8, string, cmd/myoscore.ImageBuilder) error|1
 cmd/myoscore.PatchCanonicalItabRefs|type:func(*cmd/myoscore.RelocState, unsafe.Pointer)|1
@@ -1068,10 +1075,12 @@ cmd/myoscore.fallbackMu|type:sync.Mutex|0
 cmd/myoscore.fg256|type:func(int) string|1
 cmd/myoscore.fit|type:func(string, int) string|1
 cmd/myoscore.gcDummyByte|type:uint8|0
+cmd/myoscore.genLabel|type:func(*cmd/myoscore.ctlGen) string|1
 cmd/myoscore.harnessHostI|type:cmd/myosmeta/mod46.I|0
 cmd/myoscore.helpPages|type:map[string]string|0
 cmd/myoscore.helpPagesZH|type:map[string]string|0
 cmd/myoscore.highlightCols|type:func(cmd/myoscore.paneLine, int, int) cmd/myoscore.paneLine|1
+cmd/myoscore.hostModuleName|type:func(cmd/myoscore.CtlHost, interface {}) string|1
 cmd/myoscore.imageSearchRoots|type:func() ([]string, []string)|1
 cmd/myoscore.init|type:func()|1
 cmd/myoscore.init.func1|type:func() bool|1
@@ -3362,6 +3371,8 @@ crypto/internal/fips140/nistec/fiat.p521ToBytes|type:func(*[66]uint8, *[9]uint64
 crypto/internal/fips140/nistec/fiat.p521ToMontgomery|type:func(*crypto/internal/fips140/nistec/fiat.p521MontgomeryDomainFieldElement, *crypto/internal/fips140/nistec/fiat.p521NonMontgomeryDomainFieldElement)|1
 crypto/internal/fips140/pbkdf2.Key[*crypto/internal/fips140/sha256.Digest]|type:func(func() *crypto/internal/fips140/sha256.Digest, string, []uint8, int, int) ([]uint8, error)|1
 crypto/internal/fips140/pbkdf2.Key[go.shape.*uint8]|type:func(*[2]uintptr, func() go.shape.*uint8, string, []uint8, int, int) ([]uint8, error)|1
+crypto/internal/fips140/pbkdf2.Key[go.shape.interface { BlockSize() int; Reset(); Size() int; Sum([]uint8) []uint8; Write([]uint8) (int, error) }]|type:func(*[2]uintptr, func() go.shape.interface { BlockSize() int; Reset(); Size() int; Sum([]uint8) []uint8; Write([]uint8) (int, error) }, string, []uint8, int, int) ([]uint8, error)|1
+crypto/internal/fips140/pbkdf2.Key[hash.Hash]|type:func(func() hash.Hash, string, []uint8, int, int) ([]uint8, error)|1
 crypto/internal/fips140/pbkdf2.divRoundUp|type:func(int, int) int|1
 crypto/internal/fips140/pbkdf2.init.0|type:func()|1
 crypto/internal/fips140/pbkdf2.init.0.func1|type:func() error|1
@@ -3697,6 +3708,9 @@ crypto/mlkem.NewEncapsulationKey768|type:func([]uint8) (*crypto/mlkem.Encapsulat
 crypto/mlkem.init|type:func()|1
 crypto/mlkem/mlkemtest.Encapsulate1024|type:func(*crypto/mlkem.EncapsulationKey1024, []uint8) ([]uint8, []uint8, error)|1
 crypto/mlkem/mlkemtest.Encapsulate768|type:func(*crypto/mlkem.EncapsulationKey768, []uint8) ([]uint8, []uint8, error)|1
+crypto/pbkdf2.Key[go.shape.interface { BlockSize() int; Reset(); Size() int; Sum([]uint8) []uint8; Write([]uint8) (int, error) }]|type:func(*[2]uintptr, func() go.shape.interface { BlockSize() int; Reset(); Size() int; Sum([]uint8) []uint8; Write([]uint8) (int, error) }, string, []uint8, int, int) ([]uint8, error)|1
+crypto/pbkdf2.Key[go.shape.interface { BlockSize() int; Reset(); Size() int; Sum([]uint8) []uint8; Write([]uint8) (int, error) }].UnwrapNew[go.shape.interface { BlockSize() int; Reset(); Size() int; Sum([]uint8) []uint8; Write([]uint8) (int, error) }].func1|type:func() hash.Hash|1
+crypto/pbkdf2.Key[hash.Hash]|type:func(func() hash.Hash, string, []uint8, int, int) ([]uint8, error)|1
 crypto/rand..typeAssert.0|type:struct { Cache *struct { Mask uintptr; Entries [1]struct { Typ uintptr; Itab uintptr } }; Inter *struct { Type struct { Size_ uintptr; PtrBytes uintptr; Hash uint32; TFlag uint8; Align_ uint8; FieldAlign_ uint8; Kind_ uint8; Equal unsafe.Pointer; GCData *uint8; Str int32; PtrToThis int32 }; PkgPath struct { Bytes *uint8 }; Methods []struct { Name int32; Typ int32 } }; CanFail bool }|0
 crypto/rand.Int|type:func(io.Reader, *math/big.Int) (*math/big.Int, error)|1
 crypto/rand.Prime|type:func(io.Reader, int) (*math/big.Int, error)|1
@@ -5344,6 +5358,10 @@ database/sql.ErrConnDone|type:error|0
 database/sql.ErrNoRows|type:error|0
 database/sql.ErrTxDone|type:error|0
 database/sql.IsolationLevel.String|type:func(database/sql.IsolationLevel) string|1
+database/sql.MyOSRemoveDriversInRange|type:func(uintptr, uintptr) []database/sql.MyOSRemovedDriver|1
+database/sql.MyOSRemoveDriversInRange.deferwrap1|type:func()|1
+database/sql.MyOSRestoreDrivers|type:func([]database/sql.MyOSRemovedDriver)|1
+database/sql.MyOSRestoreDrivers.deferwrap1|type:func()|1
 database/sql.Named|type:func(string, interface {}) database/sql.NamedArg|1
 database/sql.NullBool.Value|type:func(database/sql.NullBool) (database/sql/driver.Value, error)|1
 database/sql.NullByte.Value|type:func(database/sql.NullByte) (database/sql/driver.Value, error)|1
@@ -14479,6 +14497,7 @@ internal/poll.(*FD).readLock|type:func(*internal/poll.FD) error|1
 internal/poll.(*FD).readUnlock|type:func(*internal/poll.FD)|1
 internal/poll.(*FD).readWriteLock|type:func(*internal/poll.FD) error|1
 internal/poll.(*FD).readWriteUnlock|type:func(*internal/poll.FD)|1
+internal/poll.(*FD).tryReadWriteLock|type:func(*internal/poll.FD) (bool, error)|1
 internal/poll.(*FD).uringRead|type:func(*internal/poll.FD, []uint8, int64) (int, error, bool)|1
 internal/poll.(*FD).uringWrite|type:func(*internal/poll.FD, []uint8, int64) (int, error, bool)|1
 internal/poll.(*FD).writeLock|type:func(*internal/poll.FD) error|1
@@ -14489,7 +14508,7 @@ internal/poll.(*errNetClosing).Timeout|type:func(*internal/poll.errNetClosing) b
 internal/poll.(*fdMutex).decref|type:func(*internal/poll.fdMutex) bool|1
 internal/poll.(*fdMutex).incref|type:func(*internal/poll.fdMutex) bool|1
 internal/poll.(*fdMutex).increfAndClose|type:func(*internal/poll.fdMutex) bool|1
-internal/poll.(*fdMutex).rwlock|type:func(*internal/poll.fdMutex, bool) bool|1
+internal/poll.(*fdMutex).rwlock|type:func(*internal/poll.fdMutex, bool, bool) bool|1
 internal/poll.(*fdMutex).rwunlock|type:func(*internal/poll.fdMutex, bool) bool|1
 internal/poll.(*pollDesc).close|type:func(*internal/poll.pollDesc)|1
 internal/poll.(*pollDesc).evict|type:func(*internal/poll.pollDesc)|1
@@ -16366,6 +16385,7 @@ main.(*ctlHost).Deps|type:func(*main.ctlHost, interface {}) []string|1
 main.(*ctlHost).Drop|type:func(*main.ctlHost, uintptr)|1
 main.(*ctlHost).Hold|type:func(*main.ctlHost, uintptr)|1
 main.(*ctlHost).Load|type:func(*main.ctlHost, string) (string, uintptr, interface {}, error)|1
+main.(*ctlHost).ModuleName|type:func(*main.ctlHost, interface {}) string|1
 main.(*ctlHost).Sym|type:func(*main.ctlHost, interface {}, string) (uintptr, bool)|1
 main.(*ctlHost).Unload|type:func(*main.ctlHost, interface {}) error|1
 main.(*harnessEnv).Call|type:func(*main.harnessEnv, uintptr, int, int) int|1
@@ -16384,6 +16404,7 @@ main.(*imageBuilder).AddSection|type:func(*main.imageBuilder, []uint8)|1
 main.(*imageBuilder).AddSymbol|type:func(*main.imageBuilder, string, uint32, uint64, uint64, uint32, uint32)|1
 main.(*imageBuilder).SetABI|type:func(*main.imageBuilder, string)|1
 main.(*imageBuilder).SetAbiMode|type:func(*main.imageBuilder, string)|1
+main.(*imageBuilder).SetDataGCMask|type:func(*main.imageBuilder, []uint8)|1
 main.(*imageBuilder).SetDeps|type:func(*main.imageBuilder, []cmd/myoscore.ImageDep)|1
 main.(*imageBuilder).SetEntry|type:func(*main.imageBuilder, int)|1
 main.(*imageBuilder).SetGofuncOffset|type:func(*main.imageBuilder, int)|1
@@ -16395,6 +16416,11 @@ main.(*imageBuilder).SetTarget|type:func(*main.imageBuilder, string)|1
 main.(*imageBuilder).SetTypesInfo|type:func(*main.imageBuilder, uint64, uint64, uint64)|1
 main..interfaceSwitch.0|type:struct { Cache *struct { Mask uintptr; Entries [1]struct { Typ uintptr; Case int; Itab uintptr } }; NCases int; Cases [1]*struct { Type struct { Size_ uintptr; PtrBytes uintptr; Hash uint32; TFlag uint8; Align_ uint8; FieldAlign_ uint8; Kind_ uint8; Equal unsafe.Pointer; GCData *uint8; Str int32; PtrToThis int32 }; PkgPath struct { Bytes *uint8 }; Methods []struct { Name int32; Typ int32 } } }|0
 main..typeAssert.0|type:struct { Cache *struct { Mask uintptr; Entries [1]struct { Typ uintptr; Itab uintptr } }; Inter *struct { Type struct { Size_ uintptr; PtrBytes uintptr; Hash uint32; TFlag uint8; Align_ uint8; FieldAlign_ uint8; Kind_ uint8; Equal unsafe.Pointer; GCData *uint8; Str int32; PtrToThis int32 }; PkgPath struct { Bytes *uint8 }; Methods []struct { Name int32; Typ int32 } }; CanFail bool }|0
+main..typeAssert.1|type:struct { Cache *struct { Mask uintptr; Entries [1]struct { Typ uintptr; Itab uintptr } }; Inter *struct { Type struct { Size_ uintptr; PtrBytes uintptr; Hash uint32; TFlag uint8; Align_ uint8; FieldAlign_ uint8; Kind_ uint8; Equal unsafe.Pointer; GCData *uint8; Str int32; PtrToThis int32 }; PkgPath struct { Bytes *uint8 }; Methods []struct { Name int32; Typ int32 } }; CanFail bool }|0
+main..typeAssert.2|type:struct { Cache *struct { Mask uintptr; Entries [1]struct { Typ uintptr; Itab uintptr } }; Inter *struct { Type struct { Size_ uintptr; PtrBytes uintptr; Hash uint32; TFlag uint8; Align_ uint8; FieldAlign_ uint8; Kind_ uint8; Equal unsafe.Pointer; GCData *uint8; Str int32; PtrToThis int32 }; PkgPath struct { Bytes *uint8 }; Methods []struct { Name int32; Typ int32 } }; CanFail bool }|0
+main..typeAssert.3|type:struct { Cache *struct { Mask uintptr; Entries [1]struct { Typ uintptr; Itab uintptr } }; Inter *struct { Type struct { Size_ uintptr; PtrBytes uintptr; Hash uint32; TFlag uint8; Align_ uint8; FieldAlign_ uint8; Kind_ uint8; Equal unsafe.Pointer; GCData *uint8; Str int32; PtrToThis int32 }; PkgPath struct { Bytes *uint8 }; Methods []struct { Name int32; Typ int32 } }; CanFail bool }|0
+main..typeAssert.4|type:struct { Cache *struct { Mask uintptr; Entries [1]struct { Typ uintptr; Itab uintptr } }; Inter *struct { Type struct { Size_ uintptr; PtrBytes uintptr; Hash uint32; TFlag uint8; Align_ uint8; FieldAlign_ uint8; Kind_ uint8; Equal unsafe.Pointer; GCData *uint8; Str int32; PtrToThis int32 }; PkgPath struct { Bytes *uint8 }; Methods []struct { Name int32; Typ int32 } }; CanFail bool }|0
+main..typeAssert.5|type:struct { Cache *struct { Mask uintptr; Entries [1]struct { Typ uintptr; Itab uintptr } }; Inter *struct { Type struct { Size_ uintptr; PtrBytes uintptr; Hash uint32; TFlag uint8; Align_ uint8; FieldAlign_ uint8; Kind_ uint8; Equal unsafe.Pointer; GCData *uint8; Str int32; PtrToThis int32 }; PkgPath struct { Bytes *uint8 }; Methods []struct { Name int32; Typ int32 } }; CanFail bool }|0
 main.buildDataGCMask|type:func(main.myImage, int) cmd/myoscore.BitVector|1
 main.callAdd|type:func(uintptr, int, int) int|1
 main.ctlHeld|type:[]unsafe.Pointer|0
@@ -16405,6 +16431,7 @@ main.ctlHost.Drop|type:func(main.ctlHost, uintptr)|1
 main.ctlHost.Hold|type:func(main.ctlHost, uintptr)|1
 main.ctlHost.Load|type:func(main.ctlHost, string) (string, uintptr, interface {}, error)|1
 main.ctlHost.Load.func1|type:func()|1
+main.ctlHost.ModuleName|type:func(main.ctlHost, interface {}) string|1
 main.ctlHost.Sym|type:func(main.ctlHost, interface {}, string) (uintptr, bool)|1
 main.ctlHost.Unload|type:func(main.ctlHost, interface {}) error|1
 main.ctlHost.Unload.func1|type:func()|1
@@ -25080,13 +25107,16 @@ runtime.MutexProfile.func1|type:func(internal/profilerecord.BlockProfileRecord)|
 runtime.MyOSCurrentModule|type:func() int32|1
 runtime.MyOSDebugItab|type:bool|0
 runtime.MyOSDiscardModuleUnload|type:func(unsafe.Pointer)|1
+runtime.MyOSDropCallbacksInRange|type:func(uintptr, uintptr, []uintptr) int|1
 runtime.MyOSGetItab|type:func(unsafe.Pointer, unsafe.Pointer) unsafe.Pointer|1
 runtime.MyOSHostTypes|type:func() []unsafe.Pointer|1
 runtime.MyOSLookupTypeMap|type:func(unsafe.Pointer, int32) unsafe.Pointer|1
 runtime.MyOSModuleHasItabs|type:func(unsafe.Pointer) bool|1
 runtime.MyOSModuleInUse|type:func(unsafe.Pointer, uintptr, uintptr, []uintptr) bool|1
+runtime.MyOSModuleRefs|type:func(unsafe.Pointer, uintptr, uintptr, []uintptr, bool, []uintptr) (int, int)|1
 runtime.MyOSPrepareModuleUnload|type:func(unsafe.Pointer) unsafe.Pointer|1
 runtime.MyOSRegisterModule|type:func(unsafe.Pointer)|1
+runtime.MyOSRestoreCallbacks|type:func([]uintptr, int)|1
 runtime.MyOSRestoreModuleTypemap|type:func(unsafe.Pointer)|1
 runtime.MyOSRestoreModuleUnload|type:func(unsafe.Pointer)|1
 runtime.MyOSRunInitTask|type:func(unsafe.Pointer)|1
@@ -26467,9 +26497,11 @@ runtime.mutexprofilerate|type:uint64|0
 runtime.myosDropModuleTypelinks|type:func(*runtime.moduledata)|1
 runtime.myosDropTypemap|type:func(*runtime.moduledata)|1
 runtime.myosHeapHasRef|type:func(uintptr, uintptr, uintptr, uintptr, []uintptr) bool|1
+runtime.myosHeapReach|type:func([][2]uintptr) map[uintptr]struct {}|1
 runtime.myosIsModulePrivate|type:func(*internal/abi.Type) bool|1
 runtime.myosIsRuntimeObject|type:func(uintptr, uintptr) bool|1
 runtime.myosModuleFamily|type:func(*runtime.moduledata) string|1
+runtime.myosModuleHeapSet|type:func(*runtime.moduledata) map[uintptr]struct {}|1
 runtime.myosPinModule|type:func(*runtime.moduledata)|1
 runtime.myosPinnedModules|type:[]*runtime.moduledata|0
 runtime.myosRelinkModuleLocked|type:func(*runtime.moduledata, *runtime.moduledata, *runtime.moduledata)|1
@@ -31328,6 +31360,7 @@ type:.eq.crypto/x509.parsedEmail|type:func(*crypto/x509.parsedEmail, *crypto/x50
 type:.eq.crypto/x509.parsedURI|type:func(*crypto/x509.parsedURI, *crypto/x509.parsedURI) bool|1
 type:.eq.crypto/x509.rfc2821Mailbox|type:func(*crypto/x509.rfc2821Mailbox, *crypto/x509.rfc2821Mailbox) bool|1
 type:.eq.database/sql.ColumnType|type:func(*database/sql.ColumnType, *database/sql.ColumnType) bool|1
+type:.eq.database/sql.MyOSRemovedDriver|type:func(*database/sql.MyOSRemovedDriver, *database/sql.MyOSRemovedDriver) bool|1
 type:.eq.database/sql.NamedArg|type:func(*database/sql.NamedArg, *database/sql.NamedArg) bool|1
 type:.eq.database/sql.NullFloat64|type:func(*database/sql.NullFloat64, *database/sql.NullFloat64) bool|1
 type:.eq.database/sql.NullInt16|type:func(*database/sql.NullInt16, *database/sql.NullInt16) bool|1

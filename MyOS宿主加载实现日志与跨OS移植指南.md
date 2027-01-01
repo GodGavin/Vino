@@ -2479,3 +2479,19 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 - G7 性能、完整纯 Go 语料、G8/G9。
 
 本日志随实现更新；每次修改应记录：改动文件/函数、问题现象、根因、修复、验证命令/输出、SHA256、是否 OS 无关/crossos。
+
+---
+
+## 2026-12-31 silo 拆分与通用修复（main）
+
+- 新增 `myos/siloplat/hostos`（平台 `var GOOS = runtime.GOOS`；跨 OS 契约保持 `const GOOS="myos"`），应用/vendor 155 处 `runtime.GOOS` 收口为 `hostos.GOOS`；3 处 const 上下文（mysql `connAttrOSValue`、madmin-go/minio-go `libraryUserAgentPrefix`）按 Windows 语义写 `"windows"`。
+- `cmd/link/internal/ld/myosimage.go`：镜像符号合并（数据 `type:`/`go:itab.` 按名；TEXT 按 (name,ABI)），修复重复类型描述符（`itabInit typeeq` 失败 → protobuf init 崩溃）与重复泛型 shape 闭包（`copystack` 的 `fatal error: unknown caller pc`）；应用镜像 579.2→561.1MB。
+- `myosimage.go`/`myoscore/manifest.go`/`myoscore/reloc.go`/`myosmeta/main.go`：import 按 (name, 引用 ABI) 建键；宿主 manifest 以 `name\\x00abi0` 导出 ABI0 包装；加载器按 `imp.ABI` 绑定；`AddImportSig` 按顺序对应。修复模块汇编调宿主 `runtime.memmove` 等崩溃与 `missing ABI signature`。
+- 三宿主 `hostshapes.go`：`_ "iter"` + `//go:linkname` 导出 `iter.coroswitch`/`iter.newcoro`（→ runtime.coroswitch/runtime.newcoro）；`crossos-import-sigs.txt` 增补两条签名；`MYOS_DEBUG_ITAB`/`MYOS_IMG_DEBUG` 诊断开关。
+- 真实应用 silo（pgsty/silo）拆分为 `research/proto/progsilo`（crossos 应用）+ `research/proto/progsiloplat`（`myos/siloplat` Windows 平台），镜像 `modsilo-meta.myx` 561.1MB / `modsiloplat-win-meta.myx` 10.37MB；`silo-s3-test.py` PASS（S3 全流程 + Web Console 200 + 落盘）；60 原生镜像/hot-update/cross-gen/deps 5/5/asm/opaque 106/106/image-hashes 全部通过。
+- 详见 README、`MyOS原生模块原型验证报告.md` 第 6 节与 `research/verify/build-silo-module.sh`、`silo-s3-test.py`。
+
+### 2027-01-01 合同一致性与 126 同步
+
+- main：`gen-crossos-stdlib.py` 的 `SYSCALL_STUB`、`crossos-stdlib-contract.json` 的 `syscall` 条目与 `check-crossos-source.py` 的 `SYSCALL_ALLOW` 同步为扩展后的最小 syscall 契约（Errno/SysProcAttr/SIGKILL/7 个 OS 无关助手）；按重建宿主 manifest 重生成 `crossos-import-sigs.txt`（33,843 条）。
+- 126：最小 syscall 契约、unload 修复、镜像符号合并/ABI0 import/AddImportSig 修复移植到 126 覆盖层（新增 `runtime/myos_callbacks_{windows,other}.go`、`database/sql/myos_drivers.go`；`apply-fork.sh` 增补三文件；hostshapes 保持 126 版本——126 合同 iter 桩保留 `//go:linkname coroswitch runtime.coroswitch`，直接导入 1.26 运行时的 push 符号，无需 iter.* 转发）；重建 126 三宿主与 126 镜像/哈希；文档同步。

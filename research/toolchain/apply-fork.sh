@@ -77,6 +77,9 @@ done
 # faults cannot write below stack.lo and corrupt the Go heap.
 for f in \
   runtime/myos_register.go \
+  runtime/myos_callbacks_windows.go \
+  runtime/myos_callbacks_other.go \
+  database/sql/myos_drivers.go \
   runtime/runtime2.go \
   runtime/sizeof_test.go \
   runtime/debug/stack.go \

@@ -1,0 +1,84 @@
+WORK=C:/Users/gaowei1-tw/gofork-myos/research/verify/.tmp\go-build3543318692
+mkdir -p C:\Users\gaowei1-tw\gofork-myos\research\verify\.tmp\go-build3543318692\b001\
+cat >C:\Users\gaowei1-tw\gofork-myos\research\verify\.tmp\go-build3543318692\b001\importcfg.link << 'EOF' # internal
+packagefile cmd/myosprobe=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\5a\5a9a9d0f1128b1f328aaae2cbd8b28492a3ee4e07da385298f9159f94045defb-d
+packagefile bytes=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\c6\c609a204aaec4b4911654b5957914792eeb751cb4ee01ae15e1afe3361b05b11-d
+packagefile cmd/internal/goobj=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\6e\6e191a1eb433c4efb2933d9a2ebe689fbfc65d5a4757f6f102d8c831a61faed3-d
+packagefile fmt=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\20\207f6635331b9a1c4d35dd7629029b2e850226585f05c753c5eca3310391c2be-d
+packagefile os=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\6d\6d65fcdbe43fb8ca927d4bfc1e00f60426edb008458e1510d70d946c4507d746-d
+packagefile syscall=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\3d\3dee3a62384f5da67deca0ac3869f9a7ec424dbb03002c1dec43353d54d2f81d-d
+packagefile runtime=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\c6\c68c1df726da3f3e04dbf7af34addaa5367a09c425515a338069b4693cace785-d
+packagefile errors=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\60\60b2b16cf97e7047df9762a969461630da96999df5504f3be1758c726a04b111-d
+packagefile internal/bytealg=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\6b\6b06761a3ebcf6bf66629df769a7e4f5cfb8823f1e5ac6692b1791c724d09489-d
+packagefile io=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\4f\4f513c0fcdffdbeb1bb65d558ffcbc5d771527b40158479683574ca1585ecc49-d
+packagefile iter=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\18\1876277d923496528b30ffb54a9a370d02f2d07078e14950374d8d08917149bc-d
+packagefile math/bits=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\ad\ad97676eb7b68f07280ffce200ce48749804a478ad12be90892ecc9ebf9ae125-d
+packagefile unicode=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\73\73e9b4545b14bd6fcd0ab7bbfd94ee7150b3d5e3081973be424e4396b4faf31b-d
+packagefile unicode/utf8=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\9e\9e148e79b7b889009122b61a1d1d6e49f06c52ad46745f04d102848cfac79b54-d
+packagefile cmd/internal/bio=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\c1\c124d8d3f0c5f241f092ab652f497a1d5bc2c2e57865dd979ce493dea65d01fa-d
+packagefile encoding/binary=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\f2\f28479b64f776ebdc19e3ee302d15d5dd7ae78aa4712f047aa78b8b9f8878765-d
+packagefile internal/abi=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\6a\6a448b85b4dbef744e61466bd075ee9b5067974939893b78c86c88742822c4ef-d
+packagefile internal/buildcfg=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\69\69e8760333ced579342e1dac5c47e047212d3daea780bd5072ec9332d288720c-d
+packagefile internal/fmtsort=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\43\439d5ae92a15d51cd5c2fbdc6f7a68b619cc99ae75f7cc8e08fd27497a683216-d
+packagefile internal/stringslite=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\52\520ec19e92de50617752a03773d472fed86161142925d2569efe0c1af2c12815-d
+packagefile math=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\f5\f55d1d4f9a012ea5e0824f4780cb7d3906d046b0328cc3bcb2d45fa0ac84814f-d
+packagefile reflect=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\6e\6e9ea49b6900b5d588bb3d00bf99797aad6a94b4d1304cc6754ca685bcdcba08-d
+packagefile slices=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\5d\5d26e7ec2cbee6b0ded3a2a6f3a05cb7168fae675248dc0b36e10ace1abc6c34-d
+packagefile strconv=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\7a\7a7047a6d27ce084c219cc8e17245669b1e290c2d77594f6f19714bbb4a3dd8a-d
+packagefile sync=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\bb\bb53bbb36de59e3634eeaf4fb8557e03826eafb01e19f2985b2eae99952b3b5c-d
+packagefile internal/filepathlite=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\dc\dc61377bdd4aee5f7c193f096c18b232629029f0254969a7e6b10c594aab8d8d-d
+packagefile internal/godebug=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\ee\ee141bfc7a1e9fc3c572621c0330f28d480c782e9837f6d6018da1511f8e7763-d
+packagefile internal/poll=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\87\87bc384b2764ecd0256380d567434eaaf93b98126256b390d0364d5683ce7855-d
+packagefile internal/strconv=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\28\28f4a9d289f897d907ff95f8b401cc07b4cf8444281f05bf4e90a590c2aafbbc-d
+packagefile internal/syscall/execenv=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\b6\b6acf29ba239d85b6e63f06777116dcfa0f71c4c2bfafb99e343411ea95acb21-d
+packagefile internal/syscall/windows=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\c5\c5fe7575c5c9bfe1141ed35e858c87f1c59c15d93636a7e6a7c8d54b046d6c7f-d
+packagefile internal/testlog=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\c4\c4751445265c8c250f638f3f2d8ac48ff27863eaf580e13c63b872b3a1766132-d
+packagefile io/fs=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\1c\1c349dc52977151172994ff0d06d4c0c93d93ba37272d69ef3b03b9f9c09e741-d
+packagefile sync/atomic=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\fd\fd31b29cd9b0ba4eac4b67fa0c794d4a0bc0a1b18da9e1f1f1b720ea47a4fa5c-d
+packagefile time=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\6b\6b6b728fcd59a2ea84a13cc62c224b99a029c57c84a63b33792fc34160437768-d
+packagefile internal/asan=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\fe\feceea5092bfaf37699323f9035d28116c6c9a22e1a15aba6244249f58b2de5b-d
+packagefile internal/msan=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\2e\2ed3687dd8ca2d7dc1c6ca13d2ecd23cfefb241d27c035f20dff778ab4b4df1d-d
+packagefile internal/oserror=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\04\0440661bad1365c738f85eaf9a4ed93e639cbf7baedccdb343661be56e4bba1a-d
+packagefile internal/race=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\79\79a4d1aba595a294de44aaef82c738cc5d1040c6259c46e0626e458cf01036d1-d
+packagefile internal/syscall/windows/sysdll=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\2a\2a7910c9da225e1cee1232a768e7421214b22146c8e520acd9fb051381dae9f9-d
+packagefile unicode/utf16=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\50\50c28aba2fa0eb38f4fefaf03a2d2e3e04eff4645d357cd7f3a564681c80afb4-d
+packagefile internal/byteorder=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\82\82c92fea65cada892cebf06ff326540df59ec70c9ac758d3f7daa71e76774cab-d
+packagefile internal/chacha8rand=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\63\633ff0687ebe607e569db249ceb6063494e691c500158d0ef56657c73a49a322-d
+packagefile internal/coverage/rtcov=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\96\968de2fba4dfab464657c1ffb3c37c48404e2722da5adcf6b51f01c2e8cd7701-d
+packagefile internal/cpu=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\84\842c096c4fa61473bfe4c2a66cb07ec0ecedb2d70336f2c21a4a857031e2f9de-d
+packagefile internal/goarch=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\0d\0dda55600be8c23a9eb10bee150a7701ceb15f72133089cda5a0cdca0eef7982-d
+packagefile internal/godebugs=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\83\836034d2137817eaeeb96e52bba6111f74f28b1a7d99005485a35985bdba276a-d
+packagefile internal/goexperiment=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\87\87a167d744d4cd24123e69ec373595d2b541c21b4fa7a1a1e8237f58c3963d01-d
+packagefile internal/goos=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\ca\ca1ae258967473401b088adc75ef20bfdbbcc269d8d7c9208ec3391ec4785922-d
+packagefile internal/profilerecord=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\c7\c789f022e169c4bff5811440c4581e6b0484d73dc4eff987c55ca3981bf90ce4-d
+packagefile internal/runtime/atomic=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\50\5048e34d1a5ee4b766cd0aeeca957be62027554ccdc8fb767bf6046dbf57842d-d
+packagefile internal/runtime/exithook=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\11\11f587ba347d2b2d65c1fa3fe80800b42a6891037f560233f7b4fc2b53aef01b-d
+packagefile internal/runtime/gc=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\85\857c327db46fea1207a7e311428dd9ced64ac2c752e505b2938318430ecee12b-d
+packagefile internal/runtime/gc/scan=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\e7\e7de7b2aaf77b2b5a03dce4116b25ddc849df31b20de61da0a31b7cd1420f0b9-d
+packagefile internal/runtime/maps=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\65\6545aecf551cef2dbe6b6d47371443f815241781d7b5818f8084520e09e4b305-d
+packagefile internal/runtime/math=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\c0\c0a17b8855b8f633fa57c8c4620d0ad937a897a30c86c849a5365bc09ecd403f-d
+packagefile internal/runtime/pprof/label=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\f5\f5f87dbab9250368106def1a71c08a5277fb1d86fd37d6d42bfdadc9125e8755-d
+packagefile internal/runtime/sys=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\ee\eee038c8ee04bd1f7a6c508f4dbaf480f3ad8916df75c13e2030363c2ab6d235-d
+packagefile internal/runtime/syscall/windows=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\95\95b48c9c155f090936bc2284830b05fbcbd74004351ce5a0d0e9bbfab46f0fec-d
+packagefile internal/trace/tracev2=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\e7\e7dd90978e01fc3212ef39adc16d684906412d69cde8c0076b636b3b80b8b2b5-d
+packagefile internal/reflectlite=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\cf\cfd026c4ed27d235de78354e617c587e42a05f75528c21aa8bc0d54bc52a3524-d
+packagefile bufio=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\c0\c0076d9d5e0749dd4d8d3ed8261e8e52dc16c42a21b224fd196718820783345d-d
+packagefile log=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\09\09fbea7c3ef42e8a74c5e5bef3f9ff386b78b3354e0915be3b64d3e53537417b-d
+packagefile path/filepath=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\94\943e0751f14e68114407cb079fd36deb094898fde84c00ca4a730acf5fc59ff5-d
+packagefile strings=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\bb\bb220c3fe80d5e749c9382ac634507db68495a2af21b9a9fd847547eb08f02ef-d
+packagefile cmp=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\9f\9f842e281f1d1a0c4cc8368530a2fa0e3bdcaeaa42fee348e3b49efac475927b-d
+packagefile internal/unsafeheader=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\1d\1d8f4063eaa0161d34f08d55710f936e7d4f50b0637831204d8d476c1f646db3-d
+packagefile internal/sync=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\48\48346f836cd10d35e76a57b9fabb053d894fd0a7af3f6206198b3e3e4bdb196d-d
+packagefile internal/synctest=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\1b\1bbc1180cd67e327d1b42811d40e493ec6c2cbd62dbf46b7afd5c7518351b769-d
+packagefile internal/bisect=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\5a\5a20cf599c84325546f9d5a23e422a95c87634c2fa218d86b72e620bb89569c3-d
+packagefile structs=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\cf\cf0c32af8fd373187ba206634f656020c7f9cc02d7a67de485624e3cf0376ba9-d
+packagefile path=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\37\370504dfe4586a73c37826ff8877b3cb23cd5ed000b4547ddc82d39615b48005-d
+packagefile internal/syscall/windows/registry=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\f9\f904a5f24810f70ab3593af5f0c51168e9905c11f46aa55b869bc0c3da136237-d
+packagefile log/internal=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\ce\cee0f86ffb5d3bbb9e4a02c40bcbae9d2f4ab8539c895fd04e1995e69154928f-d
+modinfo "0w\xaf\f\x92t\b\x02A\xe1\xc1\a\xe6\xd6\x18\xe6path\tcmd/myosprobe\nbuild\t-buildmode=exe\nbuild\t-compiler=gc\nbuild\tDefaultGODEBUG=asynctimerchan=1,containermaxprocs=0,cryptocustomrand=1,decoratemappings=0,gotestjsonbuildtext=1,gotypesalias=0,httpcookiemaxnum=0,httplaxcontentlength=1,httpmuxgo121=1,httpservecontentkeepheaders=1,multipathtcp=0,netedns0=0,panicnil=1,randseednop=0,rsa1024min=0,tls10server=1,tls3des=1,tlsmlkem=0,tlsrsakex=1,tlssecpmlkem=0,tlssha1=1,tlsunsafeekm=1,updatemaxprocs=0,urlmaxqueryparams=0,urlstrictcolons=0,winreadlinkvolume=0,winsymlink=0,x509keypairleaf=0,x509negativeserial=1,x509rsacrt=0,x509sha256skid=0,x509usepolicies=0\nbuild\tCGO_ENABLED=0\nbuild\tGOARCH=amd64\nbuild\tGOOS=windows\nbuild\tGOAMD64=v1\n\xf92C1\x86\x18 r\x00\x82B\x10A\x16\xd8\xf2"
+EOF
+mkdir -p C:\Users\gaowei1-tw\gofork-myos\research\verify\.tmp\go-build3543318692\b001\exe\
+cd .
+GOROOT='C:\Users\gaowei1-tw\gofork-myos\research\toolchain\go' "C:\\Users\\gaowei1-tw\\gofork-myos\\research\\toolchain\\go\\pkg\\tool\\windows_amd64\\link.exe" -o "C:\\Users\\gaowei1-tw\\gofork-myos\\research\\verify\\.tmp\\go-build3543318692\\b001\\exe\\a.out.exe" -importcfg "C:\\Users\\gaowei1-tw\\gofork-myos\\research\\verify\\.tmp\\go-build3543318692\\b001\\importcfg.link" -X=cmd/internal/objabi.buildID=xuErUI7PsVQlVIrcz9Up/15PC-9WjcwxfNCrrXDZE/TJL3lgJek4isqF7FFrTA/xuErUI7PsVQlVIrcz9Up -X=runtime.godebugDefault=asynctimerchan=1,containermaxprocs=0,cryptocustomrand=1,decoratemappings=0,gotestjsonbuildtext=1,gotypesalias=0,httpcookiemaxnum=0,httplaxcontentlength=1,httpmuxgo121=1,httpservecontentkeepheaders=1,multipathtcp=0,netedns0=0,panicnil=1,randseednop=0,rsa1024min=0,tls10server=1,tls3des=1,tlsmlkem=0,tlsrsakex=1,tlssecpmlkem=0,tlssha1=1,tlsunsafeekm=1,updatemaxprocs=0,urlmaxqueryparams=0,urlstrictcolons=0,winreadlinkvolume=0,winsymlink=0,x509keypairleaf=0,x509negativeserial=1,x509rsacrt=0,x509sha256skid=0,x509usepolicies=0 -buildmode=pie -buildid=xuErUI7PsVQlVIrcz9Up/15PC-9WjcwxfNCrrXDZE/TJL3lgJek4isqF7FFrTA/xuErUI7PsVQlVIrcz9Up -extld=gcc "C:\\Users\\gaowei1-tw\\gofork-myos\\research\\verify\\.cache\\5a\\5a9a9d0f1128b1f328aaae2cbd8b28492a3ee4e07da385298f9159f94045defb-d"
+go tool buildid -w "C:\\Users\\gaowei1-tw\\gofork-myos\\research\\verify\\.tmp\\go-build3543318692\\b001\\exe\\a.out.exe" # internal
+cmd/myosprobe: open C:\Users\gaowei1-tw\gofork-myos\research\verify\.tmp\go-build3543318692\b001\exe\a.out.exe: Access is denied.

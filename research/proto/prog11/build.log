@@ -1,0 +1,112 @@
+WORK=C:/Users/gaowei1-tw/gofork-myos/research/verify/.tmp\go-build1939271483
+mkdir -p C:\Users\gaowei1-tw\gofork-myos\research\verify\.tmp\go-build1939271483\b067\
+cat >C:\Users\gaowei1-tw\gofork-myos\research\verify\.tmp\go-build1939271483\b067\importcfg << 'EOF' # internal
+# import config
+packagefile errors=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\1c\1c8f39b43391200a4e5c893b664961925d38e482b3597fcd40964fb24a4f3224-d
+packagefile internal/abi=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\64\64060ce98cba560a981635118ee0a050bce261423947a27f5c18862470419bb5-d
+packagefile internal/bytealg=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\3d\3d818c6dd32312b9242fb500f171d601ed37a697b2931d6b4a82d8501ca71843-d
+packagefile internal/stringslite=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\53\53b6ad14eed99071aaab3449ec8f27cc4c2e1f12a40c55c7ff95e71854d69ba0-d
+packagefile io=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\d6\d6cadd903f06c7edbbe9a45c4a36bac264f20d846c1330a788b61785af29e6d9-d
+packagefile iter=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\1e\1eac6195c9b39a41eb18b1f482350c1118f88a870a75ae39fb941d408653e268-d
+packagefile math/bits=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\2a\2a796ea800bb34ddbb50904b97a2b454097971f1a262abe767d2e55c494e7cd0-d
+packagefile sync=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\ef\ef6455b9115db2cd598009ffe3a3b5b47bd85a73a6022e8634dd5ef66707dd09-d
+packagefile unicode=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\ca\ca78aa0031164e87e48a5166fe3933812aae771200dae0294af2cc15626ae88b-d
+packagefile unicode/utf8=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\66\66a25820112e3904ee35fc6d54a96c22bdcb52883df942fb34b0b3a66c46a271-d
+EOF
+cd C:\Users\gaowei1-tw\gofork-myos\research\proto\prog11
+"C:\\Users\\gaowei1-tw\\gofork-myos\\research\\toolchain\\go\\pkg\\tool\\windows_amd64\\compile.exe" -o "C:\\Users\\gaowei1-tw\\gofork-myos\\research\\verify\\.tmp\\go-build1939271483\\b067\\_pkg_.a" -trimpath "C:\\Users\\gaowei1-tw\\gofork-myos\\research\\verify\\.tmp\\go-build1939271483\\b067=>" -p strings -lang=go1.26 -std -complete -buildid lcIuRDlBEHu6j9tHg7Vx/lcIuRDlBEHu6j9tHg7Vx -goversion go1.26.0 -c=4 -l -nolocalimports -importcfg "C:\\Users\\gaowei1-tw\\gofork-myos\\research\\verify\\.tmp\\go-build1939271483\\b067\\importcfg" -pack "C:\\Users\\gaowei1-tw\\gofork-myos\\research\\toolchain\\go\\src\\strings\\builder.go" "C:\\Users\\gaowei1-tw\\gofork-myos\\research\\toolchain\\go\\src\\strings\\clone.go" "C:\\Users\\gaowei1-tw\\gofork-myos\\research\\toolchain\\go\\src\\strings\\compare.go" "C:\\Users\\gaowei1-tw\\gofork-myos\\research\\toolchain\\go\\src\\strings\\iter.go" "C:\\Users\\gaowei1-tw\\gofork-myos\\research\\toolchain\\go\\src\\strings\\reader.go" "C:\\Users\\gaowei1-tw\\gofork-myos\\research\\toolchain\\go\\src\\strings\\replace.go" "C:\\Users\\gaowei1-tw\\gofork-myos\\research\\toolchain\\go\\src\\strings\\search.go" "C:\\Users\\gaowei1-tw\\gofork-myos\\research\\toolchain\\go\\src\\strings\\strings.go"
+go tool buildid -w "C:\\Users\\gaowei1-tw\\gofork-myos\\research\\verify\\.tmp\\go-build1939271483\\b067\\_pkg_.a" # internal
+cp "C:\\Users\\gaowei1-tw\\gofork-myos\\research\\verify\\.tmp\\go-build1939271483\\b067\\_pkg_.a" "C:\\Users\\gaowei1-tw\\gofork-myos\\research\\verify\\.cache\\1a\\1ab3d7468404b56f6f975ec8f5d8f70d96c02e50578311369d5d43947f57aeff-d" # internal
+mkdir -p C:\Users\gaowei1-tw\gofork-myos\research\verify\.tmp\go-build1939271483\b066\
+cat >C:\Users\gaowei1-tw\gofork-myos\research\verify\.tmp\go-build1939271483\b066\importcfg << 'EOF' # internal
+# import config
+packagefile strings=C:\Users\gaowei1-tw\gofork-myos\research\verify\.tmp\go-build1939271483\b067\_pkg_.a
+EOF
+"C:\\Users\\gaowei1-tw\\gofork-myos\\research\\toolchain\\go\\pkg\\tool\\windows_amd64\\compile.exe" -o "C:\\Users\\gaowei1-tw\\gofork-myos\\research\\verify\\.tmp\\go-build1939271483\\b066\\_pkg_.a" -trimpath "C:\\Users\\gaowei1-tw\\gofork-myos\\research\\verify\\.tmp\\go-build1939271483\\b066=>" -p myos/mod11 -lang=go1.26 -complete -buildid zQ6Y4pOvur7iE2LMhSDh/zQ6Y4pOvur7iE2LMhSDh -goversion go1.26.0 -c=4 -l -nolocalimports -importcfg "C:\\Users\\gaowei1-tw\\gofork-myos\\research\\verify\\.tmp\\go-build1939271483\\b066\\importcfg" -pack "C:\\Users\\gaowei1-tw\\gofork-myos\\research\\proto\\prog11\\mod11\\mod.go"
+go tool buildid -w "C:\\Users\\gaowei1-tw\\gofork-myos\\research\\verify\\.tmp\\go-build1939271483\\b066\\_pkg_.a" # internal
+cp "C:\\Users\\gaowei1-tw\\gofork-myos\\research\\verify\\.tmp\\go-build1939271483\\b066\\_pkg_.a" "C:\\Users\\gaowei1-tw\\gofork-myos\\research\\verify\\.cache\\e8\\e861cf987c5be03bae02f2ff6963b67ffc2398eced4e724178fc52c3d6068ec0-d" # internal
+mkdir -p C:\Users\gaowei1-tw\gofork-myos\research\verify\.tmp\go-build1939271483\b001\
+cat >C:\Users\gaowei1-tw\gofork-myos\research\verify\.tmp\go-build1939271483\b001\importcfg << 'EOF' # internal
+# import config
+packagefile fmt=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\25\253907a5c2c43fa974699e50953f63bb7e9aa1035f2f421ea27dcad55553df8c-d
+packagefile myos/mod11=C:\Users\gaowei1-tw\gofork-myos\research\verify\.tmp\go-build1939271483\b066\_pkg_.a
+packagefile runtime=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\02\02e8327593bc536af0416eeefd660ba4676fa17880583ae035c5652b9abe07cb-d
+EOF
+"C:\\Users\\gaowei1-tw\\gofork-myos\\research\\toolchain\\go\\pkg\\tool\\windows_amd64\\compile.exe" -o "C:\\Users\\gaowei1-tw\\gofork-myos\\research\\verify\\.tmp\\go-build1939271483\\b001\\_pkg_.a" -trimpath "C:\\Users\\gaowei1-tw\\gofork-myos\\research\\verify\\.tmp\\go-build1939271483\\b001=>" -p main -lang=go1.26 -complete -buildid ey_-D5Z-nlj11DvS9f1u/ey_-D5Z-nlj11DvS9f1u -goversion go1.26.0 -c=4 -l -nolocalimports -importcfg "C:\\Users\\gaowei1-tw\\gofork-myos\\research\\verify\\.tmp\\go-build1939271483\\b001\\importcfg" -pack "C:\\Users\\gaowei1-tw\\gofork-myos\\research\\proto\\prog11\\main\\main.go"
+go tool buildid -w "C:\\Users\\gaowei1-tw\\gofork-myos\\research\\verify\\.tmp\\go-build1939271483\\b001\\_pkg_.a" # internal
+cp "C:\\Users\\gaowei1-tw\\gofork-myos\\research\\verify\\.tmp\\go-build1939271483\\b001\\_pkg_.a" "C:\\Users\\gaowei1-tw\\gofork-myos\\research\\verify\\.cache\\58\\58403aae9aabbe35173dad6f0c6158c623908a07649ced46b67fc9624c200b63-d" # internal
+cat >C:\Users\gaowei1-tw\gofork-myos\research\verify\.tmp\go-build1939271483\b001\importcfg.link << 'EOF' # internal
+packagefile myos/main=C:\Users\gaowei1-tw\gofork-myos\research\verify\.tmp\go-build1939271483\b001\_pkg_.a
+packagefile fmt=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\25\253907a5c2c43fa974699e50953f63bb7e9aa1035f2f421ea27dcad55553df8c-d
+packagefile myos/mod11=C:\Users\gaowei1-tw\gofork-myos\research\verify\.tmp\go-build1939271483\b066\_pkg_.a
+packagefile runtime=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\02\02e8327593bc536af0416eeefd660ba4676fa17880583ae035c5652b9abe07cb-d
+packagefile errors=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\1c\1c8f39b43391200a4e5c893b664961925d38e482b3597fcd40964fb24a4f3224-d
+packagefile internal/fmtsort=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\7a\7aa8e431b24e67597327ed174d9e096e2bc0d08bf7db6d33d297a59337075067-d
+packagefile internal/stringslite=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\53\53b6ad14eed99071aaab3449ec8f27cc4c2e1f12a40c55c7ff95e71854d69ba0-d
+packagefile io=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\d6\d6cadd903f06c7edbbe9a45c4a36bac264f20d846c1330a788b61785af29e6d9-d
+packagefile math=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\71\71faeb1eff0cdc239cdf20066365dbff5e0dc0a024184751f38421d1872fc0f1-d
+packagefile os=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\eb\eb1793f364a3f183ad18125a16ff809e1b2c29fbf2988f74a478f4f8260463fc-d
+packagefile reflect=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\14\144ac1e288d5ea463977802a2d444b403e3d4e1bd90222b6ea2a35005596972d-d
+packagefile slices=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\88\884b37dba2d7ca489c404a87bc0f1c3ed9bf3397025dc838e1c313b34fb4b454-d
+packagefile strconv=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\47\473082a880d49a70e52e2d55dd02e0daa59d4c2a4958b57f0fd6ce52b0263c0b-d
+packagefile sync=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\ef\ef6455b9115db2cd598009ffe3a3b5b47bd85a73a6022e8634dd5ef66707dd09-d
+packagefile unicode/utf8=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\66\66a25820112e3904ee35fc6d54a96c22bdcb52883df942fb34b0b3a66c46a271-d
+packagefile strings=C:\Users\gaowei1-tw\gofork-myos\research\verify\.tmp\go-build1939271483\b067\_pkg_.a
+packagefile internal/abi=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\64\64060ce98cba560a981635118ee0a050bce261423947a27f5c18862470419bb5-d
+packagefile internal/bytealg=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\3d\3d818c6dd32312b9242fb500f171d601ed37a697b2931d6b4a82d8501ca71843-d
+packagefile internal/byteorder=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\c7\c7830cabbc24c5e3d517af0901d713302f8d2fdf2278194238766f3597f629a0-d
+packagefile internal/chacha8rand=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\98\98176e3bd892c8c9122d39e09772f313e52181b71c1ac7fb477448540f732de2-d
+packagefile internal/coverage/rtcov=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\6f\6f5b9ca9ab86016f3c8300e9a41753687df1e8b0e8240b9c2d43291067667eb4-d
+packagefile internal/cpu=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\8f\8f00b41b5133def0fdd50b5fbc51dca698ad8d6346a02eae1a411e6b09796d92-d
+packagefile internal/goarch=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\dd\dda0788cd8f6269e071f07291ec8a8f55ad4dbde5360ca4bcd34b0eaf71198cf-d
+packagefile internal/godebugs=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\4b\4bbe574b14e8e5bc1e1541ea4744c68cf60bd340db85243ec85a87d35c35f843-d
+packagefile internal/goexperiment=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\fe\fee45e4b6b0eadf7d20fbebb7e1c2aa20ac40b8480fed75c03604305fc9ffc85-d
+packagefile internal/goos=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\0c\0c5cf3642e262b47147647dc0b002846ae48d7ba3a05f026fb3521ca5f43fd96-d
+packagefile internal/profilerecord=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\0a\0a605ca46dc0bc4e70d29bdca30c3fed51fbbf46c16fc57861ddefab94fcedd2-d
+packagefile internal/runtime/atomic=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\cd\cdcb51528b5eb3c9a93919c80e61d07a3ebd68134bcde0637947784f57db13c8-d
+packagefile internal/runtime/exithook=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\38\386d236bfa4589a214cc4e1fdc9fb717b1fa5c678da5f0102c1adafb423cd120-d
+packagefile internal/runtime/gc=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\0a\0a449bb054c9515dbae138e3ad5ac0870bbf6dd1916c8286db80a5bd1335f114-d
+packagefile internal/runtime/gc/scan=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\84\845c9c33716d19146cb684df7972c3767088151547d4eb79273f3d6e7be6b486-d
+packagefile internal/runtime/maps=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\e7\e71219bae0314316cb4f5e06166142cc9403cd14d9ce1a8d15089400e9a68d2c-d
+packagefile internal/runtime/math=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\92\92676ffb8ce0df416052755120fb9e61594738d2d4243dc2a5a80c469180302f-d
+packagefile internal/runtime/pprof/label=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\44\4428b639e7a2dc28c3c0a549534aa317fe6e3b9cd540f5e0418d26b95eeab0e0-d
+packagefile internal/runtime/sys=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\58\58cdd4660b303aa7b34e41c2448dbf51381b7cd2af54d58991159da710d3a1e2-d
+packagefile internal/runtime/syscall/windows=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\44\440d96e6634f243cff2631090ea7beaad2d3ce130806f95f3ce3c7119b601ff4-d
+packagefile internal/strconv=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\94\9402e70f3b880e469aacb8879fdcc1765abc43ddd9f7e3824da9315c896f34f5-d
+packagefile internal/trace/tracev2=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\be\be8dfcbbb9a66da1a20eed1db8487ebc5a2739c7ba1161eb10ab4bf76cd9c641-d
+packagefile math/bits=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\2a\2a796ea800bb34ddbb50904b97a2b454097971f1a262abe767d2e55c494e7cd0-d
+packagefile internal/reflectlite=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\d7\d78c2c2bce974d40a2eaed794e42b0e84b2531ccba14227363cf84e2a7f9efad-d
+packagefile cmp=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\ef\efa06bf9513de3a810a4261a357ead1330d486c28bd94eff39122772251e42d1-d
+packagefile internal/filepathlite=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\84\8422377d6b036bc580c2eec590ceb0ab867db229f38a98da39919ecb26a42ffa-d
+packagefile internal/godebug=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\62\62cacc53cca90080bcbdb5bd6f261472ce5f2b0b580b70e51c820c551abfee35-d
+packagefile internal/poll=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\8f\8fa8a299e97c290b99d2c5a31d793300695510816f86268dae06cdf13c558b1d-d
+packagefile internal/syscall/execenv=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\6b\6b70b7d2f377ba5a52cbc3d3f5865513a60a5607cab45c3bf7ff46c4e23abed2-d
+packagefile internal/syscall/windows=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\d5\d5d746e80143d3eec04c0b639b803e8c32bb4ef1540e0331b856f3d3b4c5aafb-d
+packagefile internal/testlog=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\ce\ce3eac08a0f95733e7a2d819635fcef3b41b8f9a6c37f2d7984790d6ae228ce6-d
+packagefile io/fs=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\b2\b21d6a2057d76f00b770448ea4adaf68698e171a5b1ab0ce40fdfd704a9f6bce-d
+packagefile sync/atomic=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\46\46bb76d92341ff67ddd21d8b8a77e60f7b8a968112317fd3666f87be098f6481-d
+packagefile syscall=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\a9\a96e9c252077c170eb57ed7b0ba11798c8550c8b5647e22f76effa044b090174-d
+packagefile time=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\27\2749f2dca72bc6df93563a197810479bcbd259660f76b487981e412226f4bdef-d
+packagefile internal/race=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\27\2767c34a704f067db77d61813012635a41dc72d07023dfd4dd9debd99325caab-d
+packagefile internal/unsafeheader=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\42\4214a196d1acffeca65e39147b09607e92907a649600980a139d5ebcbd321dac-d
+packagefile iter=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\1e\1eac6195c9b39a41eb18b1f482350c1118f88a870a75ae39fb941d408653e268-d
+packagefile unicode=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\ca\ca78aa0031164e87e48a5166fe3933812aae771200dae0294af2cc15626ae88b-d
+packagefile internal/sync=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\58\580ce2b1221be633ed0eeee829ee2af1dceed08ee569977cceacd3e3120b43fc-d
+packagefile internal/synctest=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\da\da5a9bac1e3e1a529f3ea891aeaea9d0f51cd4e4123ec8fd83882803250e0d48-d
+packagefile internal/asan=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\28\28b0a20d4196165cb672e8e0cb87fe57aa268809f2075d9563fb7ec93ec13d46-d
+packagefile internal/msan=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\2f\2f1a96df5e69d97a6c200d55f646a249a2cecdc4e58dd56f065dd9c3c212f5b6-d
+packagefile internal/bisect=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\aa\aa425dd6d79c5509411df384108c36d55f177961f7954a9649f3a234fcfd7ed8-d
+packagefile unicode/utf16=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\d1\d1e2a24d3aa991000848abbe1f9ed3d7edc4b47a09dab8acc575322f64fed7f5-d
+packagefile internal/oserror=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\ea\ead547cdb1c53785751bd426c5729bd70c2a9397742f97b86539ff29119539ee-d
+packagefile internal/syscall/windows/sysdll=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\05\05d5ac9f5c3ec933e3e71e112b36f28aa2020c4ad7121b987d11d88731fdc40d-d
+packagefile structs=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\d4\d4c43120934deb20e9b49823da16bf770886aba101c68dda649473f96219ee36-d
+packagefile path=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\0a\0ad1f68d822e53a676c634baaa260ab06ab71bbcc3e722924a84e0db0915ce73-d
+packagefile internal/syscall/windows/registry=C:\Users\gaowei1-tw\gofork-myos\research\verify\.cache\88\88bd503767f9e2fe36d5c24e0a3adb3d75844fddfac73e650ddeb9355ff8b53c-d
+modinfo "0w\xaf\f\x92t\b\x02A\xe1\xc1\a\xe6\xd6\x18\xe6path\tmyos/main\nmod\tmyos\t(devel)\t\nbuild\t-buildmode=exe\nbuild\t-compiler=gc\nbuild\t-gcflags=all=-l\nbuild\tCGO_ENABLED=0\nbuild\tGOARCH=amd64\nbuild\tGOOS=windows\nbuild\tGOAMD64=v1\n\xf92C1\x86\x18 r\x00\x82B\x10A\x16\xd8\xf2"
+EOF
+mkdir -p C:\Users\gaowei1-tw\gofork-myos\research\verify\.tmp\go-build1939271483\b001\exe\
+cd .
+GOROOT='C:\Users\gaowei1-tw\gofork-myos\research\toolchain\go' "C:\\Users\\gaowei1-tw\\gofork-myos\\research\\toolchain\\go\\pkg\\tool\\windows_amd64\\link.exe" -o "C:\\Users\\gaowei1-tw\\gofork-myos\\research\\verify\\.tmp\\go-build1939271483\\b001\\exe\\a.out.exe" -importcfg "C:\\Users\\gaowei1-tw\\gofork-myos\\research\\verify\\.tmp\\go-build1939271483\\b001\\importcfg.link" -buildmode=pie -buildid=AJpA6CjbA7vMvsdjbae4/ey_-D5Z-nlj11DvS9f1u/TMZ87Xca6IZWKd5XNzAy/AJpA6CjbA7vMvsdjbae4 -extld=gcc "C:\\Users\\gaowei1-tw\\gofork-myos\\research\\verify\\.tmp\\go-build1939271483\\b001\\_pkg_.a"
+go tool buildid -w "C:\\Users\\gaowei1-tw\\gofork-myos\\research\\verify\\.tmp\\go-build1939271483\\b001\\exe\\a.out.exe" # internal
+mkdir -p C:/Users/gaowei1-tw/gofork-myos/research/proto/prog11/
+cp C:\Users\gaowei1-tw\gofork-myos\research\verify\.tmp\go-build1939271483\b001\exe\a.out.exe C:/Users/gaowei1-tw/gofork-myos/research/proto/prog11/prog11.exe

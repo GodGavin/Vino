@@ -66,7 +66,12 @@ func myosGCAddType(ctxt *Link, typ loader.Sym, off int64, setWord func(int64)) {
 		elem := decodetypeArrayElem(ctxt, ctxt.Arch, typ)
 		n := decodetypeArrayLen(ldr, ctxt.Arch, typ)
 		elemSize := decodetypeSize(ctxt.Arch, ldr.Data(elem))
-		if elemSize <= 0 || decodetypePtrdata(ctxt.Arch, ldr.Data(elem)) == 0 {
+		if elemSize <= 0 {
+			return
+		}
+		// Large arrays of pointer-free elements are the common case; only
+		// recurse when the element itself has pointers.
+		if decodetypePtrdata(ctxt.Arch, ldr.Data(elem)) == 0 {
 			return
 		}
 		for i := int64(0); i < n; i++ {
@@ -339,6 +344,14 @@ func myosBuildImage(opts myosImgOptions) (res myosImgResult, err error) {
 		raw       []byte
 	}
 	var syms []symInfo
+	// Crossos module images are assembled directly from the module's own object
+	// files, so each object carries its own copy of the Dupok symbols it uses
+	// (unnamed types such as func signatures, itabs, namedata, equality/hash
+	// helpers). The ordinary linker merges same-named Dupok symbols; here only
+	// the first copy is emitted and later objects' references are redirected to
+	// it. Two copies of one type descriptor break the runtime's pointer-based
+	// type identity in itabInit (interface method signatures would not match).
+	canonSym := make(map[string]int)
 	for oi, oc := range objs {
 		r := oc.r
 		oc.imgMap = make(map[int]int)
@@ -356,12 +369,45 @@ func myosBuildImage(opts myosImgOptions) (res myosImgResult, err error) {
 			if name == "" {
 				continue
 			}
+			// Duplicate definitions: the image is assembled straight from the
+			// module's object files, so Dupok symbols appear in every object
+			// that uses them (type descriptors, itabs, unnamed types, generic
+			// shape stencils and the closures inside them). The ordinary linker
+			// merges same-named Dupok symbols. Emit only the first copy and
+			// redirect later objects' references to it: two copies of a type
+			// descriptor break the runtime's pointer-based type identity
+			// (itabInit typeeq), and emitting a second copy of a generic or
+			// closure function whose text differs from the copy the pclntab was
+			// built for corrupts stack unwinding (fatal "unknown caller pc").
+			// TEXT is deduplicated per (name, ABI) - ABI0 wrappers and
+			// ABIInternal bodies legitimately share a name; data only for the
+			// Dupok type/itab symbols.
+			dupName := false
+			dupKey := name
+			if isText {
+				dupKey = name + "\x00" + fmt.Sprint(int(s.ABI()))
+				dupName = true
+			} else {
+				dupName = strings.HasPrefix(name, "type:") || strings.HasPrefix(name, "go:itab.")
+			}
+			if dupName {
+				if canonical, ok := canonSym[dupKey]; ok {
+					if os.Getenv("MYOS_IMG_DEBUG") != "" {
+						fmt.Fprintf(os.Stderr, "myosimage: duplicate symbol %q (obj %d, first image idx %d)\n", name, oi, canonical)
+					}
+					oc.imgMap[i] = canonical
+					continue
+				}
+			}
 			sec := 1
 			if isText {
 				sec = 0
 			}
 			si := len(syms)
 			oc.imgMap[i] = si
+			if dupName {
+				canonSym[dupKey] = si
+			}
 			relocs := make([]goobj.Reloc, r.NReloc(uint32(i)))
 			copy(relocs, r.Relocs(uint32(i)))
 			size := int(s.Siz())
@@ -509,7 +555,13 @@ func myosBuildImage(opts myosImgOptions) (res myosImgResult, err error) {
 	for _, idx := range rest {
 		writeData(idx)
 	}
-	// Precise GC pointer bitmap for the module data section (see myosGCAddType).
+	// Precise GC pointer bitmap for the module data section. The host loader
+	// used to mark every word of every SDATA symbol as a pointer, which is a
+	// false pointer for mixed structs/arrays (e.g. modernc SQLite tables): the
+	// GC then reported "found bad pointer in Go heap" while scanning module
+	// data (seen when unloading the old all-in-one WeCronGo module). Compute
+	// the bitmap from the real Go types of the data symbols, the same way the
+	// linker's GCProg builds the runtime gcdata bitmap.
 	var dataGCMask []byte
 	if opts.GCTypeBits != nil {
 		words := len(data) / 8
@@ -533,6 +585,8 @@ func myosBuildImage(opts myosImgOptions) (res myosImgResult, err error) {
 				continue
 			}
 			if !opts.GCTypeBits(s.name, s.size, int64(s.offset), setWord) {
+				// No Go type information (assembly-defined data): keep the
+				// conservative all-words fallback for this symbol.
 				for off := int64(0); off < int64(s.size); off += 8 {
 					setWord(int64(s.offset) + off)
 				}
@@ -607,18 +661,28 @@ func myosBuildImage(opts myosImgOptions) (res myosImgResult, err error) {
 			}
 			if symIdx < 0 {
 				var ok bool
-				impIdx, ok = importIndex[targetName]
+				// Import records are keyed by (name, ABI): module assembly calls
+				// host functions through their ABI0 symbol (stack arguments)
+				// while Go code calls the ABIInternal entry, so both variants
+				// must be recorded separately and bound to matching host
+				// exports (the host manifest carries ABI0 wrappers).
+				impKey := targetName + "\x00" + fmt.Sprint(targetABI)
+				impIdx, ok = importIndex[impKey]
 				if !ok {
 					impIdx = len(imports)
-					importIndex[targetName] = impIdx
+					importIndex[impKey] = impIdx
 					imports = append(imports, targetName)
 					var isig string
 					var iabi uint32
 					if opts.Lookup != nil {
 						isig, iabi = opts.Lookup(targetName)
 					}
+					_ = iabi
 					importSig = append(importSig, isig)
-					importABI = append(importABI, iabi)
+					importABI = append(importABI, uint32(targetABI))
+					if os.Getenv("MYOS_IMG_DEBUG") != "" {
+						fmt.Fprintf(os.Stderr, "myosimage: import[%d] %s abi=%d sig=%q (ref abi %d)\n", impIdx, targetName, uint32(targetABI), isig, targetABI)
+					}
 				}
 			}
 			relOff := syms[i].offset + int(rel.Off())

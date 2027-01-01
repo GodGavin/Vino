@@ -14185,6 +14185,43 @@
         "Make",
         "Pointer.Value"
       ]
+    },
+    "syscall": {
+      "present_on": [
+        "linux",
+        "windows",
+        "darwin"
+      ],
+      "emitted": [
+        "Conn",
+        "Errno",
+        "RawConn",
+        "Signal"
+      ],
+      "opaque": [
+        "SysProcAttr"
+      ],
+      "omitted": null,
+      "vars": null,
+      "consts": [
+        "SIGHUP",
+        "SIGINT",
+        "SIGQUIT",
+        "SIGTERM",
+        "SIGKILL"
+      ],
+      "funcs": [
+        "Clearenv",
+        "Environ",
+        "Getenv",
+        "Getpid",
+        "Rmdir",
+        "Setenv",
+        "Unsetenv"
+      ],
+      "omit_reason": {
+        "#": "curated minimal subset: RawConn/Conn interfaces, Errno/Signal types, SysProcAttr as an opaque pointer, the POSIX-numbered signal constants (SIGHUP/SIGINT/SIGQUIT/SIGTERM/SIGKILL) and the OS-neutral environment/pid helpers; errno constants, other syscall functions and OS structs stay outside the contract (OS-targeted platform module)"
+      }
     }
   }
 }

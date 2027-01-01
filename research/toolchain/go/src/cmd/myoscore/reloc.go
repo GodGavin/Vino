@@ -274,7 +274,15 @@ func Relocate(s *RelocState) {
 				s.patchTLS(site)
 				continue
 			}
-			exp, ok := s.Exports[name]
+			var exp HostExport
+			var ok bool
+			if imp.ABI == 0 {
+				// ABI0 import (module assembly CALL): bind the host ABI0 wrapper.
+				exp, ok = s.Exports[name+"\x00abi0"]
+			}
+			if !ok {
+				exp, ok = s.Exports[name]
+			}
 			fromDep := false
 			if !ok {
 				exp, ok = s.DepExports[name]
@@ -296,7 +304,7 @@ func Relocate(s *RelocState) {
 				}
 			}
 			if typ == 7 && !strings.HasPrefix(name, "type:") && name != "runtime.morestack" && name != "runtime.morestack_noctxt" {
-				if exp.ABI != 1 {
+				if exp.ABI != 1 && !(imp.ABI == 0 && exp.ABI == 0) {
 					panic(fmt.Sprintf("ABI mismatch for call %s: host %d (want ABIInternal 1)", name, exp.ABI))
 				}
 			} else if imp.ABI != 0 && exp.ABI != imp.ABI {
@@ -308,15 +316,19 @@ func Relocate(s *RelocState) {
 			}
 			target = exp.Addr
 			if typ == 7 {
-				var tramp uintptr
-				tramp, ok = s.Tramps[name]
-				if !ok {
-					tramp = s.allocTramp()
-					copy(unsafe.Slice((*byte)(unsafe.Pointer(tramp)), 14), []byte{0xff, 0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0})
-					*(*uint64)(unsafe.Pointer(tramp + 6)) = uint64(target)
-					s.Tramps[name] = tramp
-				}
-				target = tramp
+					var tramp uintptr
+					trampKey := name
+					if imp.ABI == 0 {
+						trampKey = name + "\x00abi0"
+					}
+					tramp, ok = s.Tramps[trampKey]
+					if !ok {
+						tramp = s.allocTramp()
+						copy(unsafe.Slice((*byte)(unsafe.Pointer(tramp)), 14), []byte{0xff, 0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0})
+						*(*uint64)(unsafe.Pointer(tramp + 6)) = uint64(target)
+						s.Tramps[trampKey] = tramp
+					}
+					target = tramp
 			}
 		}
 		if trace && r.SymIndex != 0xffffffff && int(r.SymIndex) < len(s.Syms) && strings.HasPrefix(s.Syms[r.SymIndex].Name, "myos/asm") {

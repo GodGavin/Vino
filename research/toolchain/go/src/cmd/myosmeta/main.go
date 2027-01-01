@@ -14,6 +14,7 @@ import (
 	_ "context"
 	_ "crypto/rand"
 	"crypto/sha256"
+	"database/sql"
 	_ "crypto/sha256"
 	"debug/pe"
 	_ "encoding/base64"
@@ -438,7 +439,10 @@ func readString(b []byte, off *int) string {
 	return myoscore.ReadString(b, off)
 }
 
-type imageBuilder struct{ img *myImage }
+type imageBuilder struct {
+	img    *myImage
+	sigIdx int
+}
 
 func (b *imageBuilder) AddSection(data []byte) {
 	b.img.sections = append(b.img.sections, imgSection{data: data})
@@ -451,8 +455,17 @@ func (b *imageBuilder) AddImport(name string, abi uint32) {
 }
 func (b *imageBuilder) AddImportSig(name, sig string) {
 	b.img.sigAware = true
+	// The signature record lists imports in the same order as the import
+	// records. Names may repeat (the same host function imported once per ABI:
+	// ABIInternal for Go callers, ABI0 for module assembly callers), so assign
+	// by position first and fall back to the first matching unsiged entry.
+	if b.sigIdx < len(b.img.imports) && b.img.imports[b.sigIdx].name == name {
+		b.img.imports[b.sigIdx].sig = sig
+		b.sigIdx++
+		return
+	}
 	for i := range b.img.imports {
-		if b.img.imports[i].name == name {
+		if b.img.imports[i].name == name && b.img.imports[i].sig == "" {
 			b.img.imports[i].sig = sig
 			return
 		}
@@ -887,6 +900,7 @@ func main() {
 		panic("strings.ToUpper sanity check")
 	}
 	runtime.MyOSUnloadDebug = os.Getenv("MYOS_UNLOAD_DEBUG") != ""
+	runtime.MyOSDebugItab = os.Getenv("MYOS_DEBUG_ITAB") != ""
 	if len(os.Args) > 1 && os.Args[1] == "ctl" {
 		script := ""
 		if len(os.Args) > 2 {
@@ -1603,6 +1617,12 @@ func unloadModule(lm *loadedModule) error {
 	mapHandle := lm.mapHandle
 	entryAddr := lm.entryAddr
 	path := lm.path
+	// Deregister database/sql drivers owned by this module before the scan: the
+	// host's global driver registry holds an interface value whose itab/data
+	// point into the module mapping (e.g. the old all-in-one WeCronGo module
+	// registered the "sqlite" driver; the platform module registers
+	// "wecronsqlite"). Restored below if the unload is refused.
+	removedDrivers := sql.MyOSRemoveDriversInRange(base, base+size)
 	tok := runtime.MyOSPrepareModuleUnload(unsafe.Pointer(md))
 	skips := append([]uintptr(nil), lm.scanSkips...)
 	if lo, hi := myoscore.ModuleItabLinkRange(lm.md); hi > lo {
@@ -1616,6 +1636,10 @@ func unloadModule(lm *loadedModule) error {
 	}
 	addSkipBytes(lm.pclnData)
 	addSkipBytes(lm.findFuncData)
+	if len(removedDrivers) > 0 {
+		lo := uintptr(unsafe.Pointer(&removedDrivers[0]))
+		skips = append(skips, lo, lo+uintptr(cap(removedDrivers))*unsafe.Sizeof(removedDrivers[0]))
+	}
 	if len(lm.ftabData) > 0 {
 		lo := uintptr(unsafe.Pointer(&lm.ftabData[0]))
 		skips = append(skips, lo, lo+uintptr(cap(lm.ftabData))*unsafe.Sizeof(lm.ftabData[0]))
@@ -1645,7 +1669,51 @@ func unloadModule(lm *loadedModule) error {
 	runtime.GC()
 	runtime.GC()
 	debug.FreeOSMemory()
-	if runtime.MyOSModuleInUse(unsafe.Pointer(md), base, size, skips) {
+	restore := func() {
+		sql.MyOSRestoreDrivers(removedDrivers)
+	}
+	refMask, _ := runtime.MyOSModuleRefs(unsafe.Pointer(md), base, size, skips, false, nil)
+	// Windows Go callbacks registered by the module (e.g. modernc.org/libc's
+	// init registers ThreadProc via windows.NewCallback) live in the host's
+	// runtime callback table (cbs.index key.fn / cbs.ctxt[].fn) and cannot be
+	// unregistered through the syscall API. Drop them for this unload: the
+	// index entry is removed and the ctxt slot's function is replaced with a
+	// host stub, so a later OS call can never jump into the unmapped module.
+	// cbOut records (fn, cdecl, idx) triples for restore if refused.
+	cbOut := make([]uintptr, 3*64)
+	cbLo := uintptr(unsafe.Pointer(&cbOut[0]))
+	cbSkip := []uintptr{cbLo, cbLo + uintptr(len(cbOut))*unsafe.Sizeof(cbOut[0])}
+	droppedCb := 0
+	if refMask != 0 {
+		if n := runtime.MyOSDropCallbacksInRange(base, base+size, cbOut); n > 0 {
+			droppedCb = n
+			skips = append(skips, cbSkip...)
+			refMask, _ = runtime.MyOSModuleRefs(unsafe.Pointer(md), base, size, skips, false, nil)
+		}
+	}
+	clearedWords := 0
+	var clearScratch []uintptr
+	if refMask != 0 && refMask&(1|2|4) == 0 && refMask&8 != 0 {
+		// Only the host's own data/bss hold pointers into the module: runtime
+		// scratch fields (m.morebuf of the thread that ran the module init) and
+		// stale host globals set during the module's load-time init. Clear them
+		// so the mapping can be released; restored below if anything else shows
+		// up in the same scan.
+		clearScratch = make([]uintptr, 512)
+		lo := uintptr(unsafe.Pointer(&clearScratch[0]))
+		skips = append(skips, lo, lo+uintptr(len(clearScratch))*unsafe.Sizeof(clearScratch[0]))
+		refMask, clearedWords = runtime.MyOSModuleRefs(unsafe.Pointer(md), base, size, skips, true, clearScratch)
+	}
+	if refMask != 0 {
+		for i := 0; i < clearedWords; i++ {
+			addr := clearScratch[2*i]
+			old := clearScratch[2*i+1]
+			*(*uintptr)(unsafe.Pointer(addr)) = old
+		}
+		if droppedCb > 0 {
+			runtime.MyOSRestoreCallbacks(cbOut, droppedCb)
+		}
+		restore()
 		runtime.MyOSRestoreModuleUnload(tok)
 		lm.md = md
 		lm.entryAddr = entryAddr
@@ -1664,6 +1732,9 @@ func unloadModule(lm *loadedModule) error {
 			break
 		}
 	}
+	// Commit: the removed drivers stay deregistered and the cleared host data
+	// words stay zero; both pointed into the mapping that is about to be
+	// unmapped.
 	runtime.MyOSUnregisterModule(unsafe.Pointer(md))
 	runtime.MyOSDiscardModuleUnload(tok)
 	if base != 0 {
