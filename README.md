@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/vino-icon.png" width="136" alt="Vino icon"></p>
+
 # Vino · MyOS 原生模块
 
 > **0.0.1 预览版已发布，欢迎体验找 bug！**
@@ -13,6 +15,17 @@ Vino 让**普通 Go 程序**以原生机器码模块（`.myx`）的形式加载�
 - **crossos 模块**：用跨 OS 标准库合同（`GOOS=myos`）编译，一份镜像可在 Windows / Linux / macOS 宿主加载；
 - **平台模块**：`-myoshost=windows|linux|darwin` 编译，承载调用真实 OS API 的代码；
 - **宿主**：类型签名 ABI 校验、模块管理（全屏 256 色 TUI 控制台 / `ctl` 脚本）、热更新与多代、模块依赖、卸载与资源回收（回调/驱动/堆可达性）。
+
+
+## 界面预览
+
+<p align="center"><img src="assets/tui-welcome.png" alt="Vino host 全屏控制台：无模块开屏"></p>
+
+**全屏控制台：无模块开屏** —— 顶栏 `Vino` 品牌徽标 + 当前键盘焦点药丸（`keyboard ▸ console`）+ 实时统计（模块数 / 运行 / 已退出 / 失败）；右侧是 `VINO` ASCII 横幅与 `Vino is not an OS!` 欢迎卡（中英双语）、快速上手提示。
+
+<p align="center"><img src="assets/tui-silo.png" alt="Vino host 运行 silo（github.com/minio/minio）"></p>
+
+**在 MyOS 宿主里运行 silo（`github.com/minio/minio`）** —— 左侧是宿主管理控制台（依次加载平台模块 `myos/siloplat` 与应用模块、`start` 启动），右上为已正常退出的平台模块（`gen 1 • myos/siloplat • exited 0`），右下是运行中的 silo 输出（`Silo Object Storage Server`、API `http://127.0.0.1:19000`、WebUI `http://127.0.0.1:19001`、`mc alias` 提示）；顶栏显示 2 个模块、1 个运行中。默认进入全屏控制台时无需任何参数，镜像顺序为「平台模块在前、应用模块在后」。
 
 ## 发布包（v0.0.1 预览版）
 
@@ -73,4 +86,4 @@ Vino runs **ordinary Go programs** as native machine-code modules (`.myx`) insid
 
 **v0.0.1 preview is out — try it and report bugs** in [Issues](https://github.com/GodGavin/Vino/issues). Release assets: `vino-compiler-<branch>-<os>-amd64.tar.gz` (module compiler for `main`=Go 1.27.5 and `go1.26.0`=Go 1.26.0+`GOEXPERIMENT=jsonv2`, on windows/linux/darwin; the extracted `go/` is a complete GOROOT with the cross-OS contract preinstalled), `vino-host-<branch>-<os>-amd64.zip` (host + same-name `.myosmanifest`), `vino-example-silo-main-windows-amd64.zip` and `vino-example-wecron-main-windows-amd64.zip` (the two real applications, currently Windows-only builds), and `SHA256SUMS.txt`.
 
-The only kept guide is [docs/MyOS模块管理Demo使用指南.md](docs/MyOS模块管理Demo使用指南.md) (from building toolchain/host/images to the full-screen console and CLI). Older design, verification and porting-log documents were removed to avoid confusion; current capabilities are what this repository and the Releases show. Repository layout: `research/toolchain` (Go fork overlay), `research/verify` (stdlib contract, generators, build/test scripts, `bin/`), `research/proto` (corpus + silo/wecron sources + `build/` images), `.github/workflows` (three-OS CI).
+Screenshots: the welcome screen and the host running silo are shown at the top of this README. The only kept guide is [docs/MyOS模块管理Demo使用指南.md](docs/MyOS模块管理Demo使用指南.md) (from building toolchain/host/images to the full-screen console and CLI). Older design, verification and porting-log documents were removed to avoid confusion; current capabilities are what this repository and the Releases show. Repository layout: `research/toolchain` (Go fork overlay), `research/verify` (stdlib contract, generators, build/test scripts, `bin/`), `research/proto` (corpus + silo/wecron sources + `build/` images), `.github/workflows` (three-OS CI).
