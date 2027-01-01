@@ -3,6 +3,12 @@
 > **0.0.1 预览版已发布，欢迎体验找 bug！**
 > 发布包与说明：[Releases · v0.0.1](https://github.com/GodGavin/Vino/releases/tag/v0.0.1) —— 两个分支（`main` / `go1.26.0`）× 三个 OS（Windows / Linux / macOS，amd64）的**模块编译器**与**宿主**，以及 **silo**、**wecron** 两个真实应用实例（仅目前已有并验证的版本）。发现问题请开 [Issue](https://github.com/GodGavin/Vino/issues)，帮助我们完善项目。
 
+> **Vino = Vino is not an OS!**（名称灵感来自 [Wine](https://www.winehq.org/) 项目）——本项目是一个**实验性研究项目**，处于**非常早期**阶段，可能存在未知 bug，**不能用于生产环境**。项目名 **Vino**（**V**ino **i**s **n**ot an **O**S!），`myos` 是临时工程代号（仍保留在代码、`.myx` 镜像格式、`myosmeta` 等工具名中）。
+>
+> **Vino = Vino is not an OS!** (name inspired by the [Wine](https://www.winehq.org/) project) — this is an **experimental research project** at a **very early stage**; it may contain unknown bugs and is **not ready for production use**. The project is **Vino** (**V**ino **i**s **n**ot an **O**S!), `myos` is only the temporary engineering codename (kept in code, the `.myx` image format and tool names such as `myosmeta`).
+
+**名称与状态**：项目名 **Vino**（**V**ino **i**s **n**ot an **O**S!，灵感来自 [Wine](https://www.winehq.org/) 项目），`myos` 为临时工程代号（仅保留在代码、`.myx` 格式与 `myosmeta` 等工具名中）；这是一个**实验性研究项目**，处于非常早期阶段，**不能用于生产环境**。
+
 Vino 让**普通 Go 程序**以原生机器码模块（`.myx`）的形式加载进同一个 Go 宿主进程：**没有解释器、不改变源码写法、普通 `go build`**（`GOOS=myos` 生成模块镜像）。
 - **crossos 模块**：用跨 OS 标准库合同（`GOOS=myos`）编译，一份镜像可在 Windows / Linux / macOS 宿主加载；
 - **平台模块**：`-myoshost=windows|linux|darwin` 编译，承载调用真实 OS API 的代码；
@@ -60,6 +66,8 @@ Vino 让**普通 Go 程序**以原生机器码模块（`.myx`）的形式加载�
 - 0.0.1 预览版仍在完善中：欢迎体验、找 bug、提建议 → [Issues](https://github.com/GodGavin/Vino/issues)
 
 ## English (brief)
+
+**Name and status**: the project is **Vino** (**V**ino **i**s **n**ot an **O**S!, name inspired by the [Wine](https://www.winehq.org/) project); `myos` is the temporary engineering codename, kept in code, the `.myx` image format and tool names (`myosmeta`, ...). This is an **experimental research project** at a **very early stage**; it may contain unknown bugs and is **not for production use**.
 
 Vino runs **ordinary Go programs** as native machine-code modules (`.myx`) inside one Go host process — no interpreter, no source changes, plain `go build` with `GOOS=myos`. Cross-OS modules build against a portable standard-library contract; platform modules (`-myoshost=windows|linux|darwin`) call the real OS. The host provides type-signature ABI checking, a full-screen 256-color management console (and `ctl` scripts), hot updates, module dependencies and safe unload.
 
